@@ -3,7 +3,7 @@
 **Live demo:** https://davidvivo-ia.github.io/fur-boost/
 **Code (MIT):** https://github.com/davidvivo-ia/fur-boost
 **Notebook:** Fur Boost: who will wait longest, and what helps (Kaggle)
-**Video:** (YouTube link)
+**Video:** https://youtu.be/sfXzIGaJgMk
 
 ## The problem
 In the PetFinder.my adoption data, 28% of listed pets are still waiting after 100 days. Shelters and rescuers have little time and less money, so help usually goes to whoever asks loudest, not to the animals who need it most. Fundraising for "the shelter" in general is also harder than fundraising for one named animal with a clear need.
