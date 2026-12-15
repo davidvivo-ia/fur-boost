@@ -1,8 +1,8 @@
 # Fur Boost: find the pets who will wait longest, and fund the help they need
 
-**Live demo:** https://davidvivo-ia.github.io/fur-boost/
-**Code (MIT):** https://github.com/davidvivo-ia/fur-boost
-**Notebooks:** [main analysis](https://www.kaggle.com/code/davidvib/fur-boost-who-will-wait-longest-and-what-helps) · [cover photo](https://www.kaggle.com/code/davidvib/fur-boost-photo-embeddings)
+**Live demo:** https://davidvivo-ia.github.io/fur-boost/  
+**Code (MIT):** https://github.com/davidvivo-ia/fur-boost  
+**Notebooks:** [main analysis](https://www.kaggle.com/code/davidvib/fur-boost-who-will-wait-longest-and-what-helps) · [cover photo](https://www.kaggle.com/code/davidvib/fur-boost-photo-embeddings)  
 **Video:** https://youtu.be/74MOVLgquyM
 
 ## The problem
