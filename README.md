@@ -13,7 +13,7 @@ Everything runs in the browser: a 437 KB ONNX model, no server and no tracking. 
 ## Model
 | Model | Metric | Value |
 |---|---|---|
-| Adoption speed (LightGBM + TF-IDF→SVD text) | QWK | 0.362 |
+| Adoption speed (LightGBM + TF-IDF→SVD text) | QWK | 0.379 |
 | Long stay (AdoptionSpeed = 4), app model, monotone | AUC / Brier | 0.764 / 0.165 (base 0.202) |
 
 Validation uses 5-fold cross-validation grouped by `RescuerID`, so no shelter appears in both train and test.
@@ -22,6 +22,9 @@ Calibration by decile: predicted 0.20 → observed 0.20, predicted 0.41 → obse
 ### An honest finding
 Listings with 5 or more photos are 9.2 points less likely to wait 100+ days. Comparing pets from the **same rescuer**, species and age band, the gap is +0.1 points.
 Photos and long descriptions mostly signal a good rescuer. That is why Profile Doctor calls its tips "edits to try" and offers an A/B test instead of promising an effect.
+
+## Notebook
+The full analysis, end to end: [notebook/fur-boost-analysis.ipynb](notebook/fur-boost-analysis.ipynb).
 
 ## Reproduce
 1. Download the competition data into `data/` (it is not included here, by the competition rules).
