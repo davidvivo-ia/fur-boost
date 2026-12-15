@@ -132,7 +132,7 @@ md("""
 """)
 
 md("""
-## 6b. Impact: who gets reached with a limited boost budget?
+## 6. Impact: who gets reached with a limited boost budget?
 A shelter can only give extra help (a photo session, a featured slot, a vet check) to a few animals. We compare three ways of picking them, using out-of-fold predictions only.
 The strictest test is **inside each shelter**: among a shelter's own animals, how many true long-stayers does a 20% budget reach?
 """)
@@ -154,7 +154,7 @@ h = df_.groupby('r').apply(hit)
 print('Inside the same shelter (%d shelters with 10+ listings, %d pets): model reaches %.0f long-stayers, random %.0f, of %.0f. Lift %.2fx' % (len(h), big.sum(), h.model.sum(), h['random'].sum(), h.long.sum(), h.model.sum() / h['random'].sum()))
 """)
 md("With the same money, ranking by the model reaches about **1.7× more long-stayers inside a shelter** (2.1× across all listings) than picking at random, and clearly more than simple rules such as oldest first. The app's Impact tab turns this measured curve into adoptions and cost under assumptions each shelter can edit.")
-md("## 6. What Pawpularity photo flags tell us\nThe 12 composition flags (eyes, face, blur...) are cheap to collect. Can they predict a photo's Pawpularity?")
+md("## 7. What Pawpularity photo flags tell us\nThe 12 composition flags (eyes, face, blur...) are cheap to collect. Can they predict a photo's Pawpularity?")
 code("""
 flags = [c for c in paw.columns if c not in ('Id', 'Pawpularity')]
 oofp = np.zeros(len(paw))
@@ -165,7 +165,7 @@ eff_flags = pd.Series({f: paw.Pawpularity[paw[f] == 1].mean() - paw.Pawpularity[
 eff_flags.plot.barh(color='#e8743b', figsize=(5, 4), title='Pawpularity difference when flag is present'); plt.show()
 """)
 md("Flags explain almost none of the variance, so Fur Boost does **not** sell photo-checklist advice. What is in the photo needs an image model: the companion notebook, [what the cover photo tells us](https://www.kaggle.com/code/davidvib/fur-boost-photo-embeddings), shows that a small vision model's appeal score for the cover photo goes with about 4 points lower long-stay risk inside the same rescuer, while photo count adds nothing. That model powers the app's cover photo picker.")
-md("## 7. Export the browser model (ONNX)")
+md("## 8. Export the browser model (ONNX)")
 code("""
 try:
     import onnxmltools, onnxruntime as ort
@@ -184,7 +184,7 @@ def script(path, call):
     return src[:src.index("if __name__ == '__main__':")].strip() + '\n\n' + call
 
 md("""
-## 8. Paw Quest bot filter: a stress test, including where it fails
+## 9. Paw Quest bot filter: a stress test, including where it fails
 Community rewards and a sponsor's matching pool attract scripts. No public click logs exist for PetFinder.my, so we do **not** claim real-world accuracy. We simulate honest and scripted sessions from stated assumptions, train a small logistic model on three bot families, and test it on two families it never saw. The same weights run in the browser.
 """)
 code(script('botfilter.py', "main('botfilter.json')"))
@@ -192,7 +192,7 @@ md("""
 **Reading this.** The behaviour check stops cheap scripts and almost never pauses an honest user, but a careful attacker passes it. So the money is protected by design rather than by detection alone: a cap of 5 counted actions per device per day, and the matching pool pays only for **verified** actions (a friend opened the shared link, or the shelter confirmed the volunteer). In the scenario above these layers cut the share of the pool reaching bots from 84% to under 1%. Thresholds must be recalibrated on real, labelled logs before launch.
 """)
 md("""
-## 9. Funds raised per 1,000 monthly users
+## 10. Funds raised per 1,000 monthly users
 Fur Boost has no users yet, so this is a simulation over stated ranges, not a measurement. Donor conversion comes from the M+R Benchmarks study (1.6% of nonprofit website visitors donate); gift sizes are the app's three buttons; the payment fee is RM 1 per FPX transfer; a sponsor's matching pool pays RM 2 per verified action, capped at RM 300.
 """)
 code("json.dump({'within': {'20': [h.model.sum() / h.long.sum(), h['random'].sum() / h.long.sum()]}, 'within_base_rate': h.long.sum() / big.sum()}, open('impact.json', 'w'))\n" + script('funnel.py', "main('impact.json', 'funnel.json')"))
@@ -200,7 +200,7 @@ md("""
 Each list is the 5th percentile, the median and the 95th percentile. The median month sends about **RM 490 per 1,000 users** to shelters (RM 260 to RM 810), payment fees take about 5% of gifts, and the running cost is zero. Because boosts go to the animals the model ranks highest, the same money reaches about 1.7× more true long-stayers than untargeted giving.
 """)
 md("""
-## 10. Cost
+## 11. Cost
 | Item | Cost |
 |---|---|
 | Hosting (GitHub Pages, static) | $0 |
