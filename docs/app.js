@@ -196,6 +196,21 @@ function runImpact() {
     <p><b>${(m / r).toFixed(2)}×</b> more long-stayers reached with the same money. Under these assumptions, one extra adoption of a long-stayer costs sponsors <b>RM ${Math.round(boosts * k / (m * e))}</b> with Fur Boost, against RM ${Math.round(boosts * k / (r * e))} when animals are picked at random.</p>`;
 }
 
+// Funds per 1,000 users: a transparent calculator; the range comes from train/funnel.py.
+let funnel;
+function runFunnel() {
+  const f = $('#fun'), c = +f.c.value / 100, g = +f.g.value, v = +f.v.value / 100, m = +f.m.value;
+  $('#fun-c').textContent = (c * 100).toFixed(1) + '%'; $('#fun-v').textContent = Math.round(v * 100) + '%';
+  const donors = 1000 * c, gifts = donors * g, fees = donors * 1, match = Math.min(300, 1000 * v * m), net = gifts - fees + match;
+  const r = funnel.net_to_shelters_rm.map(x => Math.round(x / 10) * 10);
+  $('#fun-out').innerHTML = `<table><tr><td>Sponsor gifts (${donors.toFixed(0)} donors)</td><td>RM ${gifts.toFixed(0)}</td></tr>
+    <tr><td>Payment fees (RM 1 per FPX transfer)</td><td>− RM ${fees.toFixed(0)}</td></tr>
+    <tr><td>Corporate matching pool (capped at RM 300)</td><td>RM ${match.toFixed(0)}</td></tr>
+    <tr><td>Hosting and AI inference (static site, model runs in the browser)</td><td>RM 0</td></tr>
+    <tr><td><b>Reaches shelters each month</b></td><td><b>RM ${net.toFixed(0)}</b></td></tr></table>
+    <p>That funds about <b>${(net / 60).toFixed(0)}</b> boosts. Simulated over the uncertainty in each input (20,000 runs): RM ${r[0]} to RM ${r[2]}, median RM ${r[1]}. The 1.6% default is the share of nonprofit website visitors who donate in the M+R Benchmarks study.</p>`;
+}
+
 (async () => {
   fillBreeds(); $('[name=Type]').onchange = () => { fillBreeds(); runDoctor(); };
   meta = await (await fetch('model/model_meta.json')).json();
@@ -206,4 +221,5 @@ function runImpact() {
   bot = await (await fetch('model/botfilter.json')).json();
   await runDoctor(); await runSponsor(); runQuest();
   impact = await (await fetch('model/impact.json')).json(); $('#imp').oninput = runImpact; runImpact();
+  funnel = await (await fetch('model/funnel.json')).json(); $('#fun').oninput = runFunnel; runFunnel();
 })();
