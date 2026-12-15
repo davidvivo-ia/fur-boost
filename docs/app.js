@@ -117,6 +117,19 @@ function runQuest() {
   });
 }
 
+// Impact calculator: measured within-shelter gain curve + user assumptions.
+let impact;
+function runImpact() {
+  const f = $('#imp'), n = +f.n.value, b = +f.b.value, e = +f.e.value / 100, days = +f.d.value, cost = +f.c.value, k = +f.k.value;
+  $('#imp-b').textContent = b + '%'; $('#imp-e').textContent = Math.round(e * 100) + '%';
+  const [reach, frac] = impact.within[b], long = n * impact.within_base_rate, boosts = Math.round(n * frac);
+  const m = long * reach, r = long * frac, extra = (m - r) * e;
+  const row = (name, hit) => `<tr><td>${name}</td><td><b>${hit.toFixed(1)}</b> long-stayers reached</td><td>${(hit * e).toFixed(1)} extra adoptions</td><td>${Math.round(hit * e * days)} shelter days saved</td><td>RM ${Math.round(hit * e * days * cost)} care cost saved</td></tr>`;
+  $('#imp-out').innerHTML = `<p>About <b>${long.toFixed(0)}</b> of ${n} animals are expected to wait 100+ days. With <b>${boosts}</b> boosts (RM ${boosts * k} raised from sponsors):</p>
+    <table>${row('Random choice', r)}${row('Fur Boost ranking', m)}</table>
+    <p><b>${(m / r).toFixed(2)}×</b> more long-stayers reached with the same money. Under these assumptions, one extra adoption of a long-stayer costs sponsors <b>RM ${Math.round(boosts * k / (m * e))}</b> with Fur Boost, against RM ${Math.round(boosts * k / (r * e))} when animals are picked at random.</p>`;
+}
+
 (async () => {
   fillBreeds(); $('[name=Type]').onchange = () => { fillBreeds(); runDoctor(); };
   meta = await (await fetch('model/model_meta.json')).json();
@@ -125,4 +138,5 @@ function runQuest() {
   session = await ort.InferenceSession.create('model/longstay.onnx');
   $('#pf').oninput = runDoctor;
   await runDoctor(); await runSponsor(); runQuest();
+  impact = await (await fetch('model/impact.json')).json(); $('#imp').oninput = runImpact; runImpact();
 })();

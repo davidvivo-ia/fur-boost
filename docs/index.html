@@ -14,6 +14,7 @@
     <button data-tab="doctor" class="on">Profile Doctor</button>
     <button data-tab="sponsor">Sponsor a Long-Stayer</button>
     <button data-tab="quest">Paw Quest</button>
+    <button data-tab="impact">Impact</button>
     <button data-tab="about">How it works</button>
   </nav>
 </header>
@@ -57,6 +58,21 @@
   <p>Small community actions that put long-stayers in front of more people. Points are only counted when an action looks human.</p>
   <div id="quests" class="grid"></div>
   <div id="q-log" class="card"></div>
+</section>
+
+<section id="impact" class="tab">
+  <h2>Impact calculator</h2>
+  <p>A shelter can only boost a few animals. Picking them with the model reaches far more true long-stayers than picking at random. The curve below is measured on real, held-out data, comparing animals <b>inside the same shelter</b> (200 shelters, 5,972 pets).</p>
+  <form id="imp">
+    <label>Animals in the shelter <input name="n" type="number" min="5" max="2000" value="100"></label>
+    <label>Boost budget: <b id="imp-b">20%</b> of animals <input name="b" type="range" min="5" max="50" step="5" value="20"></label>
+    <label>Assumption: a boost gets a long-stayer adopted <b id="imp-e">25%</b> of the time <input name="e" type="range" min="5" max="60" step="5" value="25"></label>
+    <label>Assumption: shelter days saved per success <input name="d" type="number" min="10" max="300" value="60"></label>
+    <label>Assumption: cost per shelter day (RM) <input name="c" type="number" min="1" max="100" value="8"></label>
+    <label>Cost of one boost (RM) <input name="k" type="number" min="5" max="500" value="60"></label>
+  </form>
+  <div id="imp-out" class="card"></div>
+  <p class="note">Measured: who is reached. Assumed: how well a boost works, days saved and daily cost. Change the assumptions to match your shelter. The built-in A/B test is how a shelter replaces assumptions with its own numbers.</p>
 </section>
 
 <section id="about" class="tab">
