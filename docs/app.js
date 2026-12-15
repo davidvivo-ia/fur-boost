@@ -101,7 +101,7 @@ const QUESTS = [['📣 Share a long-stayer on social media', 10], ['📸 Volunte
 const clicks = []; let moves = 0;
 document.addEventListener('pointermove', () => moves++);
 function botScore() {
-  const t = clicks.slice(-5); if (t.length < 3) return 0;
+  const t = clicks.slice(-4); if (t.length < 3) return 0;
   const gaps = t.slice(1).map((v, i) => v - t[i]), mean = gaps.reduce((a, b) => a + b) / gaps.length;
   const sd = Math.sqrt(gaps.reduce((a, g) => a + (g - mean) ** 2, 0) / gaps.length);
   let s = 0; if (mean < 800) s += 0.5; if (sd < 40) s += 0.3; if (moves < 5) s += 0.3; return Math.min(1, s);

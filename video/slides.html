@@ -1,0 +1,39 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+body{margin:0;width:1280px;height:720px;overflow:hidden;font-family:system-ui,sans-serif;background:#fbf7f2;color:#2b2420}
+.s{display:none;position:absolute;inset:0;padding:60px 80px;box-sizing:border-box}.s.on{display:block}
+h1{font-size:64px;margin:0 0 10px;color:#e8743b}h2{font-size:44px;margin:0 0 30px}
+.big{font-size:120px;font-weight:800;color:#c0392b;line-height:1}.sub{font-size:30px;max-width:900px}
+.f{opacity:0;animation:in .8s forwards}@keyframes in{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+.row{display:flex;gap:40px;align-items:flex-start}.kpi{background:#fff;border-radius:18px;padding:24px 30px;box-shadow:0 2px 8px #0002;font-size:24px}
+.kpi b{display:block;font-size:56px;color:#e8743b}.band{position:absolute;left:0;right:0;bottom:0;height:14px;background:#e8743b}
+.bar{height:46px;border-radius:8px;display:flex;align-items:center;padding-left:14px;color:#fff;font-weight:700;font-size:24px}
+.lbl{font-size:24px;margin:18px 0 6px}
+</style></head><body>
+<div class="s" id="s1"><div style="font-size:84px">🐾</div><h1 class="f">Fur Boost</h1>
+ <p class="sub f" style="animation-delay:.6s">Find the rescue pets who will wait the longest, and get them home sooner.</p>
+ <div class="row f" style="margin-top:50px;animation-delay:3s"><div><div class="big">28%</div><div class="sub">of listed pets still wait after 100 days</div></div>
+ <div class="sub f" style="animation-delay:9s;margin-top:20px">Can we spot them on <b>day one</b>?</div></div><div class="band"></div></div>
+<div class="s" id="s2"><h2>Validated the honest way</h2><div class="row">
+ <div><div class="kpi f" style="animation-delay:.5s"><b>14,993</b>real adoption records</div>
+ <div class="kpi f" style="margin-top:20px;animation-delay:4s"><b>grouped by rescuer</b>no shelter in train and test</div>
+ <div class="kpi f" style="margin-top:20px;animation-delay:9s"><b>AUC 0.76</b>long-stay risk</div></div>
+ <div class="f" style="animation-delay:12s"><svg width="520" height="470" viewBox="0 0 520 470">
+  <text x="260" y="24" font-size="22" text-anchor="middle">Calibration (out of fold)</text>
+  <line x1="60" y1="420" x2="500" y2="420" stroke="#999"/><line x1="60" y1="420" x2="60" y2="40" stroke="#999"/>
+  <line x1="60" y1="420" x2="500" y2="40" stroke="#ccc" stroke-dasharray="6 6"/>
+  <polyline fill="none" stroke="#e8743b" stroke-width="4" points="79,392 100,379 119,367 142,345 169,323 201,300 239,256 286,226 347,182 438,100"/><circle cx="79" cy="392" r="7" fill="#e8743b"/><circle cx="100" cy="379" r="7" fill="#e8743b"/><circle cx="119" cy="367" r="7" fill="#e8743b"/><circle cx="142" cy="345" r="7" fill="#e8743b"/><circle cx="169" cy="323" r="7" fill="#e8743b"/><circle cx="201" cy="300" r="7" fill="#e8743b"/><circle cx="239" cy="256" r="7" fill="#e8743b"/><circle cx="286" cy="226" r="7" fill="#e8743b"/><circle cx="347" cy="182" r="7" fill="#e8743b"/><circle cx="438" cy="100" r="7" fill="#e8743b"/>
+  <text x="280" y="455" font-size="18" text-anchor="middle">predicted</text><text x="22" y="230" font-size="18" transform="rotate(-90 22 230)" text-anchor="middle">observed</text>
+ </svg></div></div><div class="band"></div></div>
+<div class="s" id="s4"><h2>The twist: is it the photos, or the rescuer?</h2>
+ <div class="lbl f" style="animation-delay:.5s">Gap in long-stay rate, pets with 5+ photos vs fewer</div>
+ <div class="f" style="animation-delay:3s"><div class="lbl">All listings</div><div class="bar" style="width:640px;background:#c0392b">−9.2 points</div></div>
+ <div class="f" style="animation-delay:8s"><div class="lbl">Same rescuer, same species, same age band</div><div class="bar" style="width:60px;background:#2e8b57"></div><div style="font-size:24px;margin-top:6px"><b>+0.1 points</b>: the effect almost vanishes</div></div>
+ <div class="sub f" style="margin-top:36px;animation-delay:13s">So Fur Boost shows <b>edits to try</b> and an <b>A/B test</b>, not promises.</div><div class="band"></div></div>
+<div class="s" id="s7"><h2>Built to cost nothing</h2><div class="row">
+ <div class="kpi f" style="animation-delay:.5s"><b>437 KB</b>model, runs in the browser</div>
+ <div class="kpi f" style="animation-delay:3s"><b>$0</b>hosting on GitHub Pages</div>
+ <div class="kpi f" style="animation-delay:6s"><b>MIT</b>open code + notebook</div></div>
+ <p class="sub f" style="margin-top:50px;animation-delay:9s">davidvivo-ia.github.io/fur-boost</p>
+ <h1 class="f" style="margin-top:20px;animation-delay:11s">Get them home sooner. 🐾</h1><div class="band"></div></div>
+<script>const s=document.getElementById(location.hash.slice(1));s.classList.add('on');</script>
+</body></html>
