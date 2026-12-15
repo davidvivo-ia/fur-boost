@@ -44,6 +44,12 @@
     <label class="wide">Description <textarea name="desc" rows="4" placeholder="Tell adopters about personality, habits, health..."></textarea></label>
   </form>
   <div id="doc-out" class="card">Loading model…</div>
+  <div class="card" id="photo-tool">
+    <h3>Cover photo picker <span class="pill">Premium</span></h3>
+    <p>Add 2 to 6 photos of the same pet. A vision model trained on PetFinder.my Pawpularity scores rates each one and suggests which to lead with. Photos are scored on your device and never uploaded.</p>
+    <input type="file" id="ph-in" accept="image/*" multiple>
+    <div id="ph-out" class="grid"></div>
+  </div>
 </section>
 
 <section id="sponsor" class="tab">
@@ -98,5 +104,6 @@
 <div id="modal"></div>
 <footer>Open source (MIT). Built for the PetFinder.my AI Fur Good hackathon. Not affiliated with PetFinder.my.</footer>
 <script src="app.js"></script>
+<script src="photo.js"></script>
 </body>
 </html>

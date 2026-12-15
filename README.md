@@ -8,9 +8,10 @@ Demo video: https://youtu.be/sfXzIGaJgMk
 Everything runs in the browser: a 437 KB ONNX model, no server and no tracking. Hosting on GitHub Pages costs $0.
 
 ## Modules
-- **Profile Doctor** (premium for shelters): estimates the chance a listing is still waiting after 100 days, and ranks edits to try. A built-in A/B plan measures whether an edit really helps.
-- **Sponsor a Long-Stayer**: ranks a shelter's animals by risk each week, so sponsors can fund a boost for the ones who need it most. Payments are simulated.
-- **Paw Quest**: community missions, with an on-device check that pauses clicks that look automated.
+- **Profile Doctor** (premium for shelters): estimates the chance a listing is still waiting after 100 days, and ranks edits to try. A built-in A/B plan measures whether an edit really helps. The **cover photo picker** scores a pet's photos on the device and suggests which one to lead with.
+- **Sponsor a Long-Stayer** (fundraising): ranks a shelter's animals by risk each week. Each goal is priced from the model (risk × expected extra days in care). The sandbox checkout issues a receipt and writes to a transparent ledger. No real money moves.
+- **Paw Quest** (community): missions that release a sponsor's matching pool only for verified actions. A behaviour model, a daily cap and verification keep scripts out; the tab shows the stress test, including the attacks the model misses.
+- **Impact**: a calculator built on the measured targeting gain (1.74× more long-stayers reached inside the same shelter), and funds raised per 1,000 monthly users.
 
 ## Model
 | Model | Metric | Value |
@@ -32,7 +33,9 @@ The full analysis, end to end: [notebook/fur-boost-analysis.ipynb](notebook/fur-
 1. Download the competition data into `data/` (it is not included here, by the competition rules).
 2. `pip install pandas scikit-learn lightgbm onnxmltools onnxruntime`
 3. `python train/baseline.py`, then `python train/export_app.py` (writes `app/longstay.onnx`; copy it to `docs/model/`).
-4. Serve `docs/` with any static server, for example `python -m http.server -d docs`.
+4. `python train/botfilter.py` and `python train/funnel.py` rebuild the bot stress test and the funds simulation (no data needed).
+5. Photo models: run `notebook/fur-boost-photo-embeddings.ipynb` on Kaggle with a GPU, download its outputs to `emb/`, then `python train/photo_model.py emb` and `python train/photo_head.py emb data/paw_train.csv docs/model/photo_head.json`.
+6. Serve `docs/` with any static server, for example `python -m http.server -d docs`.
 
 ## License
 Code: MIT. Documentation: CC BY 4.0. ONNX Runtime Web (vendored in `docs/vendor/`) is MIT licensed by Microsoft.
