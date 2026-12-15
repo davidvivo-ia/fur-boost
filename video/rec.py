@@ -2,6 +2,7 @@ import asyncio, json, os, shutil, sys
 from playwright.async_api import async_playwright
 S = json.load(open('script.json'))
 only = sys.argv[1:]
+PHOTOS = ['photos/cat_close.jpg', 'photos/cat_dark.jpg', 'photos/cat_blurry.jpg']
 async def scene(p, s):
     ctx = await p.new_context(viewport={'width':1280,'height':720})
     pg = await ctx.new_page(); d = s['dur']*1000
@@ -18,36 +19,49 @@ async def scene(p, s):
     ct = asyncio.create_task(cap())
     k = s['kind']
     if k == 'slide':
-        await pg.goto(f"http://localhost:8766/slides.html#{s['id']}"); state['on'] = True; await pg.wait_for_timeout(d)
+        await pg.goto(f"http://localhost:8767/slides.html#{s['id']}"); state['on'] = True; await pg.wait_for_timeout(d)
     else:
         await pg.goto('http://localhost:8765/'); await pg.wait_for_selector('.risk', timeout=20000)
         await pg.add_style_tag(content='html{scroll-behavior:smooth} body{zoom:1.3}'); await pg.wait_for_timeout(300); state['on'] = True
-        if k == 'doctor':
-            await pg.wait_for_timeout(3500)
-            await pg.fill('[name=name]', ''); await pg.type('[name=name]', 'Bujang', delay=90)
-            await pg.wait_for_timeout(800)
-            await pg.evaluate("document.querySelector('#doc-out').scrollIntoView({block:'center'})"); await pg.wait_for_timeout(2500)
-            await pg.evaluate("window.scrollTo(0,0)"); await pg.wait_for_timeout(800)
-            await pg.fill('[name=photos]', '5'); await pg.dispatch_event('[name=photos]', 'input'); await pg.wait_for_timeout(1200)
-            await pg.click('[name=desc]')
-            await pg.type('[name=desc]', 'Bujang is a gentle, playful boy who loves walks and belly rubs. Fully toilet trained, great with kids and other dogs.', delay=25)
-            await pg.wait_for_timeout(600)
+        if k == 'sponsor':
+            await pg.click('nav button[data-tab=sponsor]'); await pg.wait_for_timeout(5200)
+            await pg.click('#sp-list button >> nth=0'); await pg.wait_for_timeout(2600)
+            await pg.click('.amt >> nth=2'); await pg.wait_for_timeout(1400)
+            await pg.select_option('#pay-m', index=1); await pg.wait_for_timeout(1500)
+            await pg.click('#pay-go'); await pg.wait_for_timeout(4200)
+            await pg.click('#pay-x'); await pg.wait_for_timeout(500)
+            await pg.evaluate("document.querySelector('#sp-ledger').scrollIntoView({block:'center'})")
+            await pg.wait_for_timeout(max(800, d - 16200))
+        elif k == 'doctor':
+            await pg.wait_for_timeout(1200)
+            await pg.fill('[name=photos]', '5'); await pg.dispatch_event('[name=photos]', 'input')
+            await pg.click('[name=desc]'); await pg.type('[name=desc]', 'Gentle, playful boy. Toilet trained, great with kids.', delay=14)
+            await pg.wait_for_timeout(500)
             await pg.evaluate("document.querySelector('#doc-out').scrollIntoView({block:'start'})")
-            await pg.wait_for_timeout(max(1000, d - 14000))
-        elif k == 'sponsor':
-            await pg.click('nav button[data-tab=sponsor]'); await pg.wait_for_timeout(5000)
-            for i in range(3):
-                await pg.click('#sp-list button >> nth=0'); await pg.wait_for_timeout(1300)
-            await pg.click('#sp-list button >> nth=1'); await pg.wait_for_timeout(max(1000, d - 9500))
+            await pg.wait_for_timeout(max(800, d - 3400))
+        elif k == 'photo':
+            await pg.evaluate("document.querySelector('#photo-tool').scrollIntoView({block:'start'})"); await pg.wait_for_timeout(1500)
+            await pg.set_input_files('#ph-in', PHOTOS); await pg.wait_for_selector('.ph', timeout=60000); await pg.wait_for_timeout(300)
+            await pg.evaluate("document.querySelector('#ph-out').scrollIntoView({block:'center'})")
+            await pg.wait_for_timeout(max(800, d - 3200))
         elif k == 'quest':
-            await pg.click('nav button[data-tab=quest]'); await pg.wait_for_timeout(2500)
-            await pg.mouse.move(300, 300); await pg.mouse.move(500, 420, steps=20)
-            await pg.click('#quests button >> nth=0'); await pg.wait_for_timeout(2500)
-            await pg.mouse.move(700, 420, steps=15); await pg.click('#quests button >> nth=1'); await pg.wait_for_timeout(2500)
-            await pg.evaluate("document.querySelector('#q-log').scrollIntoView({block:'end'})"); await pg.wait_for_timeout(700)
-            for i in range(4):  # bot-like burst
-                await pg.click('#quests button >> nth=2', force=True); await pg.wait_for_timeout(150)
-            await pg.wait_for_timeout(max(1000, d - 8200))
+            import random; random.seed(5)
+            await pg.click('nav button[data-tab=quest]'); await pg.wait_for_timeout(1500)
+            for i in (0, 1):
+                bb = await pg.locator('#quests button').nth(i).bounding_box()
+                x = bb['x'] + bb['width'] * (0.5 + random.gauss(0, .15)); y = bb['y'] + bb['height'] * (0.5 + random.gauss(0, .15))
+                await pg.mouse.move(x, y, steps=18); await pg.mouse.click(x, y); await pg.wait_for_timeout(1100)
+            await pg.evaluate("document.querySelector('#q-log').scrollIntoView({block:'center'})"); await pg.wait_for_timeout(600)
+            await pg.click('#q-verify'); await pg.wait_for_timeout(3000)
+            await pg.click('#q-bot'); await pg.wait_for_timeout(2600)
+            await pg.evaluate("document.querySelector('#q-test').scrollIntoView({block:'start'})")
+            await pg.wait_for_timeout(max(800, d - 11800))
+        elif k == 'impact':
+            await pg.click('nav button[data-tab=impact]'); await pg.wait_for_timeout(700)
+            await pg.evaluate("document.querySelector('#fun').previousElementSibling.scrollIntoView({block:'start'})"); await pg.wait_for_timeout(6500)
+            for v in ('2.4', '1.6'):
+                await pg.evaluate("v => { const e = document.querySelector('#fun [name=c]'); e.value = v; e.dispatchEvent(new Event('input', {bubbles: true})); }", v); await pg.wait_for_timeout(2200)
+            await pg.wait_for_timeout(max(800, d - 11800))
     state['stop'] = True; await ct; await ctx.close()
     with open(fdir + '/list.txt', 'w') as f:
         for i in range(len(times)):
@@ -55,7 +69,7 @@ async def scene(p, s):
             f.write(f"file '{i:05d}.jpg'\nduration {dt:.4f}\n")
         f.write(f"file '{len(times)-1:05d}.jpg'\n")
     tot = times[-1] - times[0]
-    os.system(f"ffmpeg -y -loglevel error -f concat -safe 0 -i {fdir}/list.txt -i {s['id']}.wav -vf fps=30,format=yuv420p -c:v libx264 -preset veryfast -crf 20 -c:a aac -b:a 160k -t {s['dur']:.2f} {s['id']}.mp4")
+    os.system(f"ffmpeg -y -loglevel error -f concat -safe 0 -i {fdir}/list.txt -i {s['id']}.wav -vf fps=30,tpad=stop_mode=clone:stop_duration=4,format=yuv420p -c:v libx264 -preset veryfast -crf 20 -c:a aac -b:a 160k -t {s['dur']:.2f} {s['id']}.mp4")
     print(s['id'], 'frames', len(times), 'span %.1f' % tot, 'fps %.1f' % (len(times)/tot))
 async def main():
     async with async_playwright() as p:

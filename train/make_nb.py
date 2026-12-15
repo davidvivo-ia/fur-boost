@@ -164,7 +164,7 @@ print('R2 from flags alone: %.3f' % r2_score(paw.Pawpularity, oofp))
 eff_flags = pd.Series({f: paw.Pawpularity[paw[f] == 1].mean() - paw.Pawpularity[paw[f] == 0].mean() for f in flags}).sort_values()
 eff_flags.plot.barh(color='#e8743b', figsize=(5, 4), title='Pawpularity difference when flag is present'); plt.show()
 """)
-md("Flags explain almost none of the variance, so Fur Boost does **not** sell photo-checklist advice as a premium feature. Photo quality needs image models, which we leave as future work.")
+md("Flags explain almost none of the variance, so Fur Boost does **not** sell photo-checklist advice. What is in the photo needs an image model: the companion notebook, [what the cover photo tells us](https://www.kaggle.com/code/davidvib/fur-boost-photo-embeddings), shows that a small vision model's appeal score for the cover photo goes with about 4 points lower long-stay risk inside the same rescuer, while photo count adds nothing. That model powers the app's cover photo picker.")
 md("## 7. Export the browser model (ONNX)")
 code("""
 try:
@@ -211,6 +211,8 @@ md("""
 ## Summary
 - Long-stay risk: AUC ≈ 0.76 with rescuer-grouped CV, well calibrated, top-decile precision about 2.3× the base rate.
 - Honest causal check: listing edits help far less than naive models suggest, so the product measures instead of promising.
+- Targeting: with the same budget, the ranking reaches 1.7× more long-stayers inside a shelter than random choice.
+- Safeguards and economics are tested, not asserted: the bot filter's failures are reported, and funds per 1,000 users come with a range.
 - Everything runs in the browser at zero cost. Code: [github.com/davidvivo-ia/fur-boost](https://github.com/davidvivo-ia/fur-boost).
 """)
 nb = nbf.v4.new_notebook(); nb.cells = C

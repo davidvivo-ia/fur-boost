@@ -2,43 +2,55 @@
  {
   "id": "s1",
   "kind": "slide",
-  "text": "In Malaysia, more than one in four pets listed on PetFinder dot my is still waiting for a home after one hundred days. Shelters can't help every animal at once. So we asked: can we spot the long-stayers on day one, and get them the help they need?",
-  "dur": 15.562666666666667
+  "text": "On PetFinder dot my, more than one in four listed pets is still waiting for a home after one hundred days. Shelters can't help every animal at once, and donors give more to one named animal with a clear goal. Fur Boost finds the long-stayers on day one, and turns that into funding.",
+  "dur": 17.966666666666665
  },
  {
   "id": "s2",
   "kind": "slide",
-  "text": "We trained on fifteen thousand real adoption records. To keep it honest, we validated by rescuer, so no shelter is ever in both training and test. The long-stay model reaches an AUC of zero point seven six, and it is well calibrated. When it says forty percent, about forty percent really wait.",
-  "dur": 19.616
+  "text": "We trained on fifteen thousand real adoption records, and validated by rescuer, so no shelter is ever in both training and test. The model is well calibrated. And it pays off. With the same budget, inside the same shelter, it reaches one point seven times more true long-stayers than choosing at random.",
+  "dur": 19.716
  },
  {
   "id": "s3",
-  "kind": "doctor",
-  "text": "This is Fur Boost. Profile Doctor is the premium tool for shelters. A rescuer fills in a listing, and the risk updates instantly, right in the browser. Add photos, write a real description, mention litter training, and the estimate drops. Each edit shows how much the model expects it to help.",
-  "dur": 18.848
+  "kind": "sponsor",
+  "text": "Here is the fundraising flow. Sponsor a Long-Stayer ranks a shelter's animals each week, and prices every goal from the model. A supporter picks an amount, pays by online banking, QR, or card, and gets a receipt. Every ringgit appears in a public ledger and goes straight to the shelter. Payments are sandboxed in this demo.",
+  "dur": 20.932
  },
  {
   "id": "s4",
-  "kind": "slide",
-  "text": "But here is the twist. Listings with more photos do wait less. Yet when we compare pets from the same rescuer, the gap almost disappears. Photos mostly signal a good rescuer. So Fur Boost never promises. It calls them edits to try, and sets up a simple A B test to measure the real effect.",
-  "dur": 19.27466666666667
+  "kind": "doctor",
+  "text": "Profile Doctor is the premium tool for shelters. The risk updates as the rescuer types, and the app suggests edits to try.",
+  "dur": 8.665333333333333
  },
  {
   "id": "s5",
-  "kind": "sponsor",
-  "text": "The model is great at ranking, so we use it for fundraising. Sponsor a Long-Stayer ranks a shelter's animals each week, and lets supporters fund a boost, like a photo session or a featured slot, for the pets who need it most. Payments are simulated for the demo.",
-  "dur": 16.501333333333335
+  "kind": "photo",
+  "text": "The cover photo picker scores several photos of the same pet, right on the device. It flags dark or blurry shots, and suggests which one to lead with.",
+  "dur": 10.222666666666667
  },
  {
   "id": "s6",
-  "kind": "quest",
-  "text": "Paw Quest turns the community into helpers: share a long-stayer, volunteer for a photo day, or foster for a weekend. A lightweight check on the device pauses clicks that look automated, so the points stay real.",
-  "dur": 13.557333333333334
+  "kind": "slide",
+  "text": "Why edits to try, and not promises? Listings with more photos do wait less. But inside the same rescuer, that gap vanishes. What is in the cover photo is different. A more appealing cover goes with a four point lower risk, even inside the same rescuer. So Fur Boost builds in an A B test to measure it.",
+  "dur": 19.758666666666667
  },
  {
   "id": "s7",
+  "kind": "quest",
+  "text": "Paw Quest turns attention into action. A sponsor's matching pool pays only for verified actions. We stress-tested the bot filter, and we show where it fails. Cheap scripts are stopped. Careful ones are not. So a daily cap and verification protect the money.",
+  "dur": 17.006666666666668
+ },
+ {
+  "id": "s8",
+  "kind": "impact",
+  "text": "What does it raise? At a typical donor rate, one thousand monthly users send about four hundred and ninety ringgit to shelters. The running cost is zero, because everything, including the A I, runs in the visitor's browser.",
+  "dur": 14.212
+ },
+ {
+  "id": "s9",
   "kind": "slide",
-  "text": "Everything runs in the visitor's browser: a model of under half a megabyte, no server, and zero hosting cost on GitHub Pages. The code and the full notebook are open source. Fur Boost: find the pets who will wait the longest, and get them home sooner.",
-  "dur": 15.968
+  "text": "Fur Boost is open source, with public notebooks that rebuild every number. Find the pets who will wait the longest, fund the help they need, and get them home sooner.",
+  "dur": 10.478666666666667
  }
 ]

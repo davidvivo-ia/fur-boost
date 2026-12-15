@@ -153,7 +153,7 @@ md("""
 **What it does not prove.** The appeal score sees the animal as well as the photograph, so part of this is simply how the pet looks. That is why the app applies the score only where it is fair: to choose between several photos **of the same pet**, and to A/B test the cover.
 
 ## 5. Technical quality, and a stress test of the appeal head
-Brightness, contrast and sharpness of real listing photos give the app thresholds for "too dark" and "blurry" warnings. We then damage 1,500 photos on purpose and see how the appeal head reacts.
+Does plain technical quality (brightness, contrast, sharpness, resolution) matter? And what does the appeal head do with photos that are damaged on purpose? We test both, because a premium photo tool must not hand out advice the data does not support.
 """)
 QUAL = r'''
 qa = pd.DataFrame(Q['adopt'][ok], columns=['brightness', 'contrast', 'sharpness', 'min_side']); qp = pd.DataFrame(Q['paw'], columns=qa.columns)
@@ -164,11 +164,13 @@ oofq = np.zeros(len(yp))
 for tr, va in KFold(5, shuffle=True, random_state=0).split(qp): oofq[va] = lgb.LGBMRegressor(n_estimators=200, learning_rate=0.03, num_leaves=7, verbose=-1).fit(qp.values[tr], yp[tr]).predict(qp.values[va])
 print('Pawpularity explained by the four quality measures: R2 %.3f' % r2_score(yp, oofq))
 qd = qa.assign(r=g[ok], y=y[ok].astype(float), base=base[ok])
-THR = {'dark': float(qa.brightness.quantile(.05)), 'flat': float(qa.contrast.quantile(.05)), 'blurry': float(qa.sharpness.quantile(.05)), 'small': 300.0}
-for k, col in [('dark', 'brightness'), ('flat', 'contrast'), ('blurry', 'sharpness'), ('small', 'min_side')]:
-    qd['flag'] = (qd[col] < THR[k]).astype(float); b, se, n, _ = fe(['flag', 'base'], qd)
-    print('%-7s (%s < %.1f, %.1f%% of photos): long-stay rate %.1f%% vs %.1f%% | inside the same rescuer, after form fields: %+.1f pp (se %.1f)'
-          % (k, col, THR[k], 100 * qd.flag.mean(), 100 * qd.y[qd.flag == 1].mean(), 100 * qd.y[qd.flag == 0].mean(), 100 * b[0], 100 * se[0]))
+for k, col in [('darkest 5%', 'brightness'), ('flattest 5%', 'contrast'), ('softest 5%', 'sharpness'), ('smallest 5%', 'min_side')]:
+    cut = qa[col].quantile(.05); qd['flag'] = (qd[col] <= cut).astype(float); b, se, n, _ = fe(['flag', 'base'], qd)
+    print('%-12s (%s <= %.1f): long-stay rate %.1f%% vs %.1f%% | inside the same rescuer, after form fields: %+.1f pp (se %.1f)'
+          % (k, col, cut, 100 * qd.y[qd.flag == 1].mean(), 100 * qd.y[qd.flag == 0].mean(), 100 * b[0], 100 * se[0]))
+# Guard for the app: outside the range of 99% of real cover photos
+THR = {'dark': float(qa.brightness.quantile(.01)), 'blurry': float(qa.sharpness.quantile(.01)), 'small': float(qa.min_side.quantile(.01))}
+print('App guard thresholds (1st percentile):', {k: round(v, 1) for k, v in THR.items()})
 m = load('mobilenet_v3_small'); sub = list(np.random.default_rng(1).choice(len(paw_files), 1500, replace=False)); files = [paw_files[i] for i in sub]
 def far(im):
     bg = Image.new('RGB', im.size, tuple(int(v) for v in np.asarray(im.resize((1, 1))).ravel())); s = im.resize((im.size[0] // 3, im.size[1] // 3)); bg.paste(s, (im.size[0] // 3, im.size[1] // 3)); return bg
@@ -177,13 +179,15 @@ DMG = {'original': None, 'dark (35% brightness)': lambda im: ImageEnhance.Bright
 ref = None; STRESS = {}
 for k, f in DMG.items():
     E, _, q = embed(m, files, f); s = E @ h['w'] + h['b']; ref = s if ref is None else ref
-    flagged = (q[:, 0] < THR['dark']) | (q[:, 1] < THR['flat']) | (q[:, 2] < THR['blurry'])
+    flagged = (q[:, 0] < THR['dark']) | (q[:, 2] < THR['blurry']) | (q[:, 3] < THR['small'])
     STRESS[k] = dict(shift=float((s - ref).mean()), lower=float((s < ref).mean()), flagged=float(flagged.mean()))
-    print('%-34s appeal %+.1f on average, lower than the original for %.0f%% of photos | quality warning raised for %.0f%%' % (k, STRESS[k]['shift'], 100 * STRESS[k]['lower'], 100 * STRESS[k]['flagged']))
+    print('%-34s appeal %+.1f on average, lower than the original for %.0f%% of photos | out-of-range guard raised for %.0f%%' % (k, STRESS[k]['shift'], 100 * STRESS[k]['lower'], 100 * STRESS[k]['flagged']))
 '''
 code(QUAL)
 md("""
-**Reading this.** The appeal head was trained on ordinary listing photos, so it has no reason to punish damage it has never seen. Where it fails to mark a damaged photo down, the simple quality warnings catch it. The app therefore ranks photos that pass the quality checks first, then by appeal.
+**Reading this.**
+- Technical quality explains none of Pawpularity and does not predict long stays. The softest 5% of photos even do slightly better, probably because close-up portraits of young animals have little fine detail. So Fur Boost does not lecture shelters about sharpness or lighting.
+- The appeal head does not mark damaged photos down: it was trained on ordinary listing photos and has never seen such damage. A tool that silently ranked a nearly black photo first would lose a shelter's trust, so the app adds a guard: a photo darker, softer or smaller than 99% of real cover photos is labelled as outside the range the model knows and is ranked last.
 
 ## 6. Export for the browser
 """)
@@ -200,7 +204,7 @@ md("""
 ## Summary
 - A 3.7 MB network that runs in the browser gives an appeal score that predicts long stays beyond the form fields, even inside the same rescuer. Photo count does not.
 - The score cannot separate the animal from the photograph, so Fur Boost uses it to compare photos of the same pet and to set up cover-photo A/B tests.
-- Simple quality warnings cover the damage the appeal head does not recognise.
+- Technical quality does not predict outcomes, and the appeal head ignores deliberate damage, so the app only adds an out-of-range guard instead of quality advice.
 """)
 nb = nbf.v4.new_notebook(); nb.cells = C
 nb.metadata['kernelspec'] = {'name': 'python3', 'display_name': 'Python 3', 'language': 'python'}

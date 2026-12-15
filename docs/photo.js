@@ -14,13 +14,26 @@ function phTensor(img) {
   g.drawImage(img, (w - c) / 2, (h - c) / 2, c, c, 0, 0, 224, 224);
   const d = g.getImageData(0, 0, 224, 224).data, x = new Float32Array(3 * 224 * 224), M = [0.485, 0.456, 0.406], S = [0.229, 0.224, 0.225];
   for (let i = 0; i < 224 * 224; i++) for (let k = 0; k < 3; k++) x[k * 50176 + i] = (d[i * 4 + k] / 255 - M[k]) / S[k];
-  return new ort.Tensor('float32', x, [1, 3, 224, 224]);
+  return {tensor: new ort.Tensor('float32', x, [1, 3, 224, 224]), quality: phQuality(d, Math.min(w, h))};
+}
+// Brightness, contrast and sharpness (variance of the Laplacian) of the same 224-pixel crop, as in the notebook.
+function phQuality(d, minSide) {
+  const N = 224, g = new Float32Array(N * N); let m = 0;
+  for (let i = 0; i < N * N; i++) { g[i] = 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2]; m += g[i]; }
+  m /= N * N; let v = 0; for (let i = 0; i < N * N; i++) v += (g[i] - m) ** 2;
+  let lm = 0, l2 = 0, n = 0;
+  for (let y = 1; y < N - 1; y++) for (let x = 1; x < N - 1; x++) { const i = y * N + x, l = g[i - 1] + g[i + 1] + g[i - N] + g[i + N] - 4 * g[i]; lm += l; l2 += l * l; n++; }
+  const q = {brightness: m, contrast: Math.sqrt(v / (N * N)), sharpness: l2 / n - (lm / n) ** 2, minSide}, t = phHead.thr, warn = [];
+  // Guard, not advice: these photos are outside the range of 99% of real listing photos, where the score is unreliable.
+  if (q.brightness < t.dark) warn.push('darker than 99% of listing photos'); if (q.sharpness < t.blurry) warn.push('blurrier than 99% of listing photos');
+  if (q.minSide < t.small) warn.push('smaller than 99% of listing photos');
+  return {...q, warn};
 }
 async function phScore(img) {
-  const out = await phSession.run({[phSession.inputNames[0]]: phTensor(img)}), e = out[phSession.outputNames[0]].data;
+  const {tensor, quality} = phTensor(img), out = await phSession.run({[phSession.inputNames[0]]: tensor}), e = out[phSession.outputNames[0]].data;
   let s = phHead.b; for (let i = 0; i < e.length; i++) s += phHead.w[i] * e[i];
   const pct = phHead.pct.filter(v => v <= s).length;   // share of reference photos scoring lower
-  return {s, pct};
+  return {s, pct, warn: quality.warn};
 }
 function phImage(file) {
   return new Promise((ok, bad) => { const im = new Image(); im.onload = () => ok(im); im.onerror = bad; im.src = URL.createObjectURL(file); });
@@ -33,9 +46,10 @@ async function phRun(files) {
     await phLoad();
     const rows = [];
     for (const f of files) { const im = await phImage(f); rows.push({im, name: f.name, ...(await phScore(im))}); }
-    rows.sort((a, b) => b.s - a.s);
+    rows.sort((a, b) => (a.warn.length > 0) - (b.warn.length > 0) || b.s - a.s);   // photos the model can judge first, then by appeal
     out.innerHTML = rows.map((r, i) => `<div class="card ph"><img src="${r.im.src}" alt="${r.name.replace(/[<>"&]/g, '')}">
-      <p><b>${i === 0 && rows.length > 1 ? '⭐ Lead with this one' : '#' + (i + 1)}</b><br>Appeal score <b>${r.s.toFixed(0)}</b> · higher than ${r.pct}% of listing photos</p></div>`).join('') +
+      <p><b>${i === 0 && rows.length > 1 && !r.warn.length ? '⭐ Lead with this one' : '#' + (i + 1)}</b><br>Appeal score <b>${r.s.toFixed(0)}</b> · higher than ${r.pct}% of listing photos
+      ${r.warn.length ? `<br><span class="warn">⚠ ${r.warn.join('; ')}. Score not reliable.</span>` : ''}</p></div>`).join('') +
       `<p class="note wide">${phHead.note}</p>`;
   } catch (e) { out.innerHTML = '<p>Could not score these photos on this device. Try smaller JPEG or PNG files.</p>'; console.error(e); }
 }
