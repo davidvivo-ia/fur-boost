@@ -69,31 +69,68 @@ async function runDoctor() {
     $('#ab-msg').textContent = 'Test plan saved on this device: even-numbered listings get the edits, odd ones stay as they are.'; };
 }
 
-// Sponsor: synthetic shelter, seeded RNG so the demo is reproducible.
+// Sponsor: synthetic shelter, seeded RNG so the demo is reproducible. Checkout is a sandbox: no real charge.
 function rng(s) { return () => (s = (s * 1664525 + 1013904223) % 4294967296) / 4294967296; }
 const NAMES = ['Mochi','Bobby','Coco','Lucky','Oreo','Milo','Kiki','Snowy','Brownie','Tiger','Lily','Max','Putih','Comel','Ginger','Rocky','Bella','Tompok','Luna','Bujang','Choco','Leo','Mimi','Sandy'];
+const CARE_PER_DAY = 8, EXTRA_DAYS = 60;   // RM per shelter day; extra days a long-stayer costs (editable in Impact tab)
+const store = (k, v) => v === undefined ? JSON.parse(localStorage.getItem(k) || 'null') : localStorage.setItem(k, JSON.stringify(v));
+let shelterPets = [];
+const goalOf = p => Math.max(30, Math.round(p.risk * EXTRA_DAYS * CARE_PER_DAY / 10) * 10);
+const boostsFor = g => [g >= 60 && 'photo session', g >= 120 && 'featured week', g >= 200 && 'vet check'].filter(Boolean).join(' + ') || 'featured week';
 async function runSponsor() {
-  const r = rng(7), pets = NAMES.map((n, i) => {
-    const t = r() < 0.55 ? 1 : 2, b = BREEDS[t][r() < 0.7 ? 0 : 1 + Math.floor(r() * (BREEDS[t].length - 1))][0];
-    return {name: n, Type: t, Age: [2,3,6,12,24,36,60,96][Math.floor(r() * 8)], Breed1: b, Gender: 1 + Math.floor(r() * 2), Color1: 1 + Math.floor(r() * 7),
-      MaturitySize: 1 + Math.floor(r() * 3), FurLength: 1 + Math.floor(r() * 2), Health: r() < 0.9 ? 1 : 2, Quantity: 1, Fee: r() < 0.8 ? 0 : 150,
-      State: r() < 0.6 ? 41326 : 41401, vacc_yes: +(r() < 0.5), deworm_yes: +(r() < 0.5), steril_yes: +(r() < 0.3), photos: Math.floor(r() * 6),
-      videos: 0, desc_words: Math.floor(r() * 120), has_name: 1, rescuer_listings: 12};
-  });
-  const risk = await score(pets);
-  pets.forEach((p, i) => p.risk = risk[i]); pets.sort((a, b) => b.risk - a.risk);
-  const funded = JSON.parse(localStorage.getItem('fb_fund') || '{}');
-  const exp = risk.reduce((a, b) => a + b, 0);
-  $('#sp-stats').innerHTML = `<div><b>${pets.length}</b> animals in shelter</div><div><b>${exp.toFixed(1)}</b> expected to wait 100+ days</div><div><b>${pets.filter(p => p.risk > 0.4).length}</b> flagged for a boost</div>`;
-  $('#sp-list').innerHTML = pets.slice(0, 8).map(p => {
-    const got = funded[p.name] || 0;
+  if (!shelterPets.length) {
+    const r = rng(7);
+    shelterPets = NAMES.map(n => {
+      const t = r() < 0.55 ? 1 : 2, b = BREEDS[t][r() < 0.7 ? 0 : 1 + Math.floor(r() * (BREEDS[t].length - 1))][0];
+      return {name: n, Type: t, Age: [2,3,6,12,24,36,60,96][Math.floor(r() * 8)], Breed1: b, Gender: 1 + Math.floor(r() * 2), Color1: 1 + Math.floor(r() * 7),
+        MaturitySize: 1 + Math.floor(r() * 3), FurLength: 1 + Math.floor(r() * 2), Health: r() < 0.9 ? 1 : 2, Quantity: 1, Fee: r() < 0.8 ? 0 : 150,
+        State: r() < 0.6 ? 41326 : 41401, vacc_yes: +(r() < 0.5), deworm_yes: +(r() < 0.5), steril_yes: +(r() < 0.3), photos: Math.floor(r() * 6),
+        videos: 0, desc_words: Math.floor(r() * 120), has_name: 1, rescuer_listings: 12};
+    });
+    const risk = await score(shelterPets);
+    shelterPets.forEach((p, i) => p.risk = risk[i]); shelterPets.sort((a, b) => b.risk - a.risk);
+  }
+  const pets = shelterPets, funded = store('fb_fund') || {}, ledger = store('fb_ledger') || [];
+  const exp = pets.reduce((a, p) => a + p.risk, 0), raised = ledger.reduce((a, t) => a + t.amount, 0);
+  $('#sp-stats').innerHTML = `<div><b>${pets.length}</b> animals in shelter</div><div><b>${exp.toFixed(1)}</b> expected to wait 100+ days</div><div><b>${pets.filter(p => p.risk > 0.4).length}</b> flagged for a boost</div><div><b>RM ${raised}</b> raised (sandbox)</div>`;
+  $('#sp-list').innerHTML = pets.slice(0, 8).map((p, i) => {
+    const got = funded[p.name] || 0, goal = goalOf(p), done = got >= goal;
     return `<div class="card"><b>${p.Type === 1 ? '🐶' : '🐱'} ${p.name}</b>, ${p.Age} months
       <div>Long-wait risk <b class="${cls(p.risk)}">${Math.round(p.risk * 100)}%</b></div>
-      <div>Boost fund: RM ${got} / 60</div><div class="bar"><i style="width:${Math.min(100, got / 60 * 100)}%"></i></div>
-      <p><button class="act" data-n="${p.name}" ${got >= 60 ? 'disabled' : ''}>Sponsor RM 20 (simulated)</button></p></div>`;
+      <div class="note">Goal covers the expected extra care cost and a ${boostsFor(goal)}.</div>
+      <div>RM ${got} of ${goal}</div><div class="bar"><i style="width:${Math.min(100, got / goal * 100)}%"></i></div>
+      <p><button class="act" data-i="${i}" ${done ? 'disabled' : ''}>${done ? 'Fully funded 🎉' : 'Sponsor ' + p.name}</button></p></div>`;
   }).join('');
-  document.querySelectorAll('#sp-list button').forEach(b => b.onclick = () => {
-    funded[b.dataset.n] = (funded[b.dataset.n] || 0) + 20; localStorage.setItem('fb_fund', JSON.stringify(funded)); runSponsor(); });
+  document.querySelectorAll('#sp-list button').forEach(b => b.onclick = () => openCheckout(pets[b.dataset.i]));
+  $('#sp-ledger').innerHTML = ledger.length ? `<h3>Transparent ledger</h3><table>${ledger.slice(-6).reverse().map(t => `<tr><td>${t.id}</td><td>${t.pet}</td><td>RM ${t.amount}</td><td>${t.method}</td><td>→ shelter account (simulated)</td></tr>`).join('')}</table>` : '';
+}
+function openCheckout(p) {
+  const goal = goalOf(p), got = (store('fb_fund') || {})[p.name] || 0, left = goal - got;
+  const m = $('#modal'); m.classList.add('on');
+  m.innerHTML = `<div class="card dialog" role="dialog" aria-label="Sponsor ${p.name}">
+    <h3>Sponsor ${p.name} ${p.Type === 1 ? '🐶' : '🐱'}</h3>
+    <p>${p.name} has a <b>${Math.round(p.risk * 100)}%</b> chance of waiting more than 100 days. RM ${left} is still needed for a ${boostsFor(goal)} and extra care.</p>
+    <div class="amounts">${[10, 20, 50].map(a => `<button class="amt${a === 20 ? ' on' : ''}" data-a="${a}">RM ${a}</button>`).join('')}<input id="amt-custom" type="number" min="1" max="1000" placeholder="Other"></div>
+    <label>Pay with <select id="pay-m"><option>FPX online banking</option><option>DuitNow QR</option><option>Card</option></select></label>
+    <p class="note">🔒 Sandbox checkout: no real money moves. In production the payment goes straight to the shelter's own account; Fur Boost never holds funds.</p>
+    <p id="pay-err" class="hi"></p>
+    <button class="act" id="pay-go">Pay (sandbox)</button> <button class="ghost" id="pay-x">Cancel</button></div>`;
+  let amount = 20;
+  m.querySelectorAll('.amt').forEach(b => b.onclick = () => { m.querySelectorAll('.amt').forEach(x => x.classList.remove('on')); b.classList.add('on'); amount = +b.dataset.a; $('#amt-custom').value = ''; });
+  $('#amt-custom').oninput = e => { m.querySelectorAll('.amt').forEach(x => x.classList.remove('on')); amount = +e.target.value; };
+  const close = () => { m.classList.remove('on'); m.innerHTML = ''; };
+  $('#pay-x').onclick = close; m.onclick = e => { if (e.target === m) close(); };
+  $('#pay-go').onclick = () => {
+    if (!(amount >= 1 && amount <= 1000) || amount !== Math.round(amount)) { $('#pay-err').textContent = 'Enter a whole amount between RM 1 and RM 1,000.'; return; }
+    const funded = store('fb_fund') || {}, ledger = store('fb_ledger') || [];
+    funded[p.name] = (funded[p.name] || 0) + amount; store('fb_fund', funded);
+    const id = 'FB-' + Date.now().toString(36).toUpperCase().slice(-6);
+    ledger.push({id, pet: p.name, amount, method: $('#pay-m').value, t: Date.now()}); store('fb_ledger', ledger);
+    m.querySelector('.dialog').innerHTML = `<h3>Thank you! 🎉</h3><p>Receipt <b>${id}</b>: RM ${amount} for ${p.name} (sandbox, no real charge).</p>
+      <p>${funded[p.name] >= goal ? p.name + ' is now fully funded.' : 'RM ' + (goal - funded[p.name]) + ' to go for ' + p.name + '.'}</p>
+      <p class="note">Share it: “I just sponsored ${p.name}, a ${p.Type === 1 ? 'dog' : 'cat'} who needs a little extra help to find a home. Join me on Fur Boost.”</p><button class="act" id="pay-x">Done</button>`;
+    $('#pay-x').onclick = close; runSponsor();
+  };
 }
 
 // Paw Quest with a lightweight, on-device bot check.
