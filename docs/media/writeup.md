@@ -62,7 +62,7 @@ The range is a 20,000-run simulation over stated inputs: 1.6% of visitors donate
 
 ## Impact and viability
 - **A reason to give.** A named animal, a goal tied to its expected care cost, a receipt and a public ledger. The Impact tab turns the measured 1.74× into numbers a shelter can edit: with 100 animals, a 20% budget, RM 60 boosts and a boost that works 25% of the time, one extra adoption of a long-stayer costs sponsors about RM 790 with Fur Boost, against RM 1,370 when animals are picked at random.
-- **Easy to adopt.** PetFinder.my needs no new infrastructure: the app is static files, the models need only fields a listing already has, and retraining is a two-minute notebook.
+- **Easy to adopt.** PetFinder.my needs no new infrastructure: the app is static files, the models need only fields a listing already has, and retraining is a four-minute notebook.
 - **Honest by construction.** Calibrated risks, edits framed as experiments, a bot test that reports its own failures, and a funds estimate that comes with a range. Shelters and sponsors can check every claim.
 - **Next step.** A four-week pilot with one shelter: A/B the cover photo and the boost on its next 40 listings, and replace our assumptions with its numbers.
 

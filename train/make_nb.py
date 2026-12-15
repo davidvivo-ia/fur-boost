@@ -205,7 +205,7 @@ md("""
 |---|---|
 | Hosting (GitHub Pages, static) | $0 |
 | Inference (runs on the visitor's device, ~437 KB model + 11 MB runtime, cached) | $0 |
-| Retraining (this notebook, CPU, under 2 minutes) | $0 on Kaggle |
+| Retraining (this notebook, CPU, about 4 minutes) | $0 on Kaggle |
 | Payments in the demo | simulated |
 
 ## Summary
