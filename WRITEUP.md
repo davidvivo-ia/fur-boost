@@ -3,7 +3,7 @@
 **Live demo:** https://davidvivo-ia.github.io/fur-boost/
 **Code (MIT):** https://github.com/davidvivo-ia/fur-boost
 **Notebooks:** [main analysis](https://www.kaggle.com/code/davidvib/fur-boost-who-will-wait-longest-and-what-helps) · [cover photo](https://www.kaggle.com/code/davidvib/fur-boost-photo-embeddings)
-**Video:** VIDEO_URL
+**Video:** https://youtu.be/74MOVLgquyM
 
 ## The problem
 In the PetFinder.my adoption data, 28% of listed pets are still waiting after 100 days. Shelters cannot help every animal at once, and donors respond far better to one named animal with a clear goal than to a general "Donate" button. Fur Boost spots the likely long-stayers on day one and turns that ranking into funding.
@@ -44,7 +44,7 @@ The model says five or more photos cut risk by 5 points, and the raw data shows 
 ### Finding 2: what is in the cover photo does matter
 We trained a small appeal head on Pawpularity, a separate dataset with no adoption outcomes, and scored every adoption listing's cover photo. In a regression with a fixed effect per rescuer (1,767 rescuers, clustered errors) and the form-only risk as a control, a cover photo one standard deviation more appealing goes with **4.1 points lower long-stay risk** (standard error 0.5), for dogs and cats alike. Photo count adds nothing (+1.7, standard error 1.2). The score sees the animal as well as the photograph, so we apply it only where that is fair: choosing between photos of the same pet.
 
-We also tested the tool against itself. Brightness, contrast and sharpness explain none of Pawpularity (R² 0.00) and do not predict long stays, so the picker gives no lighting advice. And when we darkened, blurred or shrank 1,500 photos on purpose, the head did not mark them down (its score rose 1 to 2 points on average), because it has never seen such damage. The picker therefore sets aside photos darker, blurrier or smaller than 99% of real listing photos and says their score is unreliable.
+We also tested the tool against itself. Brightness, contrast and sharpness explain none of Pawpularity (R² 0.00) and do not predict long stays, so the picker gives no lighting advice. And when we darkened, blurred or shrank 1,500 photos on purpose, the head did not mark them down (its score rose 1 to 2 points on average), because it has never seen such damage. The picker therefore sets aside photos darker, blurrier or smaller than 99% of real listing photos and says their score is unreliable. That guard caught 88% of the darkened and 100% of the blurred photos, against 1% of originals; it does not catch a pet that is merely small in the frame.
 
 ### Does the ranking raise more help per ringgit?
 With a 20% budget, the model reaches 42% of true long-stayers, against 28% for "oldest first" and 20% at random. Inside the same shelter (200 shelters, 5,972 pets) it reaches **1.74× more long-stayers** than random choice with the same money.

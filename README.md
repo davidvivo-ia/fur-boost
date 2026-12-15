@@ -3,7 +3,7 @@
 Fur Boost finds the rescue pets most likely to wait the longest, and helps shelters, sponsors and the community get them adopted.
 It was built for the Kaggle **PetFinder.my AI Fur Good** hackathon.
 
-Demo video: https://youtu.be/sfXzIGaJgMk
+Demo video: https://youtu.be/74MOVLgquyM
 
 Everything runs in the browser: a 437 KB ONNX model, no server and no tracking. Hosting on GitHub Pages costs $0.
 
