@@ -15,7 +15,8 @@ This notebook is the end-to-end data science behind **[Fur Boost](https://davidv
 3. A browser-ready model: only inputs a shelter can type, monotone in the levers a shelter controls, exported to ONNX (437 KB).
 4. A causal check: model "what-ifs" for photos and descriptions **shrink to almost zero when we compare pets from the same rescuer**. So the app frames tips as experiments, not promises.
 5. What Pawpularity photo flags can and cannot tell us.
-6. Cost of running the system.
+6. A stress test of the bot filter, and a simulation of funds raised per 1,000 users.
+7. Cost of running the system.
 """)
 code("""
 import glob, os, json, re, warnings
@@ -178,8 +179,28 @@ except ImportError:
     print('pip install onnxmltools onnxruntime to export the model')
 json.dump(dict(cols=COLS, kw=KW, auc=float(roc_auc_score(y_long, oof))), open('model_meta.json', 'w'))
 """)
+def script(path, call):
+    src = open('/home/claude/repo/train/' + path).read()
+    return src[:src.index("if __name__ == '__main__':")].strip() + '\n\n' + call
+
 md("""
-## 8. Cost
+## 8. Paw Quest bot filter: a stress test, including where it fails
+Community rewards and a sponsor's matching pool attract scripts. No public click logs exist for PetFinder.my, so we do **not** claim real-world accuracy. We simulate honest and scripted sessions from stated assumptions, train a small logistic model on three bot families, and test it on two families it never saw. The same weights run in the browser.
+""")
+code(script('botfilter.py', "main('botfilter.json')"))
+md("""
+**Reading this.** The behaviour check stops cheap scripts and almost never pauses an honest user, but a careful attacker passes it. So the money is protected by design rather than by detection alone: a cap of 5 counted actions per device per day, and the matching pool pays only for **verified** actions (a friend opened the shared link, or the shelter confirmed the volunteer). In the scenario above these layers cut the share of the pool reaching bots from 84% to under 1%. Thresholds must be recalibrated on real, labelled logs before launch.
+""")
+md("""
+## 9. Funds raised per 1,000 monthly users
+Fur Boost has no users yet, so this is a simulation over stated ranges, not a measurement. Donor conversion comes from the M+R Benchmarks study (1.6% of nonprofit website visitors donate); gift sizes are the app's three buttons; the payment fee is RM 1 per FPX transfer; a sponsor's matching pool pays RM 2 per verified action, capped at RM 300.
+""")
+code("json.dump({'within': {'20': [h.model.sum() / h.long.sum(), h['random'].sum() / h.long.sum()]}, 'within_base_rate': h.long.sum() / big.sum()}, open('impact.json', 'w'))\n" + script('funnel.py', "main('impact.json', 'funnel.json')"))
+md("""
+Each list is the 5th percentile, the median and the 95th percentile. The median month sends about **RM 490 per 1,000 users** to shelters (RM 260 to RM 810), payment fees take about 5% of gifts, and the running cost is zero. Because boosts go to the animals the model ranks highest, the same money reaches about 1.7× more true long-stayers than untargeted giving.
+""")
+md("""
+## 10. Cost
 | Item | Cost |
 |---|---|
 | Hosting (GitHub Pages, static) | $0 |
