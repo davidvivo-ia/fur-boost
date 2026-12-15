@@ -9,14 +9,12 @@
 In the PetFinder.my adoption data, 28% of listed pets are still waiting after 100 days. Shelters cannot help every animal at once, and donors respond far better to one named animal with a clear goal than to a general "Donate" button. Fur Boost spots the likely long-stayers on day one and turns that ranking into funding.
 
 ## What we built
-A static web app with four parts. Everything, including two AI models, runs in the visitor's browser.
+A static web app with four parts. Everything, including two AI models, runs in the visitor's browser. The demo uses synthetic animals; nothing is scraped from PetFinder.my.
 
 - **Sponsor a Long-Stayer (fundraising).** Each week the model ranks a shelter's animals by risk. Each animal gets a goal priced from the model (risk × expected extra days in care). A supporter picks RM 10, 20 or 50, pays by FPX, DuitNow QR or card, and gets a receipt; every gift appears in a public ledger.
 - **Profile Doctor (premium for shelters).** The long-stay risk updates as a rescuer types a listing, with ranked edits to try and a one-click A/B plan. The **cover photo picker** scores several photos of the same pet on the device, warns about dark or blurry shots, and suggests which to lead with.
 - **Paw Quest (community).** Missions such as sharing a long-stayer or volunteering for a photo day. A corporate sponsor's matching pool releases RM 2 per **verified** action.
 - **Impact.** Two calculators built on measured numbers: adoptions per ringgit, and funds per 1,000 users.
-
-The demo uses synthetic animals. Nothing is scraped from PetFinder.my.
 
 ## Who pays, and how the money moves
 - **Individual sponsors** fund a boost (photo session, featured week, vet check) for one named long-stayer. Money goes straight to the shelter's own payment account; Fur Boost never holds funds. *Simulated: the checkout, receipt and ledger are a sandbox.*
