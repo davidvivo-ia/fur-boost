@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fur Boost: get every rescue pet seen</title>
+<link rel="stylesheet" href="style.css">
+<script src="vendor/ort.min.js"></script>
+</head>
+<body>
+<header>
+  <h1>🐾 Fur Boost</h1>
+  <p class="tag">Finds the pets most likely to wait longest, and helps shelters, sponsors and the community get them adopted. Runs fully in your browser. No server, no tracking.</p>
+  <nav>
+    <button data-tab="doctor" class="on">Profile Doctor</button>
+    <button data-tab="sponsor">Sponsor a Long-Stayer</button>
+    <button data-tab="quest">Paw Quest</button>
+    <button data-tab="about">How it works</button>
+  </nav>
+</header>
+<main>
+<section id="doctor" class="tab on">
+  <h2>Profile Doctor <span class="pill">Premium for shelters</span></h2>
+  <p>Fill in a listing. The model estimates the chance the pet is <b>still waiting after 100 days</b>, then shows which edits to try.</p>
+  <form id="pf">
+    <label>Species <select name="Type"><option value="1">Dog</option><option value="2">Cat</option></select></label>
+    <label>Name <input name="name" placeholder="optional"></label>
+    <label>Age (months) <input name="Age" type="number" min="0" max="240" value="24"></label>
+    <label>Breed <select name="Breed1"></select></label>
+    <label>Gender <select name="Gender"><option value="1">Male</option><option value="2">Female</option><option value="3">Group</option></select></label>
+    <label>Main colour <select name="Color1"><option value="1">Black</option><option value="2">Brown</option><option value="3">Golden</option><option value="4">Yellow</option><option value="5">Cream</option><option value="6">Gray</option><option value="7">White</option></select></label>
+    <label>Size <select name="MaturitySize"><option value="1">Small</option><option value="2" selected>Medium</option><option value="3">Large</option><option value="4">Extra large</option></select></label>
+    <label>Fur <select name="FurLength"><option value="1">Short</option><option value="2">Medium</option><option value="3">Long</option></select></label>
+    <label>Health <select name="Health"><option value="1">Healthy</option><option value="2">Minor injury</option><option value="3">Serious injury</option></select></label>
+    <label>Pets in listing <input name="Quantity" type="number" min="1" max="20" value="1"></label>
+    <label>Fee (RM) <input name="Fee" type="number" min="0" value="0"></label>
+    <label>State <select name="State"><option value="41326">Selangor</option><option value="41401">Kuala Lumpur</option><option value="41327">Penang</option><option value="41336">Johor</option><option value="41330">Perak</option><option value="41332">Negeri Sembilan</option><option value="41324">Melaka</option><option value="41325">Kedah</option><option value="41335">Pahang</option><option value="41361">Terengganu</option><option value="41345">Sabah</option><option value="41367">Kelantan</option><option value="41342">Sarawak</option><option value="41415">Labuan</option></select></label>
+    <label><input type="checkbox" name="vacc_yes"> Vaccinated</label>
+    <label><input type="checkbox" name="deworm_yes"> Dewormed</label>
+    <label><input type="checkbox" name="steril_yes"> Sterilised</label>
+    <label>Photos <input name="photos" type="number" min="0" max="30" value="1"></label>
+    <label>Videos <input name="videos" type="number" min="0" max="8" value="0"></label>
+    <label>Listings by this shelter <input name="rescuer_listings" type="number" min="1" value="1"></label>
+    <label class="wide">Description <textarea name="desc" rows="4" placeholder="Tell adopters about personality, habits, health..."></textarea></label>
+  </form>
+  <div id="doc-out" class="card">Loading model…</div>
+</section>
+
+<section id="sponsor" class="tab">
+  <h2>Sponsor a Long-Stayer</h2>
+  <p>Each week the model ranks a shelter's animals by risk of a long wait. Sponsors fund a boost (better photos, a featured slot, a vet check) for the ones who need it most. <i>Demo uses synthetic animals. Payments are simulated.</i></p>
+  <div id="sp-stats" class="stats"></div>
+  <div id="sp-list" class="grid"></div>
+</section>
+
+<section id="quest" class="tab">
+  <h2>Paw Quest</h2>
+  <p>Small community actions that put long-stayers in front of more people. Points are only counted when an action looks human.</p>
+  <div id="quests" class="grid"></div>
+  <div id="q-log" class="card"></div>
+</section>
+
+<section id="about" class="tab">
+  <h2>How it works</h2>
+  <ul>
+    <li><b>Data:</b> PetFinder.my adoption records (14,993 listings), used under the competition's non-commercial terms. No data ships with this site, only the trained model.</li>
+    <li><b>Model:</b> LightGBM, 30 inputs a shelter can type in. Validated with 5-fold cross-validation grouped by rescuer, so no shelter is in both train and test. AUC <span id="auc"></span>, well calibrated (predicted 0.41 → observed 0.41 in the middle decile).</li>
+    <li><b>Runs in your browser</b> with ONNX Runtime Web (437 KB model). Hosting cost: $0 on GitHub Pages.</li>
+    <li><b>Honest suggestions:</b> listings with more photos wait less, but comparing pets from the <i>same</i> shelter the gap almost vanishes (−9.2 pp raw, +0.1 pp within shelter). So Profile Doctor labels its tips as hypotheses and offers an A/B test, not promises.</li>
+  </ul>
+</section>
+</main>
+<footer>Open source (MIT). Built for the PetFinder.my AI Fur Good hackathon. Not affiliated with PetFinder.my.</footer>
+<script src="app.js"></script>
+</body>
+</html>

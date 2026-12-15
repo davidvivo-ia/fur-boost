@@ -1,0 +1,72 @@
+{
+ "cols": [
+  "Type",
+  "Age",
+  "Breed1",
+  "Breed2",
+  "Gender",
+  "Color1",
+  "Color2",
+  "Color3",
+  "MaturitySize",
+  "FurLength",
+  "Health",
+  "Quantity",
+  "Fee",
+  "State",
+  "vacc_yes",
+  "deworm_yes",
+  "steril_yes",
+  "photos",
+  "videos",
+  "desc_words",
+  "has_name",
+  "pure_breed",
+  "rescuer_listings",
+  "kw_vacc",
+  "kw_train",
+  "kw_play",
+  "kw_gentle",
+  "kw_urgent",
+  "kw_kids"
+ ],
+ "kw": {
+  "kw_vacc": "vaccin|jab",
+  "kw_train": "toilet|litter|potty|trained",
+  "kw_play": "playful|active|cheerful",
+  "kw_gentle": "gentle|friendly|loving|manja|affection",
+  "kw_urgent": "urgent|asap|pls|please",
+  "kw_kids": "kid|child"
+ },
+ "levers": {
+  "vaccinate": {
+   "applies": 0.5157847932414407,
+   "mean_drop_pp": -0.0
+  },
+  "deworm": {
+   "applies": 0.4290795909293019,
+   "mean_drop_pp": 0.3961963073574084
+  },
+  "sterilise": {
+   "applies": 0.6569586482881281,
+   "mean_drop_pp": -0.0
+  },
+  "photos_to_5": {
+   "applies": 0.7916851934192974,
+   "mean_drop_pp": 6.729079502553817
+  },
+  "add_video": {
+   "applies": 0.9771009337483326,
+   "mean_drop_pp": 1.9776605082035146
+  },
+  "desc_80_words": {
+   "applies": 0.7863494886616273,
+   "mean_drop_pp": 6.511189247447686
+  },
+  "give_name": {
+   "applies": 0.11471765228990663,
+   "mean_drop_pp": 0.35634912893092113
+  }
+ },
+ "auc": 0.7639294237322429
+}
