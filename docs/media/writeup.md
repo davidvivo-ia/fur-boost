@@ -1,93 +1,77 @@
+# Fur Boost: find the pets who will wait longest, and fund the help they need
 
-**Live demo:** [https://davidvivo-ia.github.io/fur-boost/](https://davidvivo-ia.github.io/fur-boost/)  
-**Code (MIT):** [https://github.com/davidvivo-ia/fur-boost](https://github.com/davidvivo-ia/fur-boost)  
-**Notebook:** [https://www.kaggle.com/code/davidvib/fur-boost-who-will-wait-longest-and-what-helps](https://www.kaggle.com/code/davidvib/fur-boost-who-will-wait-longest-and-what-helps)  
-**Video:** [https://youtu.be/sfXzIGaJgMk](https://youtu.be/sfXzIGaJgMk)  
+**Live demo:** https://davidvivo-ia.github.io/fur-boost/
+**Code (MIT):** https://github.com/davidvivo-ia/fur-boost
+**Notebooks:** [main analysis](https://www.kaggle.com/code/davidvib/fur-boost-who-will-wait-longest-and-what-helps) · [cover photo](https://www.kaggle.com/code/davidvib/fur-boost-photo-embeddings)
+**Video:** https://youtu.be/74MOVLgquyM
 
 ## The problem
-In the PetFinder.my adoption data, 28% of listed pets are still waiting after 100 days. Shelters have little time and less money, so help goes to whoever asks loudest, not to the animals who need it most. And donors respond far better to one named animal with a clear goal than to a general "Donate now" button.
-
-Fur Boost answers two questions on day one of a listing:
-1. **Which pets are likely to become long-stayers?** Then sponsors and volunteers can focus on them.
-2. **Which edits to a listing are worth trying?** Without promising more than the data can prove.
+In the PetFinder.my adoption data, 28% of listed pets are still waiting after 100 days. Shelters cannot help every animal at once, and donors respond far better to one named animal with a clear goal than to a general "Donate" button. Fur Boost spots the likely long-stayers on day one and turns that ranking into funding.
 
 ## What we built
-Fur Boost is a static web app with three modules. Everything, including the model, runs in the visitor's browser.
+A static web app with four parts. Everything, including two AI models, runs in the visitor's browser.
 
-- **Profile Doctor (premium feature for shelters).** A rescuer fills in a listing form. The long-stay risk updates as they type, and the app ranks edits to try (more photos, a fuller description, mentioning litter training, a video, deworming). One click saves an A/B plan: alternate listings get the edit, so the shelter measures the real effect on its own animals.
-- **Sponsor a Long-Stayer (fundraising).** Each week the model ranks a shelter's animals by risk. Supporters fund a small, concrete boost for the highest-risk pets: a photo session, a featured slot, a vet check. A progress bar per pet shows the goal. Payments are simulated, as the rules require.
-- **Paw Quest (community engagement).** Small missions put long-stayers in front of more people: share a listing, volunteer for a photo day, rewrite a weak description, foster for a weekend. An on-device check pauses bursts of clicks that look automated (very short, very regular intervals, no pointer movement), so points and leaderboards stay honest without collecting personal data.
+- **Sponsor a Long-Stayer (fundraising).** Each week the model ranks a shelter's animals by risk. Each animal gets a goal priced from the model (risk × expected extra days in care). A supporter picks RM 10, 20 or 50, pays by FPX, DuitNow QR or card, and gets a receipt; every gift appears in a public ledger.
+- **Profile Doctor (premium for shelters).** The long-stay risk updates as a rescuer types a listing, with ranked edits to try and a one-click A/B plan. The **cover photo picker** scores several photos of the same pet on the device, warns about dark or blurry shots, and suggests which to lead with.
+- **Paw Quest (community).** Missions such as sharing a long-stayer or volunteering for a photo day. A corporate sponsor's matching pool releases RM 2 per **verified** action.
+- **Impact.** Two calculators built on measured numbers: adoptions per ringgit, and funds per 1,000 users.
 
-The demo uses synthetic animals and no live PetFinder.my data. Nothing is scraped.
+The demo uses synthetic animals. Nothing is scraped from PetFinder.my.
 
 ## Who pays, and how the money moves
-- **Individual sponsors (RM 10 to 50).** They fund a boost for one named long-stayer. The money goes straight to the shelter's own payment account (FPX, DuitNow or card); Fur Boost never holds funds. *Checkout is simulated in the demo.*
-- **Shelters and pet owners.** Profile Doctor is free to try. A small pay-what-you-want fee to PetFinder.my unlocks the A/B plan. *Simulated.*
-- **Corporate sponsors.** They fund a matching pool, and each verified Paw Quest action releases a fixed amount to a shelter. The bot check protects that pool. *Simulated.*
+- **Individual sponsors** fund a boost (photo session, featured week, vet check) for one named long-stayer. Money goes straight to the shelter's own payment account; Fur Boost never holds funds. *Simulated: the checkout, receipt and ledger are a sandbox.*
+- **Shelters and pet owners** use Profile Doctor free; a pay-what-you-want fee to PetFinder.my unlocks the A/B plan and photo picker. *Simulated.*
+- **Corporate sponsors** fund the matching pool, capped per month. *Simulated.*
 
 ## Data science
 
-### Data and validation
-We used the 14,993 labelled profiles from the PetFinder.my Adoption Prediction data, plus the 9,912 Pawpularity records for a side analysis.
+### Validation
+We used the 14,993 labelled adoption profiles and the 9,912 Pawpularity photos. One rescuer can post hundreds of listings (the largest posted 459), so with random folds a model learns who posted a listing. All results use **5-fold cross-validation grouped by RescuerID**: no rescuer is in both train and test.
 
-The most important design choice was the validation scheme. One rescuer can post hundreds of listings (the largest posted 459). The ten biggest rescuers account for 12.7% of all listings. With random folds, a model can learn who posted a listing instead of what helps, and its score overstates how it will do for a new shelter. All results below use **5-fold cross-validation grouped by RescuerID**, so no rescuer is ever in both train and test.
-
-### Features
-We kept only fields a shelter can type into a listing form: species, age, breed, gender, colours, size, fur, health, quantity, fee, state, vaccination, deworming and sterilisation, number of photos and videos, description length, whether the pet has a name, six keyword flags (for example toilet/litter trained, gentle/friendly, good with kids), and the number of listings the shelter has posted.
-
-### Models and results
-| Task | Model | Metric (rescuer-grouped CV) |
+### Models
+| Task | Model | Result (rescuer-grouped CV) |
 |---|---|---|
-| Adoption speed, 5 classes | LightGBM regression with class thresholds tuned for QWK; TF-IDF→SVD text components fitted inside each fold | QWK 0.379 |
-| Long stay (AdoptionSpeed = 4) | LightGBM classifier, monotone constraints, form inputs only | AUC 0.764, Brier 0.165 (base 0.202) |
+| Adoption speed, 5 classes | LightGBM + TF-IDF→SVD text, thresholds tuned | QWK 0.379 |
+| Long stay (100+ days), app model | LightGBM, monotone, 29 form inputs | AUC 0.764, Brier 0.165 (base 0.202) |
+| Long stay, form + cover photo | adds a ConvNeXt-tiny image score | AUC 0.782 |
+| Photo appeal, browser head | MobileNetV3-small + ridge on Pawpularity | R² 0.16, RMSE 18.9 |
 
-The long-stay model is **well calibrated**. By decile, predicted 0.20 maps to an observed rate of 0.20, 0.41 to 0.41, and 0.69 to 0.67. This matters because the app shows probabilities to people. Among the top 10% of pets it flags, 67% really wait 100+ days, against a 28% base rate. Performance is similar for dogs (AUC 0.759) and cats (0.769).
+The app model is **calibrated**: predicted 0.20, 0.41 and 0.69 map to observed 0.20, 0.41 and 0.67. Of the top 10% it flags, 67% really wait 100+ days. Dogs and cats score alike (AUC 0.759 and 0.769). Monotone constraints stop the model from ever saying that adding a photo or a vaccination makes a pet wait longer; they cost 0.006 AUC.
 
-We added **monotone constraints** on the levers a shelter controls (photos, videos, description length, name, health treatments). The model can never claim that adding a photo makes a pet wait longer. This costs only 0.006 AUC compared with the unconstrained model (0.770) and makes the advice consistent.
+### Finding 1: photo count is the rescuer, not the photos
+The model says five or more photos cut risk by 5 points, and the raw data shows a 9.2-point gap. Compared inside the **same rescuer, species and age band** (797 groups), the gap is +0.1 points. Long descriptions and videos shrink the same way (−0.7 and −0.6). Careful rescuers do everything well. So Profile Doctor says "edits to try" and gives each shelter an A/B plan instead of a promise.
 
-### The key finding: is it the photos, or the rescuer?
-Asked "what if this listing had 5 photos?", the model answers that risk drops by about 5 points. The raw data agrees: listings with 5 or more photos are 9.2 points less likely to wait 100+ days.
+### Finding 2: what is in the cover photo does matter
+We trained a small appeal head on Pawpularity, a separate dataset with no adoption outcomes, and scored every adoption listing's cover photo. In a regression with a fixed effect per rescuer (1,767 rescuers, clustered errors) and the form-only risk as a control, a cover photo one standard deviation more appealing goes with **4.1 points lower long-stay risk** (standard error 0.5), for dogs and cats alike. Photo count adds nothing (+1.7, standard error 1.2). The score sees the animal as well as the photograph, so we apply it only where that is fair: choosing between photos of the same pet.
 
-We then compared pets **from the same rescuer, of the same species and age band** (797 matched groups, 6,108 pets). The gap almost disappears:
-
-| Edit | Model what-if | Raw gap | Within same rescuer |
-|---|---|---|---|
-| 5+ photos | −5.3 pp | −9.2 pp | +0.1 pp |
-| 80+ words | −5.1 pp | −2.7 pp | −0.7 pp |
-| A video | −1.9 pp | −7.2 pp | −0.6 pp |
-
-Photos and long descriptions mostly signal a careful, well-organised rescuer. They are not proven causes of faster adoption. Many tools would show the naive number as a promise. We changed the product instead:
-
-- The model is used for what it does well: **ranking** pets by risk, to target sponsorship and volunteer time.
-- Profile Doctor shows **"edits to try"**, explains why, and offers a built-in A/B plan so each shelter can measure the real effect.
+We also tested the tool against itself. Brightness, contrast and sharpness explain none of Pawpularity (R² 0.00) and do not predict long stays, so the picker gives no lighting advice. And when we darkened, blurred or shrank 1,500 photos on purpose, the head did not mark them down (its score rose 1 to 2 points on average), because it has never seen such damage. The picker therefore sets aside photos darker, blurrier or smaller than 99% of real listing photos and says their score is unreliable. That guard caught 88% of the darkened and 100% of the blurred photos, against 1% of originals; it does not catch a pet that is merely small in the frame.
 
 ### Does the ranking raise more help per ringgit?
-A shelter can only boost a few animals. With a 20% budget, ranking by the model reaches 42% of all true long-stayers, against 28% for "oldest first" and 20% at random. The strictest test compares animals **inside the same shelter** (200 shelters, 5,972 pets): the model reaches **1.74× more long-stayers** than random choice with the same money. The app's Impact tab turns this measured curve into adoptions and cost under assumptions each shelter can edit.
+With a 20% budget, the model reaches 42% of true long-stayers, against 28% for "oldest first" and 20% at random. Inside the same shelter (200 shelters, 5,972 pets) it reaches **1.74× more long-stayers** than random choice with the same money.
 
-### Pawpularity flags
-The 12 photo-composition flags (eyes, face, blur and so on) explain essentially none of the variance in Pawpularity (out-of-fold R² ≈ 0.00). So we do not sell checklist-style photo advice; real photo feedback needs image models (in progress).
+### Bot and abuse safeguards
+There are no public click logs, so we do not claim real-world accuracy. We simulated honest and scripted sessions, trained a logistic model on three bot families and tested it on two it never saw. It stops all three cheap script types and pauses 0.01% of honest sessions, but **misses both unseen attacks** (a stealth bot and a sped-up replay). So money is protected by design: a cap of five actions per device per day, and the pool pays only for verified actions (a friend opened the link, or the shelter confirmed). In a scenario with 5% bot accounts, the share of the pool reaching bots falls from 84% to 51% (filter), 2.6% (plus cap) and 0.3% (plus verification). The app shows this table, failures included.
 
 ## Cost per 1,000 active users versus funds raised
-| Item | Monthly cost per 1,000 users |
+| Monthly, per 1,000 users | RM |
 |---|---|
-| Hosting (GitHub Pages, static; about 12 MB first load, then cached) | $0 |
-| Inference (ONNX Runtime Web in the visitor's browser, 437 KB model) | $0 |
-| Retraining (the Kaggle notebook, about 2 minutes) | $0 |
+| Hosting (GitHub Pages; 16 MB first load, then cached) | 0 |
+| AI inference (ONNX Runtime Web: 0.4 MB risk model, 3.7 MB photo model) | 0 |
+| Payment fees (RM 1 per FPX transfer, paid from gifts) | about 15 |
+| **Reaches shelters** | **about 490 (260 to 810)** |
 
-There is no server, database or tracking; a shelter's A/B plan, sponsorship progress and quest points live in the browser. The browser model matches Python to within 2×10⁻⁷.
+The range is a 20,000-run simulation over stated inputs: 1.6% of visitors donate (M+R Benchmarks; we draw 0.7% to 2.8%), gifts of RM 10/20/50, and 5 to 15% of users completing one verified action. Fees take about 5% of gifts. There is no server, database or tracking: plans, ledger and points live in the browser.
 
-**Expected funds.** M+R Benchmarks 2026 reports that 1.6% of nonprofit website visitors donate. At that rate and our RM 20 default gift, 1,000 active users raise about **RM 320 (roughly US$70) a month at zero running cost**. This is conservative: the same benchmark averages US$1.33 per visitor in the US.
+## Impact and viability
+- **A reason to give.** A named animal, a goal tied to its expected care cost, a receipt and a public ledger. The Impact tab turns the measured 1.74× into numbers a shelter can edit: with 100 animals, a 20% budget, RM 60 boosts and a boost that works 25% of the time, one extra adoption of a long-stayer costs sponsors about RM 790 with Fur Boost, against RM 1,370 when animals are picked at random.
+- **Easy to adopt.** PetFinder.my needs no new infrastructure: the app is static files, the models need only fields a listing already has, and retraining is a two-minute notebook.
+- **Honest by construction.** Calibrated risks, edits framed as experiments, a bot test that reports its own failures, and a funds estimate that comes with a range. Shelters and sponsors can check every claim.
+- **Next step.** A four-week pilot with one shelter: A/B the cover photo and the boost on its next 40 listings, and replace our assumptions with its numbers.
 
-## Impact
-- **Targeted fundraising.** Donors respond to one named animal with a clear goal. Fur Boost picks the animals for whom a boost matters most, and the ranking is calibrated, so a shelter can plan with it (for example, "about 6 of our 24 animals are expected to wait 100+ days").
-- **Better listings, measured honestly.** Shelters get concrete edits and a simple way to learn what works for them, rather than generic tips.
-- **Community without bots.** Volunteer missions turn attention into action, and the on-device check keeps rewards fair without collecting data.
-- **Zero cost** means any rescuer can use it, including the many one-person rescuers in the data.
-
-## Limitations and next steps
-- The training data is historical and from one platform. Before a launch, the model should be retrained on recent listings and monitored for drift.
-- Observational data cannot prove that an edit causes faster adoption; that is exactly why the A/B plan exists. The next step is to aggregate those experiments across shelters.
-- Image models for photo feedback, Malay-language text features, a real payment sandbox and shelter accounts.
+## Limitations
+- The data is historical and from one platform; retrain and monitor drift before launch.
+- Bot thresholds and fundraising rates are simulated and must be recalibrated on real logs.
+- Observational data cannot prove an edit causes faster adoption. The A/B plan exists for that, and a pilot with one shelter is the next step.
 
 ## Reproducibility
-The Kaggle notebook runs end to end on the competition data and rebuilds every number in this writeup, then exports the ONNX model. The repository holds the app, training scripts and the video pipeline. Competition data is not redistributed.
+Two public notebooks rebuild every number here from the competition data and export the browser models. The repository holds the app, training scripts and the video pipeline. No competition data is redistributed.
