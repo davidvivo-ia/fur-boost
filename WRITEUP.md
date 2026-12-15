@@ -42,7 +42,7 @@ The app model is **calibrated**: predicted 0.20, 0.41 and 0.69 map to observed 0
 The model says five or more photos cut risk by 5 points, and the raw data shows a 9.2-point gap. Compared inside the **same rescuer, species and age band** (797 groups), the gap is +0.1 points. Long descriptions and videos shrink the same way (−0.7 and −0.6). Careful rescuers do everything well. So Profile Doctor says "edits to try" and gives each shelter an A/B plan instead of a promise.
 
 ### Finding 2: what is in the cover photo does matter
-We trained a small appeal head on Pawpularity, a separate dataset with no adoption outcomes, and scored every adoption listing's cover photo. In a regression with a fixed effect per rescuer (1,767 rescuers, clustered errors) and the form-only risk as a control, a cover photo one standard deviation more appealing goes with **4.0 points lower long-stay risk** (standard error 0.5), for dogs and cats alike. Photo count adds nothing (+1.7, standard error 1.2). The score sees the animal as well as the photograph, so we apply it only where that is fair: choosing between photos of the same pet.
+We trained a small appeal head on Pawpularity, a separate dataset with no adoption outcomes, and scored every adoption listing's cover photo. In a regression with a fixed effect per rescuer (1,767 rescuers, clustered errors) and the form-only risk as a control, a cover photo one standard deviation more appealing goes with **4.1 points lower long-stay risk** (standard error 0.5), for dogs and cats alike. Photo count adds nothing (+1.7, standard error 1.2). The score sees the animal as well as the photograph, so we apply it only where that is fair: choosing between photos of the same pet.
 
 We also damaged 1,500 photos on purpose. PHOTO_STRESS
 
