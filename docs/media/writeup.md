@@ -5,7 +5,7 @@
 **Video:** [https://youtu.be/sfXzIGaJgMk](https://youtu.be/sfXzIGaJgMk)  
 
 ## The problem
-In the PetFinder.my adoption data, 28% of listed pets are still waiting after 100 days. Shelters and rescuers have little time and less money, so help usually goes to whoever asks loudest, not to the animals who need it most. Fundraising for "the shelter" in general is also harder than fundraising for one named animal with a clear need.
+In the PetFinder.my adoption data, 28% of listed pets are still waiting after 100 days. Shelters have little time and less money, so help goes to whoever asks loudest, not to the animals who need it most. And donors respond far better to one named animal with a clear goal than to a general "Donate now" button.
 
 Fur Boost answers two questions on day one of a listing:
 1. **Which pets are likely to become long-stayers?** Then sponsors and volunteers can focus on them.
@@ -19,6 +19,11 @@ Fur Boost is a static web app with three modules. Everything, including the mode
 - **Paw Quest (community engagement).** Small missions put long-stayers in front of more people: share a listing, volunteer for a photo day, rewrite a weak description, foster for a weekend. An on-device check pauses bursts of clicks that look automated (very short, very regular intervals, no pointer movement), so points and leaderboards stay honest without collecting personal data.
 
 The demo uses synthetic animals and no live PetFinder.my data. Nothing is scraped.
+
+## Who pays, and how the money moves
+- **Individual sponsors (RM 10 to 50).** They fund a boost for one named long-stayer. The money goes straight to the shelter's own payment account (FPX, DuitNow or card); Fur Boost never holds funds. *Checkout is simulated in the demo.*
+- **Shelters and pet owners.** Profile Doctor is free to try. A small pay-what-you-want fee to PetFinder.my unlocks the A/B plan. *Simulated.*
+- **Corporate sponsors.** They fund a matching pool, and each verified Paw Quest action releases a fixed amount to a shelter. The bot check protects that pool. *Simulated.*
 
 ## Data science
 
@@ -56,18 +61,22 @@ Photos and long descriptions mostly signal a careful, well-organised rescuer. Th
 - The model is used for what it does well: **ranking** pets by risk, to target sponsorship and volunteer time.
 - Profile Doctor shows **"edits to try"**, explains why, and offers a built-in A/B plan so each shelter can measure the real effect.
 
+### Does the ranking raise more help per ringgit?
+A shelter can only boost a few animals. With a 20% budget, ranking by the model reaches 42% of all true long-stayers, against 28% for "oldest first" and 20% at random. The strictest test compares animals **inside the same shelter** (200 shelters, 5,972 pets): the model reaches **1.74× more long-stayers** than random choice with the same money. The app's Impact tab turns this measured curve into adoptions and cost under assumptions each shelter can edit.
+
 ### Pawpularity flags
-The 12 photo-composition flags (eyes, face, blur and so on) explain essentially none of the variance in Pawpularity (out-of-fold R² ≈ 0.00). We therefore do not sell checklist-style photo advice as a premium feature. Real photo-quality feedback needs image models, which we list as future work.
+The 12 photo-composition flags (eyes, face, blur and so on) explain essentially none of the variance in Pawpularity (out-of-fold R² ≈ 0.00). So we do not sell checklist-style photo advice; real photo feedback needs image models (in progress).
 
-## Cost and deployment
-| Item | Cost |
+## Cost per 1,000 active users versus funds raised
+| Item | Monthly cost per 1,000 users |
 |---|---|
-| Hosting (GitHub Pages, static files) | $0 |
-| Inference (ONNX Runtime Web in the visitor's browser; 437 KB model, cached) | $0 |
-| Retraining (the Kaggle notebook, CPU, about 2 minutes) | $0 |
-| Payments in the demo | Simulated |
+| Hosting (GitHub Pages, static; about 12 MB first load, then cached) | $0 |
+| Inference (ONNX Runtime Web in the visitor's browser, 437 KB model) | $0 |
+| Retraining (the Kaggle notebook, about 2 minutes) | $0 |
 
-The LightGBM model is exported to ONNX. The browser output matches Python to within 2×10⁻⁷. There is no server, no database and no tracking. A shelter's A/B plan, sponsorship progress and quest points are kept in the browser's local storage.
+There is no server, database or tracking; a shelter's A/B plan, sponsorship progress and quest points live in the browser. The browser model matches Python to within 2×10⁻⁷.
+
+**Expected funds.** M+R Benchmarks 2026 reports that 1.6% of nonprofit website visitors donate. At that rate and our RM 20 default gift, 1,000 active users raise about **RM 320 (roughly US$70) a month at zero running cost**. This is conservative: the same benchmark averages US$1.33 per visitor in the US.
 
 ## Impact
 - **Targeted fundraising.** Donors respond to one named animal with a clear goal. Fur Boost picks the animals for whom a boost matters most, and the ranking is calibrated, so a shelter can plan with it (for example, "about 6 of our 24 animals are expected to wait 100+ days").
@@ -78,8 +87,7 @@ The LightGBM model is exported to ONNX. The browser output matches Python to wit
 ## Limitations and next steps
 - The training data is historical and from one platform. Before a launch, the model should be retrained on recent listings and monitored for drift.
 - Observational data cannot prove that an edit causes faster adoption; that is exactly why the A/B plan exists. The next step is to aggregate those experiments across shelters.
-- Image models for photo-quality feedback, and Malay-language text features.
-- A real payment sandbox (for example Stripe test mode) and shelter accounts.
+- Image models for photo feedback, Malay-language text features, a real payment sandbox and shelter accounts.
 
 ## Reproducibility
-The Kaggle notebook runs end to end on the competition data and rebuilds every number in this writeup, then exports the ONNX model. The repository contains the app, training scripts and the scripts used to produce the demo video (Kokoro text-to-speech and headless Chrome screen capture). Competition data is not redistributed.
+The Kaggle notebook runs end to end on the competition data and rebuilds every number in this writeup, then exports the ONNX model. The repository holds the app, training scripts and the video pipeline. Competition data is not redistributed.
