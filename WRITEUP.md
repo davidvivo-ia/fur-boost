@@ -2,7 +2,7 @@
 
 **Live demo:** https://davidvivo-ia.github.io/fur-boost/
 **Code (MIT):** https://github.com/davidvivo-ia/fur-boost
-**Notebook:** Fur Boost: who will wait longest, and what helps (Kaggle)
+**Notebook:** https://www.kaggle.com/code/davidvib/fur-boost-who-will-wait-longest-and-what-helps
 **Video:** https://youtu.be/sfXzIGaJgMk
 
 ## The problem
