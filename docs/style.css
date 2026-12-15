@@ -12,9 +12,9 @@ input,select,textarea{font:inherit;padding:.35rem;border:1px solid #cbb;border-r
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(15rem,1fr));gap:1rem}.grid .card{margin:0}
 .stats{margin-bottom:1rem;display:flex;gap:1rem;flex-wrap:wrap}.stats div{background:#fff;padding:.6rem 1rem;border-radius:.6rem;box-shadow:0 1px 3px #0002}
 button.act{background:#e8743b;color:#fff;border:0;border-radius:.5rem;padding:.45rem .9rem;font:inherit;cursor:pointer}button.act:disabled{background:#bbb}
-table{border-collapse:collapse;width:100%}td{padding:.25rem .4rem;border-bottom:1px solid #eee}footer{text-align:center;color:#887;padding:2rem;font-size:.85rem}
+table{border-collapse:collapse;width:100%}td,th{padding:.25rem .4rem;border-bottom:1px solid #eee;text-align:left}footer{text-align:center;color:#887;padding:2rem;font-size:.85rem}
 
 .note{font-size:.9rem;color:#665}table td{vertical-align:top}
-@media(max-width:640px){header{padding:1rem .8rem .2rem}main{padding:.8rem}nav{display:flex;overflow-x:auto}nav button{white-space:nowrap;padding:.5rem .6rem}.risk{font-size:2rem}table,tr,td{display:block}td{border:0;padding:.1rem 0}tr{border-bottom:1px solid #eee;padding:.4rem 0}form{grid-template-columns:1fr 1fr}label{min-width:0}input,select,textarea{min-width:0;width:100%}label:has(input[type=checkbox]) input{width:auto}}
+@media(max-width:640px){header{padding:1rem .8rem .2rem}main{padding:.8rem}nav{display:flex;overflow-x:auto}nav button{white-space:nowrap;padding:.5rem .6rem}.risk{font-size:2rem}table,tr,td{display:block}th{display:none}td{border:0;padding:.1rem 0}tr{border-bottom:1px solid #eee;padding:.4rem 0}form{grid-template-columns:1fr 1fr}label{min-width:0}input,select,textarea{min-width:0;width:100%}label:has(input[type=checkbox]) input{width:auto}}
 #modal{display:none;position:fixed;inset:0;background:#0007;align-items:center;justify-content:center;padding:1rem;z-index:9}#modal.on{display:flex}.dialog{max-width:30rem;width:100%;max-height:90vh;overflow:auto}
 .amounts{display:flex;gap:.5rem;flex-wrap:wrap;margin:.6rem 0}.amt{border:2px solid #e8743b;background:#fff;border-radius:.5rem;padding:.4rem .9rem;font:inherit;cursor:pointer}.amt.on{background:#e8743b;color:#fff}#amt-custom{width:6rem}button.ghost{background:none;border:0;font:inherit;cursor:pointer;color:#665;padding:.45rem .9rem}#sp-ledger:empty{display:none}

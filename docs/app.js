@@ -133,25 +133,54 @@ function openCheckout(p) {
   };
 }
 
-// Paw Quest with a lightweight, on-device bot check.
-const QUESTS = [['📣 Share a long-stayer on social media', 10], ['📸 Volunteer for a photo day', 30], ['✍️ Rewrite a weak description', 20], ['🏠 Sign up to foster for a weekend', 50]];
-const clicks = []; let moves = 0;
+// Paw Quest. Three layers keep rewards honest: a behaviour model, a daily cap, and pay-out only on verified actions.
+const QUESTS = [['📣 Share a long-stayer on social media', 10, 'a friend opens your link'], ['📸 Volunteer for a photo day', 30, 'the shelter confirms'],
+  ['✍️ Rewrite a weak description', 20, 'the shelter accepts the text'], ['🏠 Sign up to foster for a weekend', 50, 'the shelter confirms']];
+const DAILY_CAP = 5, MATCH_RM = 2;
+let bot, moves = 0, burst = {pts: 0, n: 0}; const acts = [];
 document.addEventListener('pointermove', () => moves++);
-function botScore() {
-  const t = clicks.slice(-4); if (t.length < 3) return 0;
-  const gaps = t.slice(1).map((v, i) => v - t[i]), mean = gaps.reduce((a, b) => a + b) / gaps.length;
-  const sd = Math.sqrt(gaps.reduce((a, g) => a + (g - mean) ** 2, 0) / gaps.length);
-  let s = 0; if (mean < 800) s += 0.5; if (sd < 40) s += 0.3; if (moves < 5) s += 0.3; return Math.min(1, s);
+function botScore(a) {
+  const t = a.slice(-6); if (t.length < 4) return null;
+  const gaps = t.slice(1).map((v, i) => v.t - t[i].t), mean = gaps.reduce((x, y) => x + y) / gaps.length;
+  const sd = v => { const m = v.reduce((x, y) => x + y) / v.length; return Math.sqrt(v.reduce((x, y) => x + (y - m) ** 2, 0) / v.length); };
+  const touch = t.some(c => c.touch) ? 1 : 0, med = [...gaps].sort((x, y) => x - y)[Math.floor(gaps.length / 2)];
+  const f = [Math.log10(Math.max(1, med)), sd(gaps) / mean, Math.log1p(t.reduce((x, c) => x + c.moves, 0) / t.length) * (1 - touch),
+    (sd(t.map(c => c.x)) + sd(t.map(c => c.y))) / 2, t.reduce((x, c) => x + Math.hypot(c.x, c.y), 0) / t.length, touch];
+  const z = f.reduce((x, v, i) => x + bot.coef[i] * (v - bot.mean[i]) / bot.scale[i], bot.intercept);
+  return 1 / (1 + Math.exp(-z));
 }
 function runQuest() {
-  let pts = +(localStorage.getItem('fb_pts') || 0);
-  $('#quests').innerHTML = QUESTS.map(([q, v], i) => `<div class="card">${q}<p><b>+${v}</b> paws</p><button class="act" data-i="${i}">I did it</button></div>`).join('');
-  $('#q-log').innerHTML = `Your paws: <b id="pts">${pts}</b><div id="qmsg"></div>`;
-  document.querySelectorAll('#quests button').forEach(b => b.onclick = () => {
-    clicks.push(performance.now()); const s = botScore();
-    if (s >= 0.6) { $('#qmsg').textContent = `Paused: this looks automated (score ${s.toFixed(1)}). Slow down and try again.`; return; }
-    pts += QUESTS[b.dataset.i][1]; localStorage.setItem('fb_pts', pts); $('#pts').textContent = pts; $('#qmsg').textContent = 'Thanks! Counted.'; moves = 0;
+  const today = new Date().toISOString().slice(0, 10);
+  let q = store('fb_quest') || {}; if (q.day !== today) q = {day: today, n: 0, pts: q.pts || 0, pending: q.pending || 0, pool: q.pool || 0};
+  const save = () => store('fb_quest', q);
+  const draw = msg => { $('#q-log').innerHTML = `Your paws: <b id="pts">${q.pts}</b> confirmed, ${q.pending} waiting for verification · actions today: ${q.n} of ${DAILY_CAP} · matching pool released: <b>RM ${q.pool}</b> (sandbox)
+    <div id="qmsg">${msg || ''}</div><p><button class="ghost" id="q-verify">Simulate verification</button> <button class="ghost" id="q-bot">Simulate a script</button></p>`;
+    $('#q-verify').onclick = () => { if (!q.pending) return draw('Nothing is waiting for verification.'); const n = q.pendingN || 1; q.pts += q.pending; q.pool += MATCH_RM * n; q.pending = 0; q.pendingN = 0; burst = {pts: 0, n: 0}; save(); draw(`Verified. Paws confirmed, and the sponsor's matching pool released RM ${MATCH_RM * n} to the shelter (simulated).`); };
+    $('#q-bot').onclick = () => { const t0 = performance.now(); acts.length = 0; let out; for (let i = 0; i < 5; i++) out = act(i % 4, {t: t0 + i * 120, x: 0, y: 0, moves: 0, touch: 0}); draw(out); };
+  };
+  const act = (i, c) => {
+    acts.push(c); const s = botScore(acts);
+    if (s !== null && s >= bot.threshold) {
+      q.pending -= burst.pts; q.pendingN -= burst.n; q.n -= burst.n; const n = burst.n; burst = {pts: 0, n: 0}; save();
+      return `⛔ Paused: this pattern looks automated (bot score ${s.toFixed(2)}). Nothing was counted${n ? `, and ${n} unverified action${n > 1 ? 's' : ''} from this burst ${n > 1 ? 'were' : 'was'} voided` : ''}.`;
+    }
+    if (q.n >= DAILY_CAP) return `Daily limit reached (${DAILY_CAP} actions per device). Come back tomorrow.`;
+    q.n++; q.pending += QUESTS[i][1]; q.pendingN = (q.pendingN || 0) + 1; save(); burst.pts += QUESTS[i][1]; burst.n++;
+    return `Thanks! +${QUESTS[i][1]} paws are waiting until ${QUESTS[i][2]}.` + (s !== null ? ` Bot score ${s.toFixed(2)}.` : '');
+  };
+  $('#quests').innerHTML = QUESTS.map(([t, v, how], i) => `<div class="card">${t}<p><b>+${v}</b> paws <small>counted when ${how}</small></p><button class="act" data-i="${i}">I did it</button></div>`).join('');
+  document.querySelectorAll('#quests button').forEach(b => b.onclick = e => {
+    const r = b.getBoundingClientRect(), real = e.isTrusted && (e.clientX || e.clientY);
+    const c = {t: performance.now(), x: real ? (e.clientX - r.left - r.width / 2) / (r.width / 2) : 0, y: real ? (e.clientY - r.top - r.height / 2) / (r.height / 2) : 0, moves, touch: e.pointerType === 'touch' ? 1 : 0};
+    moves = 0; draw(act(+b.dataset.i, c));
   });
+  const f = bot.families, pct = v => (100 * v).toFixed(0) + '%';
+  $('#q-test').innerHTML = `<h3>How the bot check was tested</h3><p>No public click logs exist for PetFinder.my, so we stress-tested the check on simulated sessions and report where it fails.</p>
+    <table><tr><th>Simulated attacker</th><th>Caught</th></tr>${Object.entries(f).map(([k, v]) => `<tr><td>${k}</td><td>${pct(v.caught)}</td></tr>`).join('')}</table>
+    <p>Honest sessions paused: ${(100 * bot.human_false_pause_rate).toFixed(2)}%. Cheap scripts are stopped; careful ones are not. So the money is protected by the next two layers:</p>
+    <table><tr><th>Controls in place</th><th>Share of the matching pool reaching bots</th></tr>${Object.entries(bot.pool_leak).map(([k, v]) => `<tr><td>${k}</td><td>${(100 * v).toFixed(1)}%</td></tr>`).join('')}</table>
+    <p class="note">Scenario: 1,000 accounts, 5% bots trying 200 actions a day, 1 in 5 of them stealthy. Thresholds must be recalibrated on real logs before launch.</p>`;
+  draw();
 }
 
 // Impact calculator: measured within-shelter gain curve + user assumptions.
@@ -174,6 +203,7 @@ function runImpact() {
   ort.env.wasm.wasmPaths = new URL('vendor/', location.href).href; ort.env.wasm.numThreads = 1; ort.env.logLevel = 'error';
   session = await ort.InferenceSession.create('model/longstay.onnx');
   $('#pf').oninput = runDoctor;
+  bot = await (await fetch('model/botfilter.json')).json();
   await runDoctor(); await runSponsor(); runQuest();
   impact = await (await fetch('model/impact.json')).json(); $('#imp').oninput = runImpact; runImpact();
 })();

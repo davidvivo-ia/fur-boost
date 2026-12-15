@@ -1,0 +1,65 @@
+{
+ "threshold": 0.5,
+ "human_false_pause_rate": 0.0001,
+ "families": {
+  "A script loop": {
+   "auc": 1.0,
+   "caught": 1.0
+  },
+  "B jittered timer": {
+   "auc": 1.0,
+   "caught": 1.0
+  },
+  "C automation framework": {
+   "auc": 1.0,
+   "caught": 1.0
+  },
+  "D stealth (unseen)": {
+   "auc": 0.10988561999999999,
+   "caught": 0.0
+  },
+  "E 3x replay (unseen)": {
+   "auc": 0.5326987000000001,
+   "caught": 0.0001
+  }
+ },
+ "pool_leak": {
+  "no control": 0.8403495517995666,
+  "behaviour filter": 0.5128454976011652,
+  "filter + cap of 5 actions per device per day": 0.025643524240823466,
+  "filter + cap + pay-out only on verified actions (assumes 90% of fake ones fail)": 0.0026249337204235592
+ },
+ "features": [
+  "log_median_gap",
+  "gap_cv",
+  "log_moves",
+  "offset_sd",
+  "offset_mean",
+  "touch"
+ ],
+ "mean": [
+  3.388301320346514,
+  0.3289480228536773,
+  0.9600106410959284,
+  0.1677298192980858,
+  0.25315043318478725,
+  0.3482674133706685
+ ],
+ "scale": [
+  0.7559615181133047,
+  0.2738446163564983,
+  1.6763935415249782,
+  0.17702394701712634,
+  0.26465165702911503,
+  0.4764212654310226
+ ],
+ "coef": [
+  -0.9085020664399426,
+  -1.1395757926770076,
+  -3.0693069356000398,
+  -4.907637609810294,
+  -5.486611269055859,
+  -2.442666762525842
+ ],
+ "intercept": -2.978058247907523
+}
