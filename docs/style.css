@@ -139,7 +139,10 @@ label:has(input[type=checkbox]:checked) { border-color: var(--brand); background
 #doc-out { position: sticky; top: 7.2rem; margin: 0; }
 .result-head { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
 .risk { font-size: 3.4rem; font-weight: 800; line-height: 1.05; letter-spacing: -.03em; margin: .1rem 0 .6rem; }
+main * { scroll-margin-top: 7.2rem; }   /* keeps anything scrolled into view clear of the sticky header */
 #risk-dock { display: none; }
+#risk-dock.on { display: flex; position: fixed; right: 1.2rem; bottom: 1.2rem; max-width: 22rem; z-index: 7; align-items: center; gap: .7rem; background: var(--ink); color: #fff; border: 0; border-radius: 14px; padding: .6rem 1rem; font: inherit; box-shadow: 0 8px 24px rgba(0, 0, 0, .3); cursor: pointer; text-align: left; }
+#risk-dock b { font-size: 1.5rem; } #risk-dock span { flex: 1; font-size: .85rem; }
 
 /* Photo picker */
 .drop { display: flex; flex-direction: column; align-items: center; gap: .25rem; text-align: center; border: 2px dashed #cdbfb2; border-radius: var(--radius); padding: 1.4rem 1rem; background: var(--surface-2); color: var(--ink); cursor: pointer; font-size: 1rem; }
@@ -238,8 +241,7 @@ footer a { color: var(--ink-2); }
   .stats { grid-template-columns: 1fr 1fr; } .stat b { font-size: 1.35rem; }
   table.stack, table.stack tr, table.stack td { display: block; } table.stack th { display: none; }
   table.stack td { border: 0; padding: .1rem 0; } table.stack tr { border-bottom: 1px solid var(--line); padding: .45rem 0; }
-  #risk-dock.on { display: flex; position: fixed; left: .6rem; right: .6rem; bottom: .6rem; z-index: 7; align-items: center; gap: .7rem; background: var(--ink); color: #fff; border: 0; border-radius: 14px; padding: .6rem 1rem; font: inherit; box-shadow: 0 8px 24px rgba(0, 0, 0, .3); cursor: pointer; text-align: left; }
-  #risk-dock b { font-size: 1.5rem; } #risk-dock span { flex: 1; font-size: .85rem; }
+  #risk-dock.on { left: .6rem; right: .6rem; bottom: .6rem; max-width: none; }
   .toplinks a:not(:first-child) { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } html { scroll-behavior: auto; } }

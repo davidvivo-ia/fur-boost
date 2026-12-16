@@ -21,10 +21,11 @@ async def scene(p, s):
     if k == 'slide':
         await pg.goto(f"http://localhost:8767/slides.html#{s['id']}"); state['on'] = True; await pg.wait_for_timeout(d)
     else:
-        await pg.goto('http://localhost:8765/#doctor'); await pg.wait_for_selector('.risk', timeout=20000)
+        await pg.goto('http://localhost:8765/' + ('' if k == 'sponsor' else '#doctor')); await pg.wait_for_selector('#home-kpi .stat', state='attached', timeout=20000)
         await pg.add_style_tag(content='html{scroll-behavior:smooth} body{zoom:1.3}'); await pg.wait_for_timeout(300); state['on'] = True
         if k == 'sponsor':
-            await pg.click('nav button[data-tab=sponsor]'); await pg.wait_for_timeout(5200)
+            await pg.wait_for_timeout(2400)                                    # the Overview, then the tab
+            await pg.click('nav button[data-tab=sponsor]'); await pg.wait_for_timeout(2800)
             await pg.click('#sp-list button >> nth=0'); await pg.wait_for_timeout(2600)
             await pg.click('.amt >> nth=2'); await pg.wait_for_timeout(1400)
             await pg.select_option('#pay-m', index=1); await pg.wait_for_timeout(1500)
@@ -37,12 +38,13 @@ async def scene(p, s):
             await pg.fill('[name=photos]', '5'); await pg.dispatch_event('[name=photos]', 'input')
             await pg.click('[name=desc]'); await pg.type('[name=desc]', 'Gentle, playful boy. Toilet trained, great with kids.', delay=14)
             await pg.wait_for_timeout(500)
-            await pg.evaluate("document.querySelector('#doc-out').scrollIntoView({block:'start'})")
-            await pg.wait_for_timeout(max(800, d - 3400))
+            await pg.wait_for_timeout(900)                                     # the dock shows the new risk while typing
+            await pg.click('#risk-dock')
+            await pg.wait_for_timeout(max(800, d - 4300))
         elif k == 'photo':
             await pg.evaluate("document.querySelector('#photo-tool').scrollIntoView({block:'start'})"); await pg.wait_for_timeout(1500)
             await pg.set_input_files('#ph-in', PHOTOS); await pg.wait_for_selector('.ph', timeout=60000); await pg.wait_for_timeout(300)
-            await pg.evaluate("document.querySelector('#ph-out').scrollIntoView({block:'center'})")
+            await pg.evaluate("document.querySelector('#ph-out').scrollIntoView({block:'start'})")
             await pg.wait_for_timeout(max(800, d - 3200))
         elif k == 'quest':
             import random; random.seed(5)

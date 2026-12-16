@@ -88,7 +88,7 @@ async function runDoctor() {
     <p class="note">Bars show the model's estimate of the drop in risk, in percentage points.</p>` : '<p>No edit moves the estimate. The profile is already complete.</p>'}
     <p class="note"><b>Why "try" and not "do":</b> in the data, shelters that post more photos are also better at adoption overall. Within the same shelter the effect is much smaller. Fur Boost can split your next listings into two groups and measure the real effect for you.</p>
     <button class="act" id="ab">Start an A/B test on my next 20 listings</button> <p class="note" id="ab-msg" role="status"></p>`;
-  $('#risk-dock').innerHTML = `<b>${pct}%</b><span>${level(base)} risk of a long wait<br>Tap to see the edits to try</span>`;
+  $('#risk-dock').innerHTML = `<b>${pct}%</b><span>${level(base)} risk of a long wait<br>Show the edits to try</span>`; dock();
   $('#ab').onclick = () => { localStorage.setItem('fb_ab', JSON.stringify({start: Date.now(), tips: tips.map(t => t[0])}));
     $('#ab-msg').textContent = '✓ Test plan saved on this device: even-numbered listings get the edits, odd ones stay as they are.'; };
 }
@@ -181,11 +181,11 @@ let bot, moves = 0, burst = {pts: 0, n: 0}; const acts = [];
 let toastTimer;
 function toast(msg) {
   const t = $('#toast'), m = $('#qmsg');
-  if (!msg || !t || !m) return;
+  if (!t || !m) return;
   const r = m.getBoundingClientRect();
-  if (r.top >= 0 && r.bottom <= innerHeight) return;
+  if (!msg || (r.top >= 0 && r.bottom <= innerHeight)) return t.classList.remove('on');
   t.textContent = msg.replace(/<[^>]+>/g, ''); t.classList.add('on');
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), 5000);
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), 4000);
 }
 document.addEventListener('pointermove', () => moves++);
 function botScore(a) {
@@ -307,9 +307,14 @@ function runHome() {
     stat('RM 0', 'hosting and AI running cost', 'everything runs in the browser');
 }
 
-// On small screens the result sits far below the form, so a dock shows the live risk while the user edits.
-let docVisible = true;
-function dock() { $('#risk-dock').classList.toggle('on', $('#doctor').classList.contains('on') && !docVisible && !!$('#risk-dock').innerHTML); }
-new IntersectionObserver(([e]) => { docVisible = e.isIntersecting; dock(); }, {threshold: 0.15}).observe($('#doc-out'));
-$('#risk-dock').onclick = () => $('#doc-out').scrollIntoView({block: 'start'});
+// While someone edits the form the risk number can scroll out of view (always on a phone, and on a short laptop screen
+// when typing the description), so a dock repeats the live risk until the number is visible again.
+function dock() {
+  const r = $('#doc-out .risk'), top = document.querySelector('header').getBoundingClientRect().bottom;
+  const seen = r && (b => b.top >= top - 4 && b.bottom <= innerHeight)(r.getBoundingClientRect());
+  const editing = (b => b.bottom > top && b.top < innerHeight)($('#pf').getBoundingClientRect());   // not while looking at the photo picker
+  $('#risk-dock').classList.toggle('on', $('#doctor').classList.contains('on') && editing && !seen && !!$('#risk-dock').innerHTML);
+}
+addEventListener('scroll', dock, {passive: true}); addEventListener('resize', dock);
+$('#risk-dock').onclick = () => scrollTo({top: $('#doc-out').getBoundingClientRect().top + scrollY - document.querySelector('header').offsetHeight - 12});
 if (location.hash.length > 1 && $(location.hash + '.tab')) showTab(location.hash.slice(1));
