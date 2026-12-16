@@ -13,7 +13,7 @@ Honesty rules, the same as for the app model:
 
 Usage (from a folder holding data/ and the embeddings; about 4 minutes on 4 cores):
   python train/full_model.py emb docs/model/ladder.json
-Set ADOPT_CSV and PAW_CSV to read the two tables from other paths.
+Set ADOPT_CSV and PAW_CSV to read the two tables from other paths, and PHOTO_VIEWS to try other photo features.
 """
 import json, os, sys, time, warnings
 import numpy as np, pandas as pd, lightgbm as lgb
@@ -101,15 +101,17 @@ T = hstack([TfidfVectorizer(tokenizer=tokens, token_pattern=None, lowercase=Fals
 print(f'text: {len(words)} of {n_w} word terms and {len(chars)} of {n_c} character terms are used by 20 or more rescuers', flush=True)
 
 # Photos: embeddings of each cover photo from two ImageNet backbones (computed in the photo notebook), standardised.
-emb = {k: StandardScaler().fit_transform(np.load(f'{E}/adopt_{k}.npy').astype(np.float32)) for k in ['convnext_tiny', 'mobilenet_v3_large']}
+# PHOTO_VIEWS (optional) swaps in other photo features: comma-separated .npy files with one row per listing, best first.
+views = os.environ['PHOTO_VIEWS'].split(',') if os.environ.get('PHOTO_VIEWS') else [f'{E}/adopt_convnext_tiny.npy', f'{E}/adopt_mobilenet_v3_large.npy']
+emb = [StandardScaler().fit_transform(np.load(p).astype(np.float32)) for p in views]; C_PHOTO = float(os.environ.get('PHOTO_C', 0.003))
 # Pawpularity appeal of the cover photo: a ridge head trained on the separate Pawpularity photos, so it has seen no adoption outcome.
 paw = pd.read_csv(os.environ.get('PAW_CSV', 'data/paw_train.csv')); assert (pd.read_csv(f'{E}/paw_ids.csv').Id.values == paw.Id.values).all(); Pw = np.load(f'{E}/paw_convnext_tiny.npy').astype(np.float32); sc = StandardScaler().fit(Pw)
 appeal = Ridge(alpha=3000).fit(sc.transform(Pw), paw.Pawpularity.values).predict(sc.transform(np.load(f'{E}/adopt_convnext_tiny.npy').astype(np.float32)))
 
 # ---------------------------------------------------------------- level 1: one linear model per view and per question
 TARGETS = {'long': y, 'fast': (spd <= 1).astype(int), 'slow': (spd >= 3).astype(int)}     # 100+ days, within a week, more than a month
-L1 = {f'text_{k}': (T, 0.5, t) for k, t in TARGETS.items()} | {f'photo_{k}': (emb['convnext_tiny'], 0.003, t) for k, t in TARGETS.items()}
-L1['photo2_long'] = (emb['mobilenet_v3_large'], 0.003, y)
+L1 = {f'text_{k}': (T, 0.5, t) for k, t in TARGETS.items()} | {f'photo_{k}': (emb[0], C_PHOTO, t) for k, t in TARGETS.items()}
+for i, e in enumerate(emb[1:], 2): L1[f'photo{i}_long'] = (e, C_PHOTO, y)
 NAMES = list(L1); TEXT = [i for i, n in enumerate(NAMES) if n.startswith('text')]
 
 
