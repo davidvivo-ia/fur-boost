@@ -8,7 +8,7 @@
  {
   "id": "s2",
   "kind": "slide",
-  "text": "We trained on fifteen thousand real adoption records, and validated by rescuer, so no shelter is ever in both training and test. The model is well calibrated. And it pays off. With the same budget, inside the same shelter, it reaches one point seven times more true long-stayers than choosing at random.",
+  "text": "We trained on fifteen thousand real adoption records, and validated by rescuer, so no shelter is ever in both training and test. The model reads the form, the description, and the cover photo, right in the browser, and it is well calibrated. And it pays off. With the same budget, inside the same shelter, it reaches almost one point nine times more true long-stayers than choosing at random. Offline, a larger model reaches an A U C of zero point eight.",
   "dur": 19.716
  },
  {
@@ -20,13 +20,13 @@
  {
   "id": "s4",
   "kind": "doctor",
-  "text": "Profile Doctor is the premium tool for shelters. The risk updates as the rescuer types, and the app suggests edits to try.",
+  "text": "Profile Doctor is the premium tool for shelters. The risk updates as the rescuer types, reading the form and the words of the description, and the app suggests edits to try.",
   "dur": 8.665333333333333
  },
  {
   "id": "s5",
   "kind": "photo",
-  "text": "The cover photo picker scores several photos of the same pet, right on the device. It flags dark or blurry shots, and suggests which one to lead with.",
+  "text": "The cover photo picker scores several photos of the same pet, right on the device. It flags dark or blurry shots, suggests which one to lead with, and feeds that cover into the risk estimate.",
   "dur": 10.222666666666667
  },
  {
@@ -50,7 +50,7 @@
  {
   "id": "s9",
   "kind": "slide",
-  "text": "Fur Boost is open source, with public notebooks that rebuild every number. Find the pets who will wait the longest, fund the help they need, and get them home sooner.",
+  "text": "Fur Boost is open source, with public code and notebooks that rebuild every number. Find the pets who will wait the longest, fund the help they need, and get them home sooner.",
   "dur": 10.478666666666667
  }
 ]

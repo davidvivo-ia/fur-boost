@@ -45,7 +45,9 @@ async def scene(p, s):
             await pg.evaluate("document.querySelector('#photo-tool').scrollIntoView({block:'start'})"); await pg.wait_for_timeout(1500)
             await pg.set_input_files('#ph-in', PHOTOS); await pg.wait_for_selector('.ph', timeout=60000); await pg.wait_for_timeout(300)
             await pg.evaluate("document.querySelector('#ph-out').scrollIntoView({block:'start'})")
-            await pg.wait_for_timeout(max(800, d - 3200))
+            await pg.wait_for_timeout(max(800, d - 7000))
+            await pg.evaluate("document.querySelector('#doc-out').scrollIntoView({block:'start'})")    # the estimate now reads the starred cover
+            await pg.wait_for_timeout(3800)
         elif k == 'quest':
             import random; random.seed(5)
             await pg.click('nav button[data-tab=quest]'); await pg.wait_for_timeout(1500)

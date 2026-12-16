@@ -10,10 +10,10 @@ score that saw the pet's own rescuer. The photo score is hidden for a random cop
 also works when a shelter has not added a photo yet.
 
 Usage (from a folder holding data/ and the embeddings):  python train/app_model_v2.py emb docs/model tests/fixtures/text_scores.json
+Set ADOPT_CSV to read the adoption table from another path.
 """
 import json, subprocess, sys, os
-import numpy as np, pandas as pd, lightgbm as lgb, onnxmltools
-from onnxmltools.convert.common.data_types import FloatTensorType
+import numpy as np, pandas as pd, lightgbm as lgb
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import roc_auc_score, brier_score_loss
@@ -24,7 +24,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from listing import KW, FORM, MONO, OUTCOME, MIN_RESCUERS, feats, tokens, text_of, texts, shared_terms, scorecard
 
 E, OUT, FIXTURE = sys.argv[1], sys.argv[2], sys.argv[3]
-d = pd.read_csv('data/adopt_train.csv'); d['Description'] = d['Description'].fillna('')
+d = pd.read_csv(os.environ.get('ADOPT_CSV', 'data/adopt_train.csv')); d['Description'] = d['Description'].fillna('')
 COLS = FORM + ['photo_score', 'text_score']
 NO_PHOTO = -1.0                                   # value of photo_score when there is no usable cover photo
 
@@ -95,9 +95,14 @@ impact = {'gain': gain, 'base_rate': float(y.mean()), 'within_shelter_lift_20': 
 S_all = oof_scores(np.arange(len(y)), 5); final = fit_level2(X, S_all, y)
 sc, ph = photo_fit(np.arange(len(y))); tx = text_fit(np.arange(len(y)))
 os.makedirs(OUT, exist_ok=True)
-onx = onnxmltools.convert_lightgbm(final, initial_types=[('x', FloatTensorType([None, len(COLS)]))], zipmap=False, target_opset=15)
-open(f'{OUT}/longstay.onnx', 'wb').write(onx.SerializeToString())
-subprocess.run([sys.executable, os.path.join(os.path.dirname(__file__), 'onnx_to_trees.py'), f'{OUT}/longstay.onnx', f'{OUT}/longstay_trees.json'], check=True)
+try:                                               # the app scores these trees in plain JavaScript; the export needs onnxmltools and onnxruntime
+    import onnxmltools
+    from onnxmltools.convert.common.data_types import FloatTensorType
+    onx = onnxmltools.convert_lightgbm(final, initial_types=[('x', FloatTensorType([None, len(COLS)]))], zipmap=False, target_opset=15)
+    open(f'{OUT}/longstay.onnx', 'wb').write(onx.SerializeToString())
+    subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'onnx_to_trees.py'), f'{OUT}/longstay.onnx', f'{OUT}/longstay_trees.json'], check=True)
+except ImportError:
+    print('onnxmltools is not installed: the numbers above are complete, but longstay.onnx and longstay_trees.json were not written')
 w = ph.coef_[0] / sc.scale_
 json.dump({'w': [round(float(v), 6) for v in w], 'b': round(float(ph.intercept_[0] - (w * sc.mean_).sum()), 6), 'none': NO_PHOTO}, open(f'{OUT}/photo_risk.json', 'w'))
 terms = vec.get_feature_names_out()
