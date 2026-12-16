@@ -1,7 +1,7 @@
 // Fur Boost: all inference runs locally with ONNX Runtime Web.
 const BREEDS = {1: [[307,'Mixed Breed'],[20,'Beagle'],[78,'Doberman Pinscher'],[103,'German Shepherd Dog'],[109,'Golden Retriever'],[128,'Jack Russell Terrier'],[141,'Labrador Retriever'],[152,'Miniature Pinscher'],[179,'Poodle'],[189,'Rottweiler'],[195,'Schnauzer'],[205,'Shih Tzu'],[213,'Spitz'],[218,'Terrier']],
   2: [[266,'Domestic Short Hair'],[265,'Domestic Medium Hair'],[264,'Domestic Long Hair'],[299,'Tabby'],[285,'Persian'],[292,'Siamese'],[254,'Calico'],[306,'Tuxedo'],[247,'Bengal'],[243,'American Shorthair'],[283,'Oriental Short Hair']]};
-let trees, meta;
+let trees, meta, textModel, cover = null;   // cover: the cover photo's score, set by the photo picker
 const $ = s => document.querySelector(s);
 
 const fmt = n => Math.round(n).toLocaleString('en-US');
@@ -34,9 +34,21 @@ function vector(p) {
     MaturitySize: p.MaturitySize, FurLength: p.FurLength, Health: p.Health, Quantity: p.Quantity, Fee: p.Fee, State: p.State,
     vacc_yes: p.vacc_yes, deworm_yes: p.deworm_yes, steril_yes: p.steril_yes, photos: p.photos, videos: p.videos,
     desc_words: p.desc_words ?? (desc.trim() ? desc.trim().split(/\s+/).length : 0), has_name: p.has_name,
-    pure_breed: (+p.Breed1 !== 307) ? 1 : 0, rescuer_listings: p.rescuer_listings};
+    pure_breed: (+p.Breed1 !== 307) ? 1 : 0, rescuer_listings: p.rescuer_listings,
+    photo_score: p.photo_score ?? -1, text_score: p.text_score ?? textScore(p.name, p.desc)};
   for (const [k, re] of Object.entries(meta.kw)) f[k] = p[k] ?? (new RegExp(re).test(desc) ? 1 : 0);
   return meta.cols.map(c => +f[c] || 0);
+}
+
+// Text score: a logistic model on a 2,000-term TF-IDF of the name and description (words and word pairs).
+// The tokenizer and weighting repeat train/app_model_v2.py exactly; tests/smoke.py checks the two agree.
+function textScore(name, desc) {
+  const tok = (((name || '') + ' . ' + (desc || '')).toLowerCase().match(/[a-z0-9]{2,}/g) || []).filter(t => !textModel.drop.has(t)), n = new Map();
+  const add = t => { const j = textModel.index.get(t); if (j !== undefined) n.set(j, (n.get(j) || 0) + 1); };
+  tok.forEach((t, i) => { add(t); if (i + 1 < tok.length) add(t + ' ' + tok[i + 1]); });
+  let dot = 0, norm = 0;
+  for (const [j, c] of n) { const v = (1 + Math.log(c)) * textModel.idf[j]; dot += v * textModel.coef[j]; norm += v * v; }
+  return 1 / (1 + Math.exp(-(textModel.b + (norm ? dot / Math.sqrt(norm) : 0))));
 }
 
 // The risk model is a 400-tree gradient-boosted ensemble. train/onnx_to_trees.py exports it from the ONNX file and
@@ -53,7 +65,7 @@ async function score(profiles) {
 function readForm() {
   const f = new FormData($('#pf')), p = {};
   for (const el of $('#pf').elements) if (el.name) p[el.name] = el.type === 'checkbox' ? (el.checked ? 1 : 0) : el.value;
-  p.has_name = p.name.trim() ? 1 : 0;
+  p.has_name = p.name.trim() ? 1 : 0; p.photo_score = cover ? cover.risk : -1;
   for (const k of ['Type','Age','Breed1','Gender','Color1','MaturitySize','FurLength','Health','Quantity','Fee','State','photos','videos','rescuer_listings']) p[k] = +p[k];
   return p;
 }
@@ -74,7 +86,8 @@ const LEVERS = [
 async function runDoctor() {
   const p = readForm();
   const variants = LEVERS.map(([n, fn]) => [n, fn(p)]).filter(v => v[1]);
-  const [base, ...alts] = await score([p, ...variants.map(v => v[1])]);
+  const [base, bare, ...alts] = await score([p, {...p, photo_score: -1}, ...variants.map(v => v[1])]);
+  const dc = Math.round((base - bare) * 100), coverTag = !cover ? 'no cover photo yet' : 'the cover photo' + (dc ? ` (${dc > 0 ? '+' : '−'}${Math.abs(dc)} pts)` : ' (no change)');
   const tips = variants.map(([n], i) => [n, base - alts[i]]).filter(t => t[1] > 0.002).sort((a, b) => b[1] - a[1]);
   const top = tips.length ? tips[0][1] : 1, pct = Math.round(base * 100);
   $('#doc-out').innerHTML = `
@@ -82,6 +95,7 @@ async function runDoctor() {
     <div class="risk">${pct}%</div>
     <div class="meter" role="img" aria-label="${pct}% for this listing, ${AVG}% for the average listing"><i style="width:${base * 100}%"></i><span class="ref" style="left:${AVG}%"></span></div>
     <div class="meter-key"><span style="left:${AVG}%">average listing ${AVG}%</span></div>
+    <p class="reads">The estimate reads <span class="tag m">the form</span> <span class="tag${p.desc.trim() ? ' m' : ''}">${p.desc.trim() ? 'the description' : 'no description yet'}</span> <span class="tag${cover ? ' m' : ''}">${coverTag}</span></p>
     ${base > 0.4 ? '<p>This pet is a good candidate for <a href="#sponsor" data-go="sponsor"><b>Sponsor a Long-Stayer</b></a>.</p>' : ''}
     <h3>Edits to try</h3>
     ${tips.length ? `<div class="rows">${tips.map(([n, d]) => `<div class="row"><span>${n}</span><div class="meter"><i style="width:${Math.max(4, d / top * 100)}%"></i></div><span class="val">−${(d * 100).toFixed(1)} pts</span></div>`).join('')}</div>
@@ -112,7 +126,7 @@ async function runSponsor() {
       return {name: n, Type: t, Age: [2,3,6,12,24,36,60,96][Math.floor(r() * 8)], Breed1: b, Gender: 1 + Math.floor(r() * 2), Color1: 1 + Math.floor(r() * 7),
         MaturitySize: 1 + Math.floor(r() * 3), FurLength: 1 + Math.floor(r() * 2), Health: r() < 0.9 ? 1 : 2, Quantity: 1, Fee: r() < 0.8 ? 0 : 150,
         State: r() < 0.6 ? 41326 : 41401, vacc_yes: +(r() < 0.5), deworm_yes: +(r() < 0.5), steril_yes: +(r() < 0.3), photos: Math.floor(r() * 6),
-        videos: 0, desc_words: Math.floor(r() * 120), has_name: 1, rescuer_listings: 12};
+        videos: 0, desc_words: Math.floor(r() * 120), has_name: 1, rescuer_listings: 12, text_score: meta.text_score_mean ?? 0.28};   // demo animals have no text or photo
     });
     const risk = await score(shelterPets);
     shelterPets.forEach((p, i) => p.risk = risk[i]); shelterPets.sort((a, b) => b.risk - a.risk);
@@ -177,6 +191,8 @@ const QUESTS = [['Share a long-stayer on social media', 10, 'a friend opens your
   ['Rewrite a weak description', 20, 'the shelter accepts the text', '✍️'], ['Sign up to foster for a weekend', 50, 'the shelter confirms', '🏠']];
 const DAILY_CAP = 5, MATCH_RM = 2;
 let bot, moves = 0, burst = {pts: 0, n: 0}; const acts = [];
+// The photo picker reports the cover photo here; the risk estimate is then recomputed with it.
+function setCover(c) { cover = c; return runDoctor(); }
 // On a phone the status card can be off screen when a quest button is tapped: repeat the message where it can be seen.
 let toastTimer;
 function toast(msg) {
@@ -285,12 +301,17 @@ function runFunnel() {
 (async () => {
   fillBreeds(); $('[name=Type]').onchange = () => { fillBreeds(); runDoctor(); };
   meta = await (await fetch('model/model_meta.json')).json();
-  $('#auc').textContent = meta.auc.toFixed(3);
-  const tj = await (await fetch('model/longstay_trees.json')).json();
+  $('#auc').textContent = meta.auc.toFixed(3); $('#auc-np').textContent = meta.auc_no_photo.toFixed(3);
+  const c = meta.calibration, mid = c.pred.length >> 1, last = c.pred.length - 1;
+  $('#cal').textContent = `predicted ${c.pred[mid].toFixed(2)} → observed ${c.obs[mid].toFixed(2)} in a middle tenth, ${c.pred[last].toFixed(2)} → ${c.obs[last].toFixed(2)} in the riskiest tenth`;
+  const [tj, tm] = await Promise.all(['longstay_trees', 'text_model'].map(f => fetch(`model/${f}.json`).then(r => r.json())));
+  textModel = {...tm, index: new Map(tm.terms.map((t, i) => [t, i])), drop: new Set(tm.drop)};   // drop: words about the outcome, ignored
   trees = {roots: tj.roots, f: Int8Array.from(tj.f), t: Float32Array.from(tj.t), y: Int32Array.from(tj.y), n: Int32Array.from(tj.n)};
   $('#pf').oninput = runDoctor;
   [bot, impact, funnel] = await Promise.all(['botfilter', 'impact', 'funnel'].map(f => fetch(`model/${f}.json`).then(r => r.json())));
   AVG = Math.round(impact.base_rate * 100);
+  $('#imp-n').textContent = `${fmt(impact.shelters)} shelters, ${fmt(impact.pets)} pets`;
+  $('#imp-np').textContent = `With no photos the 20% budget still reaches ${impact.within_shelter_lift_20_no_photo.toFixed(2)}× more than random choice.`;
   await runDoctor(); await runSponsor(); runQuest();
   $('#imp').oninput = runImpact; runImpact(); $('#fun').oninput = runFunnel; runFunnel();
   runHome();
@@ -301,7 +322,7 @@ function runHome() {
   const [reach, frac] = impact.within[20], net = funnel.net_to_shelters_rm;
   const stat = (v, label, sub) => `<div class="stat"><b>${v}</b><span>${label}</span><small>${sub}</small></div>`;
   $('#k-base').textContent = Math.round(impact.base_rate * 100) + '%';
-  $('#home-kpi').innerHTML = stat(meta.auc.toFixed(2), 'AUC of the long-stay model', 'cross-validated by rescuer') +
+  $('#home-kpi').innerHTML = stat(meta.auc.toFixed(2), 'AUC of the long-stay model', 'validated by rescuer, reading form, text and cover photo') +
     stat((reach / frac).toFixed(2) + '×', 'more long-stayers reached', 'same budget, inside the same shelter') +
     stat('RM ' + fmt(net[1]), 'to shelters per 1,000 monthly users', `simulated range RM ${fmt(net[0])} to ${fmt(net[2])}`) +
     stat('RM 0', 'hosting and AI running cost', 'everything runs in the browser');

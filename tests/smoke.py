@@ -4,12 +4,13 @@ Serve docs/ locally, then run:  python tests/smoke.py http://localhost:8765/
 Needs Playwright for Python. Set CHROME to a Chrome/Chromium binary if Playwright has no bundled browser,
 and AXE to a local axe.min.js to add the accessibility scan.
 """
-import asyncio, os, sys
+import asyncio, json, os, sys
 from pathlib import Path
 from playwright.async_api import async_playwright
 
 URL = sys.argv[1] if len(sys.argv) > 1 else 'http://localhost:8765/'
 PHOTOS = sorted(str(p) for p in (Path(__file__).parent.parent / 'video' / 'photos').glob('*.jpg'))
+TEXTS = json.load(open(Path(__file__).parent / 'fixtures' / 'text_scores.json'))   # made-up texts scored by the Python model
 results = []
 
 
@@ -29,8 +30,11 @@ async def run(browser, width, height, mobile):
     text = lambda sel: page.inner_text(sel)
 
     # Overview: numbers are filled from the model files.
+    # Expected values are worked out here from the same files, so a retrained model does not need a new test.
+    meta, impact = [await page.evaluate("f => fetch('model/' + f).then(r => r.json())", f) for f in ('model_meta.json', 'impact.json')]
+    reach, frac = impact['within']['20']
     kpi = await text('#home-kpi')
-    check(f'{label}: overview shows AUC, reach, funds and cost', all(s in kpi for s in ['0.76', '×', 'RM 485', 'RM 0']), kpi)
+    check(f'{label}: overview shows AUC, reach, funds and cost', all(s in kpi for s in ['%.2f' % meta['auc'], '%.2f×' % (reach / frac), 'RM 485', 'RM 0']), kpi)
     check(f'{label}: overview preview lists 4 animals', await page.locator('#home-top .row').count() == 4)
 
     # Tabs: click, deep link, no sideways scroll on any tab.
@@ -49,6 +53,15 @@ async def run(browser, width, height, mobile):
     await page.wait_for_function("b => document.querySelector('#doc-out .risk').textContent !== b", arg=before)
     after = await text('#doc-out .risk')
     check(f'{label}: more photos lowers the model risk', int(after[:-1]) < int(before[:-1]), f'{before} -> {after}')
+    # The description is scored on the device by the text model, which must agree with the Python model it came from.
+    gap = await page.evaluate('fx => Math.max(...fx.map(f => Math.abs(textScore(f.name, f.desc) - f.score)))', TEXTS)
+    check(f'{label}: description model matches Python', gap < 1e-4, str(gap))
+    check(f'{label}: an empty description is reported as not read', 'no description yet' in (await text('#doc-out .reads')).lower())
+    before = await page.evaluate('vector(readForm()).at(-1)')
+    await page.fill('[name=desc]', TEXTS[0]['desc'])
+    reads = (await text('#doc-out .reads')).lower()
+    check(f'{label}: the estimate reads the description', 'the description' in reads and 'no cover photo yet' in reads
+          and await page.evaluate('vector(readForm()).at(-1)') != before, reads)
     await page.click('#ab')
     check(f'{label}: A/B test plan is saved', 'saved' in await text('#ab-msg'))
     if mobile:
@@ -62,6 +75,9 @@ async def run(browser, width, height, mobile):
         out = await text('#ph-out')
         check(f'{label}: photo picker ranks photos and flags the damaged ones',
               await page.locator('#ph-out .ph').count() == len(PHOTOS) and 'Lead with this one' in out and out.count('Score not reliable') == 2, out[:200])
+        await page.wait_for_function("document.querySelector('#doc-out .reads').textContent.includes('the cover photo')")
+        cov = await page.evaluate('({risk: cover.risk, name: cover.name, fed: vector(readForm()).at(-2)})')
+        check(f'{label}: the estimate reads the starred cover photo', cov['name'] == 'cat_close.jpg' and 0 < cov['risk'] < 1 and cov['fed'] == cov['risk'], str(cov))
 
     # Sponsor: validation, payment, receipt, ledger, keyboard.
     await page.click('nav button[data-tab=sponsor]')
@@ -80,7 +96,8 @@ async def run(browser, width, height, mobile):
     # The plain JavaScript scorer must agree with ONNX Runtime on the original model file (the runtime is loaded by the photo picker).
     gap = await page.evaluate("""async () => {
         await phLoad();
-        const profiles = [readForm(), {...readForm(), Type: 2, Age: 3, photos: 6, vacc_yes: 1}, {...readForm(), Age: 96, Fee: 150, Quantity: 3}];
+        const profiles = [readForm(), {...readForm(), Type: 2, Age: 3, photos: 6, vacc_yes: 1}, {...readForm(), Age: 96, Fee: 150, Quantity: 3},
+                          {...readForm(), photo_score: -1, text_score: 0.45}, {...readForm(), photo_score: 0.2, text_score: 0.15}];
         const js = await score(profiles), rows = profiles.map(vector);
         const s = await ort.InferenceSession.create('model/longstay.onnx');
         const out = await s.run({x: new ort.Tensor('float32', Float32Array.from(rows.flat()), [rows.length, rows[0].length])});
@@ -114,7 +131,9 @@ async def run(browser, width, height, mobile):
     # Impact and funds calculators.
     await page.click('nav button[data-tab=impact]')
     imp = await text('#imp-out')
-    check(f'{label}: impact shows the measured gain', '1.74×' in imp and 'RM 790' in imp, imp[:200])
+    long = 100 * impact['within_base_rate']; per = round(round(100 * frac) * 60 / (long * reach * 0.25))   # defaults: 100 animals, 20% budget, RM 60, 25%
+    check(f'{label}: impact shows the measured gain', '%.2f×' % (reach / frac) in imp and f'RM {per:,}' in imp, imp[:200])
+    check(f'{label}: impact says what the ranking read', f"{impact['shelters']:,} shelters" in await text('#impact .lede') and '%.2f×' % impact['within_shelter_lift_20_no_photo'] in await text('#impact .lede'))
     check(f'{label}: funds calculator shows the monthly total', 'RM 504' in await text('#fun-out'))
     await page.fill('#fun [name=g]', '40')
     check(f'{label}: funds calculator reacts to inputs', 'RM 824' in await text('#fun-out'), (await text('#fun-out'))[:80])

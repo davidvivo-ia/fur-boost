@@ -1,0 +1,161 @@
+"""Browser model, version 2: the 29 form inputs plus two scores the browser can compute itself.
+
+  photo_score  logistic head on the MobileNetV3-small embedding of the cover photo (the backbone the photo picker already ships)
+  text_score   logistic model on a 2,000-term TF-IDF of the pet's name and description. Two label-free filters keep it honest:
+               words rescuers add once the outcome is known ("adopted", "rehomed"...) are removed, and a term must be used
+               by at least 20 different rescuers, so no contact name or shelter signature gets into the vocabulary
+
+Both scores are produced out of fold (nested inside the rescuer-grouped folds), so the reported numbers never use a
+score that saw the pet's own rescuer. The photo score is hidden for a random copy of every training row, so the model
+also works when a shelter has not added a photo yet.
+
+Usage (from a folder holding data/ and the embeddings):  python train/app_model_v2.py emb docs/model tests/fixtures/text_scores.json
+"""
+import json, re, subprocess, sys, os
+import numpy as np, pandas as pd, lightgbm as lgb, onnxmltools
+from onnxmltools.convert.common.data_types import FloatTensorType
+from scipy import sparse
+from sklearn.feature_extraction.text import CountVectorizer, TfidfVectorizer
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import roc_auc_score, brier_score_loss
+from sklearn.model_selection import GroupKFold
+from sklearn.preprocessing import StandardScaler
+
+E, OUT, FIXTURE = sys.argv[1], sys.argv[2], sys.argv[3]
+d = pd.read_csv('data/adopt_train.csv'); d['Description'] = d['Description'].fillna('')
+KW = {'kw_vacc': r'vaccin|jab', 'kw_train': r'toilet|litter|potty|trained', 'kw_play': r'playful|active|cheerful',
+      'kw_gentle': r'gentle|friendly|loving|manja|affection', 'kw_urgent': r'urgent|asap|pls|please', 'kw_kids': r'kid|child'}
+FORM = ['Type', 'Age', 'Breed1', 'Breed2', 'Gender', 'Color1', 'Color2', 'Color3', 'MaturitySize', 'FurLength', 'Health', 'Quantity', 'Fee', 'State',
+        'vacc_yes', 'deworm_yes', 'steril_yes', 'photos', 'videos', 'desc_words', 'has_name', 'pure_breed', 'rescuer_listings'] + list(KW)
+COLS = FORM + ['photo_score', 'text_score']
+MONO = {'vacc_yes': -1, 'deworm_yes': -1, 'steril_yes': -1, 'photos': -1, 'videos': -1, 'desc_words': -1, 'has_name': -1}
+NO_PHOTO = -1.0                                   # value of photo_score when there is no usable cover photo
+
+
+def feats(d):
+    X = d[['Type', 'Age', 'Breed1', 'Breed2', 'Gender', 'Color1', 'Color2', 'Color3', 'MaturitySize', 'FurLength', 'Health', 'Quantity', 'Fee', 'State']].copy()
+    X['vacc_yes'] = (d.Vaccinated == 1).astype(int); X['deworm_yes'] = (d.Dewormed == 1).astype(int); X['steril_yes'] = (d.Sterilized == 1).astype(int)
+    X['photos'] = d.PhotoAmt; X['videos'] = d.VideoAmt
+    X['desc_words'] = d.Description.str.split().str.len().fillna(0); X['has_name'] = d.Name.notna().astype(int)
+    X['pure_breed'] = ((d.Breed2 == 0) & (d.Breed1 != 307)).astype(int)
+    X['rescuer_listings'] = d.groupby('RescuerID').PetID.transform('count')
+    low = d.Description.str.lower()
+    for k, p in KW.items(): X[k] = low.str.contains(p).astype(int)
+    return X[FORM].astype(np.float32)
+
+
+# The browser repeats this tokenizer exactly: lower case, runs of two or more ASCII letters or digits, outcome words removed.
+# Some descriptions were edited after the pet left ("Adopted!", "already rehomed"): those words describe the answer, not the listing.
+TOKEN = re.compile(r'[a-z0-9]{2,}')
+OUTCOME = ['adopted', 'rehomed', 'reserved', 'booked', 'sold', 'update', 'updated']
+MIN_RESCUERS, N_TERMS = 20, 2000
+tokens = lambda s: [t for t in TOKEN.findall(s.lower()) if t not in OUTCOME]
+text_of = lambda name, desc: (name or '') + ' . ' + (desc or '')
+txt = [text_of(n if isinstance(n, str) else '', s) for n, s in zip(d.Name, d.Description)]
+# Vocabulary: the 2,000 most common words and word pairs among those used by at least 20 different rescuers.
+cv = CountVectorizer(tokenizer=tokens, token_pattern=None, lowercase=False, ngram_range=(1, 2), min_df=5, binary=True); B = cv.fit_transform(txt)
+gi = pd.factorize(d.RescuerID)[0]; by_rescuer = sparse.csr_matrix((np.ones(len(d)), (gi, np.arange(len(d))))) @ B
+n_resc = np.asarray((by_rescuer > 0).sum(0)).ravel(); df = np.asarray(B.sum(0)).ravel(); names = cv.get_feature_names_out()
+keep = [j for j in np.argsort(-df, kind='stable') if n_resc[j] >= MIN_RESCUERS][:N_TERMS]
+vec = TfidfVectorizer(tokenizer=tokens, token_pattern=None, lowercase=False, ngram_range=(1, 2), sublinear_tf=True, vocabulary=sorted(names[keep]))
+T = vec.fit_transform(txt)                        # vocabulary and idf are label-free, so fitting on all listings leaks nothing
+print(f'text vocabulary: {len(keep)} of {len(names)} terms ({int((n_resc < MIN_RESCUERS).sum())} dropped for being used by fewer than {MIN_RESCUERS} rescuers)')
+
+X = feats(d).values; y = (d.AdoptionSpeed.values == 4).astype(int); g = d.RescuerID.values
+ok = np.load(f'{E}/adopt_ok.npy').astype(bool); A = np.load(f'{E}/adopt_mobilenet_v3_small.npy').astype(np.float32)
+assert (pd.read_csv(f'{E}/adopt_ids.csv').PetID.values == d.PetID.values).all()
+C_PHOTO, C_TEXT = 0.001, 0.5
+
+
+def photo_fit(tr): sc = StandardScaler().fit(A[tr]); return sc, LogisticRegression(C=C_PHOTO, max_iter=400).fit(sc.transform(A[tr]), y[tr])
+def photo_score(m, idx): s = m[1].predict_proba(m[0].transform(A[idx]))[:, 1]; s[~ok[idx]] = NO_PHOTO; return s
+def text_fit(tr): return LogisticRegression(C=C_TEXT, max_iter=400).fit(T[tr], y[tr])
+def level1(tr, te): return np.c_[photo_score(photo_fit(tr), te), text_fit(tr).predict_proba(T[te])[:, 1]]
+
+
+P = dict(n_estimators=400, learning_rate=0.03, num_leaves=15, min_child_samples=40, subsample=0.8, subsample_freq=1, colsample_bytree=0.7,
+         monotone_constraints=[MONO.get(c, 0) for c in COLS], monotone_constraints_method='advanced', verbose=-1)
+hide = lambda S: np.c_[np.full(len(S), NO_PHOTO), S[:, 1]]
+
+
+def fit_level2(Xtr, S, ytr):
+    """Every row is used twice: once with its photo score and once with the photo hidden."""
+    return lgb.LGBMClassifier(**P).fit(np.r_[np.c_[Xtr, S], np.c_[Xtr, hide(S)]], np.r_[ytr, ytr])
+
+
+def oof_scores(idx, n_splits):
+    S = np.zeros((len(idx), 2))
+    for tr, va in GroupKFold(n_splits).split(idx, y[idx], g[idx]): S[va] = level1(idx[tr], idx[va])
+    return S
+
+
+# ---- honest evaluation: rescuer-grouped folds, level-1 scores nested inside each training part
+folds = list(GroupKFold(5).split(X, y, g)); oof = np.zeros(len(y)); oof_hidden = np.zeros(len(y)); oof_form = np.zeros(len(y))
+for tr, va in folds:
+    m = fit_level2(X[tr], oof_scores(tr, 4), y[tr]); Sva = level1(tr, va)
+    oof[va] = m.predict_proba(np.c_[X[va], Sva])[:, 1]; oof_hidden[va] = m.predict_proba(np.c_[X[va], hide(Sva)])[:, 1]
+    oof_form[va] = lgb.LGBMClassifier(**{**P, 'monotone_constraints': P['monotone_constraints'][:len(FORM)]}).fit(X[tr], y[tr]).predict_proba(X[va])[:, 1]
+
+cnt = d.groupby('RescuerID').PetID.transform('count').values; big = cnt >= 10
+
+
+def within(p, budget=20, at_least_one=True):
+    """Inside shelters with 10 or more listings: AUC of the within-shelter ranking, and long-stayers reached with the budget vs random."""
+    df = pd.DataFrame({'r': g[big], 'p': p[big], 'y': y[big]}); num = den = hit = rnd = k_all = 0.0
+    for _, grp in df.groupby('r'):
+        k = int(round(budget / 100 * len(grp))); k = max(1, k) if at_least_one else k
+        hit += grp.nlargest(k, 'p').y.sum() if k else 0; rnd += k * grp.y.mean(); k_all += k
+        n1 = grp.y.sum(); n0 = len(grp) - n1
+        if n1 and n0: num += roc_auc_score(grp.y, grp.p) * n1 * n0; den += n1 * n0
+    return num / den, hit / rnd if rnd else 0, hit / df.y.sum(), k_all / len(df)
+
+
+res = {}
+for name, p in [('form only (version 1)', oof_form), ('form + text, photo hidden', oof_hidden), ('form + text + cover photo', oof)]:
+    wa, lift, _, _ = within(p); res[name] = dict(auc=float(roc_auc_score(y, p)), brier=float(brier_score_loss(y, p)), within_auc=float(wa), reach20=float(lift))
+    print('%-28s AUC %.4f  Brier %.4f  within-shelter AUC %.4f  reach with 20%% budget %.2fx' % (name, res[name]['auc'], res[name]['brier'], wa, lift))
+cal = pd.DataFrame({'pred': oof, 'obs': y, 'b': pd.qcut(oof, 10, labels=False)}).groupby('b').mean()
+print('calibration by decile (with photo):'); print(cal.round(3).T.to_string())
+
+# ---- impact file for the app (same layout as before): gain curves and the within-shelter curve
+rng = np.random.default_rng(0); fr = np.arange(0, 101) / 100; gain = {}
+for k, s in {'model': oof, 'oldest first': d.Age.values + rng.random(len(d)) * 1e-3, 'fewest photos first': -d.PhotoAmt.values + rng.random(len(d)) * 1e-3}.items():
+    o = np.argsort(-s); c = np.concatenate([[0], np.cumsum(y[o])]) / y.sum(); gain[k] = [round(float(c[int(round(f * len(y)))]), 4) for f in fr]
+gain['random'] = [float(f) for f in fr]
+ws = {b: [float(v) for v in within(oof, b, False)[2:]] for b in range(0, 55, 5)}
+impact = {'gain': gain, 'base_rate': float(y.mean()), 'within_shelter_lift_20': res['form + text + cover photo']['reach20'], 'within': ws,
+          'within_base_rate': float(y[big].mean()), 'within_shelter_lift_20_no_photo': res['form + text, photo hidden']['reach20'],
+          'within_shelter_lift_20_form_only': res['form only (version 1)']['reach20'], 'shelters': int(pd.Series(g[big]).nunique()), 'pets': int(big.sum())}
+
+# ---- final models on all listings
+S_all = oof_scores(np.arange(len(y)), 5); final = fit_level2(X, S_all, y)
+sc, ph = photo_fit(np.arange(len(y))); tx = text_fit(np.arange(len(y)))
+os.makedirs(OUT, exist_ok=True)
+onx = onnxmltools.convert_lightgbm(final, initial_types=[('x', FloatTensorType([None, len(COLS)]))], zipmap=False, target_opset=15)
+open(f'{OUT}/longstay.onnx', 'wb').write(onx.SerializeToString())
+subprocess.run([sys.executable, os.path.join(os.path.dirname(__file__), 'onnx_to_trees.py'), f'{OUT}/longstay.onnx', f'{OUT}/longstay_trees.json'], check=True)
+w = ph.coef_[0] / sc.scale_
+json.dump({'w': [round(float(v), 6) for v in w], 'b': round(float(ph.intercept_[0] - (w * sc.mean_).sum()), 6), 'none': NO_PHOTO}, open(f'{OUT}/photo_risk.json', 'w'))
+terms = vec.get_feature_names_out()
+json.dump({'terms': list(terms), 'idf': [round(float(v), 5) for v in vec.idf_], 'coef': [round(float(v), 5) for v in tx.coef_[0]], 'b': round(float(tx.intercept_[0]), 5), 'drop': OUTCOME},
+          open(f'{OUT}/text_model.json', 'w'), separators=(',', ':'))
+
+# What each lever does on the 30% riskiest profiles (out of fold), with the scores held fixed
+risky = oof >= np.quantile(oof, 0.7); Xr = np.c_[X, S_all][risky]; base = final.predict_proba(Xr)[:, 1]; levers = {}
+for k, (c, v) in {'vaccinate': ('vacc_yes', 1), 'deworm': ('deworm_yes', 1), 'sterilise': ('steril_yes', 1), 'photos_to_5': ('photos', 5),
+                  'add_video': ('videos', 1), 'desc_80_words': ('desc_words', 80), 'give_name': ('has_name', 1)}.items():
+    j = COLS.index(c); Xc = Xr.copy(); ap = Xc[:, j] < v; Xc[ap, j] = v; dl = (final.predict_proba(Xc)[:, 1] - base)[ap]
+    levers[k] = dict(applies=float(ap.mean()), mean_drop_pp=float(-100 * dl.mean()) if len(dl) else 0.0)
+json.dump({'cols': COLS, 'kw': KW, 'levers': levers, 'auc': res['form + text + cover photo']['auc'], 'auc_no_photo': res['form + text, photo hidden']['auc'],
+           'auc_form_only': res['form only (version 1)']['auc'], 'within_auc': res['form + text + cover photo']['within_auc'],
+           'text_score_mean': float(S_all[:, 1].mean()),
+           'calibration': {k: [round(float(v), 3) for v in cal[k]] for k in ('pred', 'obs')}, 'results': res}, open(f'{OUT}/model_meta.json', 'w'), indent=1)
+json.dump(impact, open(f'{OUT}/impact.json', 'w'))
+
+# Fixture for the browser test: made-up texts (no competition data) with the score the Python model gives them
+samples = [('Coco', 'Gentle, playful boy. Toilet trained, great with kids.'), ('', ''), ('No Name', 'urgent pls adopt asap, owner moving'),
+           ('Mimi & Momo', 'Two kittens found near the market. Vaccinated and dewormed, very manja. Call 012-3456789!'),
+           ('Rex', 'Sihat dan aktif. Sangat comel, sudah divaksin. Sila hubungi saya untuk adopt.'), ('Bella 2', 'ADOPT ME ' * 30), ('Lucky (ADOPTED)', 'Update: Lucky has been adopted by a lovely family. Thank you!')]
+fx = [{'name': n, 'desc': s, 'score': float(tx.predict_proba(vec.transform([text_of(n, s)]))[0, 1])} for n, s in samples]
+os.makedirs(os.path.dirname(FIXTURE), exist_ok=True); json.dump(fx, open(FIXTURE, 'w'), indent=1)
+print('wrote models to', OUT)

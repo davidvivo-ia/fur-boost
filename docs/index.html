@@ -62,7 +62,7 @@
 
 <section id="doctor" class="tab" role="tabpanel">
   <h2>Profile Doctor <span class="pill">Premium for shelters</span></h2>
-  <p class="lede">Fill in a listing. The model estimates the chance the pet is <b>still waiting after 100 days</b>, then shows which edits to try.</p>
+  <p class="lede">Fill in a listing. The model reads the form, the description and the cover photo, estimates the chance the pet is <b>still waiting after 100 days</b>, then shows which edits to try.</p>
   <div class="doctor">
   <form id="pf">
     <fieldset><legend>The pet</legend>
@@ -95,7 +95,7 @@
   </div>
   <div class="card" id="photo-tool">
     <h3>Cover photo picker <span class="pill">Premium</span></h3>
-    <p>Add 2 to 6 photos of the same pet. A vision model trained on PetFinder.my Pawpularity scores rates each one, sets aside shots that are too dark, blurry or small to judge, and suggests which to lead with. Photos are scored on your device and never uploaded.</p>
+    <p>Add 2 to 6 photos of the same pet. A vision model trained on PetFinder.my Pawpularity scores rates each one, sets aside shots that are too dark, blurry or small to judge, and suggests which to lead with. The photo it stars also feeds the risk estimate above. Photos are scored on your device and never uploaded.</p>
     <label class="drop" for="ph-in"><input type="file" id="ph-in" accept="image/*" multiple><b>📷 Choose photos or drop them here</b><span>JPEG or PNG, up to 6. They stay on this device.</span></label>
     <div id="ph-out" class="grid" aria-live="polite"></div>
   </div>
@@ -120,7 +120,7 @@
 
 <section id="impact" class="tab" role="tabpanel">
   <h2>Impact calculator</h2>
-  <p class="lede">A shelter can only boost a few animals. Picking them with the model reaches far more true long-stayers than picking at random. The gain is measured on real, held-out data, comparing animals <b>inside the same shelter</b> (200 shelters, 5,972 pets).</p>
+  <p class="lede">A shelter can only boost a few animals. Picking them with the model reaches far more true long-stayers than picking at random. The gain is measured on real, held-out data, comparing animals <b>inside the same shelter</b> (<span id="imp-n">200 shelters, 5,972 pets</span>), with the ranking reading each form, description and cover photo. <span id="imp-np"></span></p>
   <form id="imp" class="inputs">
     <label>Animals in the shelter <input name="n" type="number" min="5" max="2000" value="100"></label>
     <label><span>Boost budget: <b id="imp-b">20%</b> of animals</span> <input name="b" type="range" min="5" max="50" step="5" value="20"></label>
@@ -145,8 +145,8 @@
   <h2>How it works</h2>
   <div class="grid">
     <div class="card"><h3>📚 Data</h3><p>PetFinder.my adoption records (14,993 listings), used under the competition's non-commercial terms. No data ships with this site, only the trained models.</p></div>
-    <div class="card"><h3>🧠 Model</h3><p>LightGBM with 29 inputs a shelter can type in. Validated with 5-fold cross-validation grouped by rescuer, so no shelter is in both train and test. AUC <b id="auc"></b>, well calibrated (predicted 0.41 → observed 0.41 in the middle decile).</p></div>
-    <div class="card"><h3>💻 Runs in your browser</h3><p>The risk model (400 trees, 233 KB) is scored by plain JavaScript, so the page is usable after about 0.3 MB of downloads. The 3.7 MB photo model runs with ONNX Runtime Web, fetched only when you add photos. Hosting cost: $0 on GitHub Pages. Nothing you type or upload leaves the page.</p></div>
+    <div class="card"><h3>🧠 Model</h3><p>LightGBM with 29 inputs a shelter can type in, plus two scores worked out on your device: one from the words of the description and one from the cover photo. Validated with 5-fold cross-validation grouped by rescuer, so no shelter is in both train and test, and the two scores are built inside each fold. AUC <b id="auc"></b> with a cover photo and <b id="auc-np"></b> without one. Well calibrated: <span id="cal"></span>.</p></div>
+    <div class="card"><h3>💻 Runs in your browser</h3><p>The risk model (400 trees, 238 KB) and the description model (2,000 words and word pairs, 53 KB) are scored by plain JavaScript, so the page is usable after about 0.4 MB of downloads. The 3.7 MB photo model runs with ONNX Runtime Web, fetched only when you add photos. Hosting cost: $0 on GitHub Pages. Nothing you type or upload leaves the page.</p></div>
     <div class="card"><h3>🔎 Honest suggestions</h3><p>Listings with more photos wait less, but comparing pets from the <i>same</i> shelter the gap almost vanishes (−9.2 pp raw, +0.1 pp within shelter). So Profile Doctor labels its tips as hypotheses and offers an A/B test, not promises.</p></div>
   </div>
   <p class="note">Want the detail? Read the <a href="https://www.kaggle.com/code/davidvib/fur-boost-who-will-wait-longest-and-what-helps" target="_blank" rel="noopener">main analysis notebook</a>, the <a href="https://www.kaggle.com/code/davidvib/fur-boost-photo-embeddings" target="_blank" rel="noopener">cover photo notebook</a> or the <a href="https://github.com/davidvivo-ia/fur-boost" target="_blank" rel="noopener">source code</a>.</p>

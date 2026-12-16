@@ -1,9 +1,9 @@
 // Cover photo picker: a small vision model (MobileNetV3-small backbone + linear head) scores photos in the browser.
 // Photos are decoded and scored on the device and are never uploaded.
-let phSession, phHead;
+let phSession, phHead, phRisk;
 async function phLoad() {
   if (phSession) return;
-  phHead = await (await fetch('model/photo_head.json')).json();
+  [phHead, phRisk] = await Promise.all(['photo_head', 'photo_risk'].map(f => fetch(`model/${f}.json`).then(r => r.json())));
   // The ONNX runtime (11 MB of WebAssembly) is fetched only now, the first time someone scores a photo.
   if (!window.ort) await new Promise((ok, bad) => { const sc = document.createElement('script'); sc.src = 'vendor/ort.min.js'; sc.onload = ok; sc.onerror = bad; document.head.append(sc); });
   ort.env.wasm.wasmPaths = new URL('vendor/', location.href).href; ort.env.wasm.numThreads = 1; ort.env.logLevel = 'error';
@@ -34,9 +34,10 @@ function phQuality(d, minSide) {
 }
 async function phScore(img) {
   const {tensor, quality} = phTensor(img), out = await phSession.run({[phSession.inputNames[0]]: tensor}), e = out[phSession.outputNames[0]].data;
-  let s = phHead.b; for (let i = 0; i < e.length; i++) s += phHead.w[i] * e[i];
+  let s = phHead.b, z = phRisk.b; for (let i = 0; i < e.length; i++) { s += phHead.w[i] * e[i]; z += phRisk.w[i] * e[i]; }
   const pct = phHead.pct.filter(v => v <= s).length;   // share of reference photos scoring lower
-  return {s, pct, warn: quality.warn};
+  // risk: the long-stay score of this photo used as cover (a second head on the same embedding), fed to the risk model
+  return {s, pct, risk: 1 / (1 + Math.exp(-z)), warn: quality.warn};
 }
 function phImage(file) {
   return new Promise((ok, bad) => { const im = new Image(); im.onload = () => ok(im); im.onerror = bad; im.src = URL.createObjectURL(file); });
@@ -50,13 +51,15 @@ async function phRun(files) {
     const rows = [];
     for (const f of files) { const im = await phImage(f); rows.push({im, name: f.name, ...(await phScore(im))}); }
     rows.sort((a, b) => (a.warn.length > 0) - (b.warn.length > 0) || b.s - a.s);   // photos the model can judge first, then by appeal
-    out.innerHTML = rows.map((r, i) => { const best = i === 0 && rows.length > 1 && !r.warn.length;
+    const lead = rows[0].warn.length ? null : rows[0];           // the cover the risk estimate will read; none if every photo is unreliable
+    out.innerHTML = rows.map((r, i) => { const best = r === lead;
       return `<div class="card ph"><img src="${r.im.src}" alt="${r.name.replace(/[<>"&]/g, '')}">
-      <span class="badge${best ? ' best' : ''}">${best ? '⭐ Lead with this one' : '#' + (i + 1)}</span>
+      <span class="badge${best ? ' best' : ''}">${best ? (rows.length > 1 ? '⭐ Lead with this one' : '⭐ Cover photo') : '#' + (i + 1)}</span>
       <p>Appeal score <b>${r.s.toFixed(0)}</b> · higher than ${r.pct}% of listing photos</p>
       <div class="meter${r.warn.length ? ' ctx' : ''}" role="img" aria-label="Higher than ${r.pct}% of listing photos" style="margin:0 .3rem .5rem"><i style="width:${r.pct}%"></i></div>
       ${r.warn.length ? `<p class="warn">⚠ ${r.warn.join('; ')}. Score not reliable.</p>` : ''}</div>`; }).join('') +
-      `<p class="note wide">${phHead.note}</p>`;
+      `<p class="note wide">${lead ? 'The risk estimate above now reads the starred photo as the cover. ' : 'None of these photos can be judged, so the risk estimate does not use a cover photo. '}${phHead.note}</p>`;
+    await setCover(lead ? {risk: lead.risk, name: lead.name} : null);
   } catch (e) { out.innerHTML = '<p>Could not score these photos on this device. Try smaller JPEG or PNG files.</p>'; console.error(e); }
 }
 document.querySelector('#ph-in').onchange = e => phRun(e.target.files);

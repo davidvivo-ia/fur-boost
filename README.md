@@ -5,22 +5,26 @@ It was built for the Kaggle **PetFinder.my AI Fur Good** hackathon.
 
 Demo video: https://youtu.be/74MOVLgquyM
 
-Everything runs in the browser, with no server and no tracking. The first visit downloads about 0.3 MB: the risk model is scored by plain JavaScript, and the ONNX runtime is fetched only when someone uses the photo picker. Hosting on GitHub Pages costs $0.
+Everything runs in the browser, with no server and no tracking. The first visit downloads about 0.4 MB: the risk model and the description model are scored by plain JavaScript, and the ONNX runtime is fetched only when someone uses the photo picker. Hosting on GitHub Pages costs $0.
 
 ## Modules
-- **Profile Doctor** (premium for shelters): estimates the chance a listing is still waiting after 100 days, and ranks edits to try. A built-in A/B plan measures whether an edit really helps. The **cover photo picker** scores a pet's photos on the device and suggests which one to lead with.
+- **Profile Doctor** (premium for shelters): reads the form, the description and the cover photo, estimates the chance a listing is still waiting after 100 days, and ranks edits to try. A built-in A/B plan measures whether an edit really helps. The **cover photo picker** scores a pet's photos on the device and suggests which one to lead with; the photo it stars feeds the risk estimate.
 - **Sponsor a Long-Stayer** (fundraising): ranks a shelter's animals by risk each week. Each goal is priced from the model (risk × expected extra days in care). The sandbox checkout issues a receipt and writes to a transparent ledger. No real money moves.
 - **Paw Quest** (community): missions that release a sponsor's matching pool only for verified actions. A behaviour model, a daily cap and verification keep scripts out; the tab shows the stress test, including the attacks the model misses.
-- **Impact**: a calculator built on the measured targeting gain (1.74× more long-stayers reached inside the same shelter), and funds raised per 1,000 monthly users.
+- **Impact**: a calculator built on the measured targeting gain (1.86× more long-stayers reached inside the same shelter), and funds raised per 1,000 monthly users.
 
 ## Model
 | Model | Metric | Value |
 |---|---|---|
 | Adoption speed (LightGBM + TF-IDF→SVD text) | QWK | 0.379 |
-| Long stay (AdoptionSpeed = 4), app model, monotone | AUC / Brier | 0.764 / 0.165 (base 0.202) |
+| Long stay (AdoptionSpeed = 4), form only (29 inputs, monotone) | AUC / within-shelter AUC / Brier | 0.764 / 0.737 / 0.165 |
+| Long stay, app model: form + description score, no photo | AUC / within-shelter AUC / Brier | 0.766 / 0.777 / 0.165 |
+| Long stay, app model: form + description score + cover photo score | AUC / within-shelter AUC / Brier | 0.777 / 0.802 / 0.162 |
 
-Validation uses 5-fold cross-validation grouped by `RescuerID`, so no shelter appears in both train and test.
-Calibration by decile: predicted 0.20 → observed 0.20, predicted 0.41 → observed 0.41, predicted 0.69 → observed 0.67.
+Validation uses 5-fold cross-validation grouped by `RescuerID`, so no shelter appears in both train and test. The description score (a logistic model on 2,000 words and word pairs; words that give away the outcome, such as "adopted", are removed, and a term must be used by at least 20 different rescuers) and the cover photo score (a logistic model on a MobileNetV3-small embedding) are fitted inside each training fold, so the final model never sees a score that knew the answer.
+Within-shelter AUC compares animals of the same shelter only (shelters with 10 or more listings), which is what a shelter's own ranking needs. The Brier score of always predicting the base rate is 0.202.
+Calibration by decile (app model with cover photo): predicted 0.20 → observed 0.20, predicted 0.42 → observed 0.43, predicted 0.71 → observed 0.69.
+With a 20% budget inside each shelter, the ranking reaches 1.86× more long-stayers than random choice (1.77× with no photos, 1.74× from the form alone).
 
 ### An honest finding
 Listings with 5 or more photos are 9.2 points less likely to wait 100+ days. Comparing pets from the **same rescuer**, species and age band, the gap is +0.1 points.
@@ -36,6 +40,7 @@ The full analysis, end to end: [notebook/fur-boost-analysis.ipynb](notebook/fur-
    Then `python train/onnx_to_trees.py docs/model/longstay.onnx docs/model/longstay_trees.json` writes the trees the app scores in JavaScript and checks them against ONNX Runtime.
 4. `python train/botfilter.py` and `python train/funnel.py` rebuild the bot stress test and the funds simulation (no data needed).
 5. Photo models: run `notebook/fur-boost-photo-embeddings.ipynb` on Kaggle with a GPU, download its outputs to `emb/`, then `python train/photo_model.py emb` and `python train/photo_head.py emb data/paw_train.csv docs/model/photo_head.json`.
+   With `emb/` in place, `python train/app_model_v2.py emb docs/model tests/fixtures/text_scores.json` trains the app model that reads the form, the description and the cover photo, prints the table above and writes every model file the app loads (about 50 seconds on 4 cores).
 6. Serve `docs/` with any static server, for example `python -m http.server -d docs`.
 
 ## Tests

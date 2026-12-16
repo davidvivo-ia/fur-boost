@@ -139,6 +139,7 @@ label:has(input[type=checkbox]:checked) { border-color: var(--brand); background
 #doc-out { position: sticky; top: 7.2rem; margin: 0; }
 .result-head { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
 .risk { font-size: 3.4rem; font-weight: 800; line-height: 1.05; letter-spacing: -.03em; margin: .1rem 0 .6rem; }
+.reads { font-size: .85rem; color: var(--ink-2); margin: .2rem 0 .6rem; display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; }
 main * { scroll-margin-top: 7.2rem; }   /* keeps anything scrolled into view clear of the sticky header */
 #risk-dock { display: none; }
 #risk-dock.on { display: flex; position: fixed; right: 1.2rem; bottom: 1.2rem; max-width: 22rem; z-index: 7; align-items: center; gap: .7rem; background: var(--ink); color: #fff; border: 0; border-radius: 14px; padding: .6rem 1rem; font: inherit; box-shadow: 0 8px 24px rgba(0, 0, 0, .3); cursor: pointer; text-align: left; }

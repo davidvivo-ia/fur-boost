@@ -10,7 +10,7 @@ CARD = """<body style="margin:0;width:1120px;height:560px;background:#faf6f1;fon
 <div style="padding:64px 72px 0"><div style="display:flex;align-items:center;gap:18px;font-size:40px;font-weight:800">
 <svg width="60" height="60" viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="#c2410c"/><g fill="#fff"><ellipse cx="10" cy="13" rx="2.6" ry="3.3"/><ellipse cx="16" cy="10.5" rx="2.6" ry="3.3"/><ellipse cx="22" cy="13" rx="2.6" ry="3.3"/><path d="M16 15.5c-3.6 0-6.6 3.2-6.6 6 0 1.9 1.5 2.9 3.2 2.9 1.3 0 2.2-.6 3.4-.6s2.100.6 3.400.6c1.700 0 3.200-1 3.200-2.900 0-2.800-3-6-6.600-6z"/></g></svg>Fur Boost</div>
 <div style="font-size:66px;font-weight:800;line-height:1.08;letter-spacing:-2px;margin-top:34px">Find the pets who will wait longest. <span style="color:#c2410c">Fund the help they need.</span></div></div>
-<div style="position:absolute;left:0;right:0;bottom:0;padding:26px 72px;background:#fff;border-top:1px solid #eadfd5;font-size:27px;font-weight:700">AUC 0.76 &nbsp;·&nbsp; 1.74× more long-stayers reached &nbsp;·&nbsp; $0 hosting</div></body>"""
+<div style="position:absolute;left:0;right:0;bottom:0;padding:26px 72px;background:#fff;border-top:1px solid #eadfd5;font-size:27px;font-weight:700">AUC 0.78 &nbsp;·&nbsp; 1.86× more long-stayers reached &nbsp;·&nbsp; $0 hosting</div></body>"""
 
 
 async def main():
