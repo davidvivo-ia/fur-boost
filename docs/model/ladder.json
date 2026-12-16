@@ -2,260 +2,261 @@
  "ladder": [
   {
    "step": "form only: 29 inputs, monotone (the first app model)",
-   "auc": 0.7639294237322429,
-   "within_auc": 0.7370839438978438,
-   "reach20": 1.736820393742378
+   "auc": 0.76359,
+   "within_auc": 0.73291,
+   "reach20": 1.70811
   },
   {
    "step": "+ 35 more listing features",
-   "auc": 0.7704192323898322,
-   "within_auc": 0.7502616705045008,
-   "reach20": 1.7320357645585147
+   "auc": 0.77268,
+   "within_auc": 0.7555,
+   "reach20": 1.72725
   },
   {
    "step": "+ shelter profile (no outcomes)",
-   "auc": 0.7732960071428427,
-   "within_auc": 0.7629055892819762,
-   "reach20": 1.7750974272132845
+   "auc": 0.7754,
+   "within_auc": 0.78036,
+   "reach20": 1.76553
   },
   {
    "step": "+ description text",
-   "auc": 0.7785206431524555,
-   "within_auc": 0.7887586351266486,
-   "reach20": 1.7894513147648743
+   "auc": 0.77703,
+   "within_auc": 0.79278,
+   "reach20": 1.80859
   },
   {
-   "step": "+ cover photo",
-   "auc": 0.7974733712562909,
-   "within_auc": 0.8229432698346243,
-   "reach20": 1.9521287070162265
+   "step": "+ photos (cover and all photos)",
+   "auc": 0.81685,
+   "within_auc": 0.86064,
+   "reach20": 2.03825
   },
   {
    "step": "full model: slower LightGBM + CatBoost, ranks averaged",
-   "auc": 0.8002155534091951,
-   "within_auc": 0.8270671969855558,
-   "reach20": 1.9473440778323632
+   "auc": 0.8194,
+   "within_auc": 0.8609,
+   "reach20": 2.04782
   }
  ],
  "splits": {
   "GroupKFold": {
    "form only: 29 inputs, monotone (the first app model)": {
-    "auc": 0.7639294237322429,
-    "within_auc": 0.7370839438978438,
-    "reach20": 1.736820393742378
+    "auc": 0.76359,
+    "within_auc": 0.73291,
+    "reach20": 1.70811
    },
    "+ description text": {
-    "auc": 0.7785206431524555,
-    "within_auc": 0.7887586351266486,
-    "reach20": 1.7894513147648743
+    "auc": 0.77703,
+    "within_auc": 0.79278,
+    "reach20": 1.80859
    },
    "full model: slower LightGBM + CatBoost, ranks averaged": {
-    "auc": 0.8002155534091951,
-    "within_auc": 0.8270671969855558,
-    "reach20": 1.9473440778323632
+    "auc": 0.8194,
+    "within_auc": 0.8609,
+    "reach20": 2.04782
    }
   },
   "shuffled 1": {
    "form only: 29 inputs, monotone (the first app model)": {
-    "auc": 0.7666056282549074,
-    "within_auc": 0.7416370106761566,
-    "reach20": 1.784666685581011
+    "auc": 0.75711,
+    "within_auc": 0.72906,
+    "reach20": 1.69854
    },
    "+ description text": {
-    "auc": 0.7768177935102994,
-    "within_auc": 0.8068348335775591,
-    "reach20": 1.8612207525228237
+    "auc": 0.76775,
+    "within_auc": 0.78828,
+    "reach20": 1.79902
    },
    "full model: slower LightGBM + CatBoost, ranks averaged": {
-    "auc": 0.8033013842259107,
-    "within_auc": 0.8391773079338497,
-    "reach20": 2.0143288864064495
+    "auc": 0.81252,
+    "within_auc": 0.86482,
+    "reach20": 2.04304
    }
   },
   "shuffled 2": {
    "form only: 29 inputs, monotone (the first app model)": {
-    "auc": 0.7590413519845992,
-    "within_auc": 0.7291500942013817,
-    "reach20": 1.736820393742378
+    "auc": 0.75311,
+    "within_auc": 0.73193,
+    "reach20": 1.69854
    },
    "+ description text": {
-    "auc": 0.7761855934075955,
-    "within_auc": 0.7874816830646849,
-    "reach20": 1.784666685581011
+    "auc": 0.77492,
+    "within_auc": 0.80316,
+    "reach20": 1.76553
    },
    "full model: slower LightGBM + CatBoost, ranks averaged": {
-    "auc": 0.8027546714457467,
-    "within_auc": 0.8326774126020515,
-    "reach20": 1.9808364821194062
+    "auc": 0.81983,
+    "within_auc": 0.86153,
+    "reach20": 2.04782
    }
   }
  },
  "alone": {
   "description text alone": {
-   "auc": 0.6343436639361043,
-   "within_auc": 0.6893866443374502,
-   "reach20": 1.3396961714817242
+   "auc": 0.64489,
+   "within_auc": 0.70335,
+   "reach20": 1.35883
   },
-  "cover photo alone": {
-   "auc": 0.6994135748439025,
-   "within_auc": 0.7626439187774754,
-   "reach20": 1.736820393742378
+  "photos (cover and all photos) alone": {
+   "auc": 0.75457,
+   "within_auc": 0.83958,
+   "reach20": 1.98562
   }
  },
  "history": {
   "all other listings": {
-   "auc": 0.8593707281167241,
-   "within_auc": 0.8092317353987859,
+   "auc": 0.87206,
+   "within_auc": 0.84666,
    "runs": [
     {
-     "auc": 0.8596437644948848,
-     "within_auc": 0.8072639732049404,
-     "reach20": 1.8085898315003275,
+     "auc": 0.87131,
+     "within_auc": 0.84237,
+     "reach20": 1.9617,
      "by_known_outcomes": {
       "none": {
        "n": 3783,
-       "auc": 0.7459777435141114,
-       "auc_full_model": 0.7477988371815572
+       "auc": 0.77122,
+       "auc_full_model": 0.77248
       },
       "1 to 4": {
        "n": 5106,
-       "auc": 0.8667847226899561,
-       "auc_full_model": 0.7746372256273246
+       "auc": 0.87719,
+       "auc_full_model": 0.79278
       },
       "5 or more": {
        "n": 6104,
-       "auc": 0.8821566079529428,
-       "auc_full_model": 0.7948303560280605
+       "auc": 0.89349,
+       "auc_full_model": 0.82277
       }
      }
     },
     {
-     "auc": 0.8590976917385634,
-     "within_auc": 0.8111994975926313,
-     "reach20": 1.784666685581011,
+     "auc": 0.87282,
+     "within_auc": 0.85095,
+     "reach20": 1.97605,
      "by_known_outcomes": {
       "none": {
        "n": 3783,
-       "auc": 0.7425216139474585,
-       "auc_full_model": 0.7477988371815572
+       "auc": 0.77057,
+       "auc_full_model": 0.77248
       },
       "1 to 4": {
        "n": 5106,
-       "auc": 0.8655802587589763,
-       "auc_full_model": 0.7745946584111658
+       "auc": 0.87424,
+       "auc_full_model": 0.79282
       },
       "5 or more": {
        "n": 6104,
-       "auc": 0.8841239585206498,
-       "auc_full_model": 0.7953480051088395
+       "auc": 0.90091,
+       "auc_full_model": 0.82315
       }
      }
     }
    ]
   },
   "without likely litter-mates": {
-   "auc": 0.8344708543294259,
-   "within_auc": 0.7727653338915638,
+   "auc": 0.8505,
+   "within_auc": 0.8313,
    "runs": [
     {
-     "auc": 0.83408055013448,
-     "within_auc": 0.7726187984090434,
-     "reach20": 1.7033279894553348,
+     "auc": 0.85036,
+     "within_auc": 0.83253,
+     "reach20": 1.91864,
      "by_known_outcomes": {
       "none": {
        "n": 4623,
-       "auc": 0.7558505694374275,
-       "auc_full_model": 0.7599764357420813
+       "auc": 0.77636,
+       "auc_full_model": 0.77972
       },
       "1 to 4": {
        "n": 4729,
-       "auc": 0.8383659644031306,
-       "auc_full_model": 0.7751842941724129
+       "auc": 0.84992,
+       "auc_full_model": 0.793
       },
       "5 or more": {
        "n": 5641,
-       "auc": 0.8491200097225147,
-       "auc_full_model": 0.7979625512015351
+       "auc": 0.87435,
+       "auc_full_model": 0.82896
       }
      }
     },
     {
-     "auc": 0.8348611585243717,
-     "within_auc": 0.7729118693740842,
-     "reach20": 1.7272511353746514,
+     "auc": 0.85064,
+     "within_auc": 0.83006,
+     "reach20": 1.90907,
      "by_known_outcomes": {
       "none": {
        "n": 4619,
-       "auc": 0.7543641764887924,
-       "auc_full_model": 0.7593856404752329
+       "auc": 0.77639,
+       "auc_full_model": 0.77986
       },
       "1 to 4": {
        "n": 4754,
-       "auc": 0.8296926481546321,
-       "auc_full_model": 0.7737586073778807
+       "auc": 0.84234,
+       "auc_full_model": 0.79337
       },
       "5 or more": {
        "n": 5620,
-       "auc": 0.858287445887446,
-       "auc_full_model": 0.7993374458874458
+       "auc": 0.88182,
+       "auc_full_model": 0.82849
       }
      }
     }
    ]
   }
  },
+ "note": "Rescuer-grouped 5-fold cross-validation; long stay = AdoptionSpeed 4; within-shelter numbers use shelters with 10 or more listings.",
+ "source": "Kaggle run of notebook/fur-boost-photo-views.ipynb (GPU): train/full_model.py with PHOTO_VIEWS = CLIP ViT-L and Swin-L features of the cover photo and the mean of all photos. Values copied at 5 decimals.",
  "summary": {
   "form only: 29 inputs, monotone (the first app model)": {
    "auc": {
-    "mean": 0.7631921346572499,
-    "min": 0.7590413519845992,
-    "max": 0.7666056282549074
+    "mean": 0.75794,
+    "min": 0.75311,
+    "max": 0.76359
    },
    "within_auc": {
-    "mean": 0.7359570162584607,
-    "min": 0.7291500942013817,
-    "max": 0.7416370106761566
+    "mean": 0.7313,
+    "min": 0.72906,
+    "max": 0.73291
    },
    "reach20": {
-    "mean": 1.752769157688589,
-    "min": 1.736820393742378,
-    "max": 1.784666685581011
+    "mean": 1.70173,
+    "min": 1.69854,
+    "max": 1.70811
    }
   },
   "+ description text": {
    "auc": {
-    "mean": 0.7771746766901169,
-    "min": 0.7761855934075955,
-    "max": 0.7785206431524555
+    "mean": 0.77323,
+    "min": 0.76775,
+    "max": 0.77703
    },
    "within_auc": {
-    "mean": 0.7943583839229641,
-    "min": 0.7874816830646849,
-    "max": 0.8068348335775591
+    "mean": 0.79474,
+    "min": 0.78828,
+    "max": 0.80316
    },
    "reach20": {
-    "mean": 1.8117795842895699,
-    "min": 1.784666685581011,
-    "max": 1.8612207525228237
+    "mean": 1.79105,
+    "min": 1.76553,
+    "max": 1.80859
    }
   },
   "full model: slower LightGBM + CatBoost, ranks averaged": {
    "auc": {
-    "mean": 0.8020905363602843,
-    "min": 0.8002155534091951,
-    "max": 0.8033013842259107
+    "mean": 0.81725,
+    "min": 0.81252,
+    "max": 0.81983
    },
    "within_auc": {
-    "mean": 0.8329739725071524,
-    "min": 0.8270671969855558,
-    "max": 0.8391773079338497
+    "mean": 0.86242,
+    "min": 0.8609,
+    "max": 0.86482
    },
    "reach20": {
-    "mean": 1.9808364821194064,
-    "min": 1.9473440778323632,
-    "max": 2.0143288864064495
+    "mean": 2.04623,
+    "min": 2.04304,
+    "max": 2.04782
    }
   }
- },
- "note": "Rescuer-grouped 5-fold cross-validation; long stay = AdoptionSpeed 4; within-shelter numbers use shelters with 10 or more listings."
+ }
 }

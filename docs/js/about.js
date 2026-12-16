@@ -29,12 +29,13 @@ function renderLadder({meta}, ladder) {
   const history = Object.values(ladder.history).map(v => v.auc).sort();
   const row = (name, r, cls = '') => `<tr${cls}><td>${name}</td><td class="num">${auc(r.auc)}</td><td class="num">${auc(r.within_auc)}</td><td class="num">${r.reach20.toFixed(2)}×</td></tr>`;
   $('#ladder').innerHTML = '<tr><th>Model</th><th class="num">AUC</th><th class="num">Same-shelter AUC</th><th class="num">Reach, 20% budget</th></tr>' +
-    row('Form only (29 inputs)', ladder.ladder[0]) +
+    row('Form only (29 inputs)', meta.results['form only (version 1)'] || ladder.ladder[0]) +
     row('<b>This app</b>: form + description + cover photo, scored in your browser', app, ' class="here"') +
-    row('Full model, offline: larger photo network, shelter profile, two boosted models', full) +
+    row('Full model, offline: a large image network on every photo, shelter profile, two boosted models', full) +
     `<tr><td>Scenario: the platform adds how each rescuer's other listings ended</td><td class="num">${history[0].toFixed(2)} to ${history[1].toFixed(2)}</td><td class="num">no gain</td><td class="num">no gain</td></tr>`;
   $('#ladder-note').textContent = 'Every number comes from 5-fold cross-validation grouped by rescuer. Same-shelter AUC compares only animals of the same shelter, which is what a shelter\'s ranking needs. ' +
     `Split three different ways, the full model averages AUC ${auc(splits.auc.mean)} (${auc(splits.auc.min)} to ${auc(splits.auc.max)}). ` +
+    'Its image network can read, so a separate test checked that it is not reading words such as "ADOPTED" written on photos: only 95 of 58,311 photos carry any. ' +
     'The last row is a scenario, not a test: the data has no dates, so each rescuer\'s listings were split at random into two halves and a pet saw only how the other half ended. ' +
     'The lower figure leaves out likely litter-mates. Only PetFinder.my holds that history.';
 }

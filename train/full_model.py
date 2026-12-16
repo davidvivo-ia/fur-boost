@@ -104,6 +104,7 @@ print(f'text: {len(words)} of {n_w} word terms and {len(chars)} of {n_c} charact
 # PHOTO_VIEWS (optional) swaps in other photo features: comma-separated .npy files with one row per listing, best first.
 views = os.environ['PHOTO_VIEWS'].split(',') if os.environ.get('PHOTO_VIEWS') else [f'{E}/adopt_convnext_tiny.npy', f'{E}/adopt_mobilenet_v3_large.npy']
 emb = [StandardScaler().fit_transform(np.load(p).astype(np.float32)) for p in views]; C_PHOTO = float(os.environ.get('PHOTO_C', 0.003))
+PHOTO = 'photos (cover and all photos)' if os.environ.get('PHOTO_VIEWS') else 'cover photo'
 # Pawpularity appeal of the cover photo: a ridge head trained on the separate Pawpularity photos, so it has seen no adoption outcome.
 paw = pd.read_csv(os.environ.get('PAW_CSV', 'data/paw_train.csv')); assert (pd.read_csv(f'{E}/paw_ids.csv').Id.values == paw.Id.values).all(); Pw = np.load(f'{E}/paw_convnext_tiny.npy').astype(np.float32); sc = StandardScaler().fit(Pw)
 appeal = Ridge(alpha=3000).fit(sc.transform(Pw), paw.Pawpularity.values).predict(sc.transform(np.load(f'{E}/adopt_convnext_tiny.npy').astype(np.float32)))
@@ -159,7 +160,7 @@ def models(folds, S, steps=False):
         out['+ 35 more listing features'] = oof(gbm, folds, Z)
         out['+ shelter profile (no outcomes)'] = oof(gbm, folds, ZR)
     out['+ description text'] = oof(gbm, folds, ZR, S, TEXT)
-    if steps: out['+ cover photo'] = oof(gbm, folds, ZR, S, every, appeal)
+    if steps: out['+ ' + PHOTO] = oof(gbm, folds, ZR, S, every, appeal)
     a = oof(lambda: lgb.LGBMClassifier(**SLOW), folds, ZR, S, every, appeal); b = oof(cat, folds, ZR, S, every, appeal)
     out['full model: slower LightGBM + CatBoost, ranks averaged'] = (rank(a) + rank(b)) / 2
     return out, a
@@ -167,7 +168,7 @@ def models(folds, S, steps=False):
 
 res = {'ladder': [], 'splits': {}, 'alone': {}, 'history': {}}
 S0 = level1(FOLDS); print('level-1 scores ready (%d s)' % (time.time() - t0), flush=True)
-for name, j in [('description text alone', NAMES.index('text_long')), ('cover photo alone', NAMES.index('photo_long'))]:
+for name, j in [('description text alone', NAMES.index('text_long')), (PHOTO + ' alone', NAMES.index('photo_long'))]:
     p = np.zeros(len(y))
     for fi, (tr, va) in enumerate(FOLDS): p[va] = S0[fi][1][:, j]
     res['alone'][name] = show(name, p)

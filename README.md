@@ -25,34 +25,51 @@ The interface works on phones, follows the device's light or dark theme (with a 
 | Long stay (AdoptionSpeed = 4), form only (29 inputs, monotone) | AUC / within-shelter AUC / Brier | 0.764 / 0.737 / 0.165 |
 | Long stay, app model: form + description score, no photo | AUC / within-shelter AUC / Brier | 0.766 / 0.777 / 0.165 |
 | Long stay, app model: form + description score + cover photo score | AUC / within-shelter AUC / Brier | 0.777 / 0.802 / 0.162 |
-| Long stay, full offline model (35 more listing features, shelter profile, text and ConvNeXt photo scores, LightGBM + CatBoost) | AUC / within-shelter AUC | 0.800 / 0.827 (three splits: 0.802 / 0.833) |
-| Scenario: the platform also knows how each rescuer's other listings ended | AUC | 0.83 to 0.86 |
+| Long stay, full offline model (35 more listing features, shelter profile, text scores, CLIP ViT-L and Swin-L features of the cover and of all the photos, LightGBM + CatBoost) | AUC / within-shelter AUC | 0.819 / 0.861 (three splits: 0.817 / 0.862) |
+| Scenario: the platform also knows how each rescuer's other listings ended | AUC | 0.85 to 0.87 |
 
 Validation uses 5-fold cross-validation grouped by `RescuerID`, so no shelter appears in both train and test. The description score (a logistic model on 2,000 words and word pairs; words that give away the outcome, such as "adopted", are removed, and a term must be used by at least 20 different rescuers) and the cover photo score (a logistic model on a MobileNetV3-small embedding) are fitted inside each training fold, so the final model never sees a score that knew the answer.
 Within-shelter AUC compares animals of the same shelter only (shelters with 10 or more listings), which is what a shelter's own ranking needs. The Brier score of always predicting the base rate is 0.202.
 Calibration by decile (app model with cover photo): predicted 0.20 → observed 0.20, predicted 0.42 → observed 0.43, predicted 0.71 → observed 0.69.
-With a 20% budget inside each shelter, the ranking reaches 1.86× more long-stayers than random choice (1.77× with no photos, 1.74× from the form alone). The full offline model reaches 1.95× (1.98× averaged over three splits).
+With a 20% budget inside each shelter, the ranking reaches 1.86× more long-stayers than random choice (1.77× with no photos, 1.74× from the form alone). The full offline model reaches 2.05× (2.05× averaged over three splits).
 
 What each step adds, on the same folds (`train/full_model.py`):
 
 | Step | AUC | Within-shelter AUC | Reach, 20% budget |
 |---|---|---|---|
-| Form only: 29 inputs, monotone | 0.764 | 0.737 | 1.74× |
-| + 35 more listing features | 0.770 | 0.750 | 1.73× |
-| + shelter profile (no outcomes) | 0.773 | 0.763 | 1.78× |
-| + description text | 0.779 | 0.789 | 1.79× |
-| + cover photo | 0.797 | 0.823 | 1.95× |
-| Full model: slower LightGBM + CatBoost, ranks averaged | 0.800 | 0.827 | 1.95× |
+| Form only: 29 inputs, monotone | 0.764 | 0.733 | 1.71× |
+| + 35 more listing features | 0.773 | 0.756 | 1.73× |
+| + shelter profile (no outcomes) | 0.775 | 0.780 | 1.77× |
+| + description text | 0.777 | 0.793 | 1.81× |
+| + photos: cover and all photos (CLIP ViT-L, Swin-L) | 0.817 | 0.861 | 2.04× |
+| Full model: slower LightGBM + CatBoost, ranks averaged | 0.819 | 0.861 | 2.05× |
 
-The cover photo is the largest single step. Alone, with no form data, it ranks animals inside a shelter better than the whole form does (within-shelter AUC 0.763 against 0.737).
-The scenario row is not a temporal test, because the data has no dates. Each rescuer's listings are split at random into two halves and a pet sees only how the other half ended: AUC 0.859 using every listing of the other half, 0.834 leaving out likely litter-mates and batch posts. That history does not help to rank animals inside one shelter, since they all share it.
+This table is the Kaggle run of `notebook/fur-boost-photo-views.ipynb` ([executed on Kaggle](https://www.kaggle.com/code/davidvib/fur-boost-every-photo-six-image-networks)), where the large image networks need a GPU. Kaggle's library versions differ from the ones behind the first table, which is why the form-only row moves in the third decimal.
+Photos are the largest single step. Alone, with no form data, they rank animals inside a shelter better than the whole form does (within-shelter AUC 0.840 against 0.733).
+
+### Every photo, six image networks
+The same notebook compares six pretrained networks, each fed the cover photo, the mean over all the listing's photos, or both, inside the app-style model (form + description score + photo score):
+
+| Photo features | AUC | Within-shelter AUC | Reach, 20% budget |
+|---|---|---|---|
+| No photo | 0.767 | 0.784 | 1.74× |
+| MobileNetV3-small, mean of all photos | 0.781 | 0.816 | 1.85× |
+| ConvNeXt-tiny, cover + mean | 0.790 | 0.829 | 1.94× |
+| DINOv2 ViT-B, cover + mean | 0.792 | 0.826 | 1.88× |
+| ConvNeXt-B (ImageNet-22k), mean | 0.797 | 0.834 | 1.96× |
+| Swin-L (ImageNet-22k), cover + mean | 0.797 | 0.835 | 1.93× |
+| **CLIP ViT-L, cover + mean** | **0.804** | **0.859** | **2.01×** |
+
+Is CLIP reading the answer? It was trained on images with captions and can read, and some rescuers write on their photos. We wrote "ADOPTED", "RESERVED" and neutral words on 3,000 real photos and trained a detector on the CLIP features. On photos it had not seen it finds 100% of the written ones and flags 0.1% of the untouched ones. Run over the data, it finds words on 95 of 58,311 photos (73 listings). It does find real cases (photos stamped "ADOPTED" or "BOOKED!"), but they are rare. Without those listings the gain from CLIP is the same: +0.037 AUC and +0.074 within-shelter AUC, against +0.037 and +0.075 on all listings. With the 64 directions that writing moves the most removed from the features, a detector can no longer tell written photos apart (AUC 0.53) and the model keeps 0.801 / 0.855. So the gain comes from what the photos show.
+
+The scenario row is not a temporal test, because the data has no dates. Each rescuer's listings are split at random into two halves and a pet sees only how the other half ended: AUC 0.872 using every listing of the other half, 0.851 leaving out likely litter-mates and batch posts. That history does not help to rank animals inside one shelter, since they all share it.
 
 ### An honest finding
 Listings with 5 or more photos are 9.2 points less likely to wait 100+ days. Comparing pets from the **same rescuer**, species and age band, the gap is +0.1 points.
 Photos and long descriptions mostly signal a good rescuer. That is why Profile Doctor calls its tips "edits to try" and offers an A/B test instead of promising an effect.
 
 ## Notebook
-The full analysis, end to end: [notebook/fur-boost-analysis.ipynb](notebook/fur-boost-analysis.ipynb).
+The full analysis, end to end: [notebook/fur-boost-analysis.ipynb](notebook/fur-boost-analysis.ipynb) ([executed on Kaggle](https://www.kaggle.com/code/davidvib/fur-boost-who-will-wait-longest-and-what-helps)).
 
 ## Reproduce
 1. Download the competition data into `data/` (it is not included here, by the competition rules).
@@ -62,7 +79,8 @@ The full analysis, end to end: [notebook/fur-boost-analysis.ipynb](notebook/fur-
 4. `python train/botfilter.py` and `python train/funnel.py` rebuild the bot stress test and the funds simulation (no data needed).
 5. Photo models: run `notebook/fur-boost-photo-embeddings.ipynb` on Kaggle with a GPU, download its outputs to `emb/`, then `python train/photo_model.py emb` and `python train/photo_head.py emb data/paw_train.csv docs/model/photo_head.json`.
    With `emb/` in place, `python train/app_model_v2.py emb docs/model tests/fixtures/text_scores.json` trains the app model that reads the form, the description and the cover photo, prints the table above and writes every model file the app loads (about 50 seconds on 4 cores).
-   `pip install catboost`, then `python train/full_model.py emb docs/model/ladder.json` rebuilds the step-by-step table, the three-split check and the history scenario (about 4 minutes).
+   `pip install catboost`, then `python train/full_model.py emb ladder.json` rebuilds the step-by-step table, the three-split check and the history scenario (about 4 minutes) with the ConvNeXt-tiny cover features: 0.800 / 0.827.
+   For the published table, run `notebook/fur-boost-photo-views.ipynb` on Kaggle (GPU and internet, about an hour). It embeds every photo with six networks, runs the words-on-photo check and calls `full_model.py` with `PHOTO_VIEWS` set to its two best feature files.
 6. Serve `docs/` with any static server, for example `python -m http.server -d docs`.
 
 ## Code

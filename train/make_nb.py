@@ -11,15 +11,17 @@ This notebook is the end-to-end data science behind **[Fur Boost](https://davidv
 
 **What you'll find here**
 1. Leakage-safe validation: folds grouped by rescuer, so no shelter is in train and test at once.
-2. Adoption-speed model (QWK) and a long-stay risk model from the listing form alone (AUC 0.764, calibration).
+2. Adoption-speed model (QWK) and a long-stay risk model from the listing form alone (AUC 0.76, calibration).
 3. A causal check: model "what-ifs" for photos and descriptions **shrink to almost zero when we compare pets from the same rescuer**. So the app frames tips as experiments, not promises.
 4. What Pawpularity photo flags can and cannot tell us.
-5. **The app model**: the form plus a description score and a cover photo score, all computed in the browser (AUC 0.777, same-shelter AUC 0.802), with two text leaks closed.
-6. **The full model**: what each source of information adds, step by step, up to AUC 0.80, and what the platform's own outcome history would add.
+5. **The app model**: the form plus a description score and a cover photo score, all computed in the browser (AUC 0.78, same-shelter AUC 0.80), with two text leaks closed.
+6. **The full model**: what each source of information adds, step by step, up to AUC 0.82 once a large image network reads every photo, and what the platform's own outcome history would add.
 7. A stress test of the bot filter, and a simulation of funds raised per 1,000 users.
 8. Cost of running the system.
 
-Sections 9 and 10 need the photo embeddings written by the companion notebook, [what the cover photo tells us](https://www.kaggle.com/code/davidvib/fur-boost-photo-embeddings). Add its output as an input of this notebook. Without it those two sections print a note and the rest still runs.
+Sections 9 and 10 need the photo embeddings written by the companion notebook, [what the cover photo tells us](https://www.kaggle.com/code/davidvib/fur-boost-photo-embeddings). Add its output as an input of this notebook. Without it those two sections print a note and the rest still runs. Section 10 also reads the stronger photo features of a second companion notebook, [every photo, six image networks](https://www.kaggle.com/code/davidvib/fur-boost-every-photo-six-image-networks); without them it falls back to the cover-photo features.
+
+Numbers quoted in the text are printed by the cells themselves. The web app ships the model trained with the repository's library versions (AUC 0.777, same-shelter AUC 0.802, 1.86× reach); another version of LightGBM or scikit-learn can move a figure in the third decimal.
 """)
 code("""
 import glob, os, json, re, warnings
@@ -224,9 +226,15 @@ if HAVE_EMB:
 else:
     print('Photo embeddings not found. Add the output of the photo notebook as an input to run sections 9 and 10.')
 """)
+code("""
+from IPython.display import Markdown
+if HAVE_EMB:
+    r = json.load(open('app_model/model_meta.json'))['results']; a, b, c = r['form only (version 1)'], r['form + text, photo hidden'], r['form + text + cover photo']
+    display(Markdown(f"**Reading this.** The overall AUC moves from {a['auc']:.3f} to {c['auc']:.3f}. The larger gain is inside a shelter, which is the ranking a shelter and its sponsors actually use: "
+        f"same-shelter AUC goes from {a['within_auc']:.3f} to {c['within_auc']:.3f}, and with a 20% budget the ranking reaches {c['reach20']:.2f}× more long-stayers than random choice, against {a['reach20']:.2f}× from the form alone. "
+        f"With the photo hidden the model still improves on the form (same-shelter AUC {b['within_auc']:.3f}), so a listing without photos is not penalised by a missing input. The model stays calibrated."))
+""")
 md("""
-**Reading this.** The overall AUC moves from 0.764 to 0.777. The larger gain is inside a shelter, which is the ranking a shelter and its sponsors actually use: same-shelter AUC goes from 0.737 to 0.802, and with a 20% budget the ranking reaches 1.86× more long-stayers than random choice, against 1.74× from the form alone. With the photo hidden the model still improves on the form (same-shelter AUC 0.777), so a listing without photos is not penalised by a missing input. The model stays calibrated.
-
 The files written to `app_model/` are the ones the web app loads: the trees it scores in plain JavaScript, the description model (53 KB) and the photo head. A browser test in the repository checks that the JavaScript scores match Python.
 """)
 md("""
@@ -237,14 +245,21 @@ The app model has to fit in a browser. This section drops that limit to measure 
 2. 35 more things read off the listing (name and description style, fee per animal, health summary...);
 3. a **shelter profile** built without outcomes: what this rescuer usually posts, and how this pet compares with the rescuer's other listings;
 4. **text** scores from words, word pairs and character pieces, for three questions (100+ days, within a week, more than a month);
-5. **cover photo** scores from a ConvNeXt-tiny embedding for the same three questions, a second backbone, and the Pawpularity appeal of the photo;
+5. **photo** scores for the same three questions from CLIP ViT-L features of the cover photo and of all the listing's photos, a second network (Swin-L), and the Pawpularity appeal of the cover. These features come from the companion notebook [every photo, six image networks](https://www.kaggle.com/code/davidvib/fur-boost-every-photo-six-image-networks). CLIP can read, so that notebook also tests that it is not reading words such as "ADOPTED" written on the photos;
 6. two boosted models (LightGBM and CatBoost) with their ranks averaged.
 
 It then repeats the first and last step on two more ways of splitting the rescuers, and ends with a scenario: what if the platform also knew how each rescuer's *other* listings ended?
 """)
 code(source('full_model.py'))
 code("""
+# Photo features for the full model: the two best views of the companion notebook (cover + mean of all photos), if its output is attached.
+VIEWS = [find(v, '') for v in ('clipl_both.npy', 'swinl_both.npy')]; RV = find('results_views.json', '')
 if HAVE_EMB:
+    if all(VIEWS):
+        os.environ.update(PHOTO_VIEWS=','.join(VIEWS), PHOTO_C=str(json.load(open(RV))['stack']['clipl']['C']) if RV else '0.0003')
+        print('Photo features: CLIP ViT-L and Swin-L, cover photo and mean of all photos.')
+    else:
+        print('Output of the "every photo" notebook not attached: using the ConvNeXt-tiny cover features. The full model then reaches AUC 0.800, not 0.819.')
     !{sys.executable} full_model.py {EMB} ladder.json
 """)
 code("""
@@ -263,12 +278,17 @@ if HAVE_EMB:
     display(pd.DataFrame({k: {'AUC': round(v['auc'], 3), 'same-shelter AUC': round(v['within_auc'], 3), **{'AUC with ' + a + ' known outcomes': round(np.mean([r['by_known_outcomes'][a]['auc'] for r in v['runs']]), 3) for a in ['none', '1 to 4', '5 or more']}}
                           for k, v in L['history'].items()}).T)
 """)
-md("""
-**Reading this.**
-- **The cover photo is the largest single step.** Alone, with no form data at all, it ranks the animals of a shelter better than the whole form does (same-shelter AUC 0.763 against 0.737).
+code("""
+if HAVE_EMB:
+    al = L['alone']; ph = [k for k in al if 'photo' in k][0]; form = L['ladder'][0]; s3 = list(L['summary'].values()); h = sorted(v['auc'] for v in L['history'].values())
+    display(Markdown(f'''**Reading this.**
+- **Photos are the largest single step.** Alone, with no form data at all, they rank the animals of a shelter better than the whole form does (same-shelter AUC {al[ph]['within_auc']:.3f} against {form['within_auc']:.3f}).
 - **Text** barely moves the overall AUC but clearly improves the ranking inside a shelter. More hand-made listing features add almost nothing.
-- **The gain is stable.** Split three different ways, the full model averages AUC 0.802 (0.800 to 0.803) against 0.763 for the form-only model, and reaches about 2× more long-stayers than random choice with a 20% budget.
-- **History is the next big step, and only the platform has it.** The data has no dates, so the past cannot be rebuilt. Instead each rescuer's listings are split at random in two halves and a pet sees only how the *other* half ended. That gives AUC 0.86 using every listing of the other half and 0.83 leaving out likely litter-mates and batch posts, which were probably listed and adopted together. The truth for a real, dated history lies somewhere in that range, so we report it as a scenario and not as a result. It does not help to rank animals *inside* one shelter, because they all share the same history.
+- **The gain is stable.** Split three different ways, the full model averages AUC {s3[-1]['auc']['mean']:.3f} ({s3[-1]['auc']['min']:.3f} to {s3[-1]['auc']['max']:.3f}) against {s3[0]['auc']['mean']:.3f} for the form-only model, and reaches {s3[-1]['reach20']['mean']:.2f}× more long-stayers than random choice with a 20% budget.
+- **History is the next step for the overall ranking, and only the platform has it.** The data has no dates, so the past cannot be rebuilt. Instead each rescuer's listings are split at random in two halves and a pet sees only how the *other* half ended. That gives AUC {h[1]:.2f} using every listing of the other half and {h[0]:.2f} leaving out likely litter-mates and batch posts, which were probably listed and adopted together. The truth for a real, dated history lies somewhere in that range, so we report it as a scenario and not as a result. It does not help to rank animals *inside* one shelter, because they all share the same history.'''))
+""")
+md("""
+With the ConvNeXt-tiny cover photo alone, an earlier version of this notebook reached AUC 0.800 and same-shelter AUC 0.827 for the full model. Reading every photo with a network trained on far more images is what moves it further.
 
 The public demo runs the app model. PetFinder.my could run the full model, with history, on its own servers and feed the same ranking to the same screens.
 """)
@@ -290,7 +310,7 @@ Fur Boost has no users yet, so this is a simulation over stated ranges, not a me
 """)
 code("json.dump({'within': {'20': [h.model.sum() / h.long.sum(), h['random'].sum() / h.long.sum()]}, 'within_base_rate': h.long.sum() / big.sum()}, open('impact.json', 'w'))\n" + script('funnel.py', "main('impact.json', 'funnel.json')"))
 md("""
-Each list is the 5th percentile, the median and the 95th percentile. The median month sends about **RM 490 per 1,000 users** to shelters (RM 260 to RM 810), payment fees take about 5% of gifts, and the running cost is zero. Because boosts go to the animals the model ranks highest, the same money reaches about 1.7× more true long-stayers than untargeted giving with the form-only model, and 1.86× with the app model of section 9.
+Each list is the 5th percentile, the median and the 95th percentile. The median month sends about **RM 490 per 1,000 users** to shelters (RM 260 to RM 810), payment fees take about 5% of gifts, and the running cost is zero. Because boosts go to the animals the model ranks highest, the same money reaches about 1.7× more true long-stayers than untargeted giving with the form-only model, and close to 1.9× with the app model of section 9.
 """)
 md("""
 ## 13. Cost
@@ -298,14 +318,14 @@ md("""
 |---|---|
 | Hosting (GitHub Pages, static) | $0 |
 | Inference (runs on the visitor's device: risk and description models in plain JavaScript, 0.4 MB first visit; the photo model and its runtime, 15 MB, load on first use and are cached) | $0 |
-| Retraining (this notebook on a free Kaggle CPU, plus the photo notebook on a free Kaggle GPU) | $0 on Kaggle |
+| Retraining (this notebook on a free Kaggle CPU, plus the two photo notebooks on a free Kaggle GPU) | $0 on Kaggle |
 | Payments in the demo | simulated |
 
 ## Summary
-- Long-stay risk with rescuer-grouped CV: AUC 0.764 from the form alone, 0.777 for the app model that also reads the description and the cover photo, 0.80 for the full offline model. Calibrated, and the gain is larger where it matters: ranking animals inside one shelter (0.737, 0.802 and 0.827).
-- Two text leaks closed: words that give away the outcome, and terms only a few rescuers use.
+- Long-stay risk with rescuer-grouped CV: AUC 0.76 from the form alone, 0.78 for the app model that also reads the description and the cover photo, 0.82 for the full offline model that reads every photo. Calibrated, and the gain is larger where it matters: ranking animals inside one shelter (0.74, 0.80 and 0.86).
+- Two text leaks closed (words that give away the outcome, and terms only a few rescuers use) and one photo leak ruled out: the image network is not reading words written on the photos.
 - Honest causal check: listing edits help far less than naive models suggest, so the product measures instead of promising.
-- Targeting: with the same budget, the app model reaches 1.86× more long-stayers inside a shelter than random choice (1.74× from the form alone).
+- Targeting: with the same budget, the app model reaches close to 1.9× more long-stayers inside a shelter than random choice (about 1.7× from the form alone), and the full model about 2×.
 - Safeguards and economics are tested, not asserted: the bot filter's failures are reported, and funds per 1,000 users come with a range.
 - Everything runs in the browser at zero cost. Code: [github.com/davidvivo-ia/fur-boost](https://github.com/davidvivo-ia/fur-boost).
 """)

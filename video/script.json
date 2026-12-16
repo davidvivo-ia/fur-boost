@@ -8,8 +8,8 @@
  {
   "id": "s2",
   "kind": "slide",
-  "text": "We trained on fifteen thousand real adoption records, and validated by rescuer, so no shelter is ever in both training and test. The model reads the form, the description, and the cover photo, right in the browser, and it is well calibrated. And it pays off. With the same budget, inside the same shelter, it reaches almost one point nine times more true long-stayers than choosing at random. Offline, a larger model reaches an A U C of zero point eight.",
-  "dur": 26.713333333333335
+  "text": "We trained on fifteen thousand real adoption records, and validated by rescuer, so no shelter is ever in both training and test. The model reads the form, the description, and the cover photo, right in the browser, and it is well calibrated. And it pays off. With the same budget, inside the same shelter, it reaches almost one point nine times more true long-stayers than choosing at random. Offline, a larger model that looks at every photo reaches zero point eight two.",
+  "dur": 30.526
  },
  {
   "id": "s3",

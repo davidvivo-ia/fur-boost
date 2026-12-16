@@ -17,14 +17,14 @@ async def main():
     async with async_playwright() as p:
         chrome = os.environ.get('CHROME')
         b = await p.chromium.launch(**({'executable_path': chrome, 'args': ['--no-sandbox']} if chrome else {}))
-        pg = await b.new_page(viewport={'width': 1280, 'height': 800}, device_scale_factor=2)
+        pg = await b.new_page(viewport={'width': 1280, 'height': 800}, device_scale_factor=2, color_scheme='light')
         shot = lambda name: pg.screenshot(path=str(OUT / f'shot-{name}.png'))
         top = lambda sel, gap=110: pg.evaluate("([s, g]) => scrollTo({top: document.querySelector(s).getBoundingClientRect().top + scrollY - g, behavior: 'instant'})", [sel, gap])
         await pg.goto('http://localhost:8765/'); await pg.wait_for_selector('#home-kpi .stat'); await pg.wait_for_timeout(400)
         await shot('overview')
 
         await pg.click('nav button[data-tab=doctor]')
-        await pg.fill('[name=name]', 'Coco'); await pg.fill('[name=desc]', 'Coco is a gentle, playful two year old who loves people.')
+        await pg.click('#examples button >> nth=1')                              # "Adult cat, some gaps": bars in both directions
         await pg.wait_for_timeout(500); await shot('doctor')
         await pg.set_input_files('#ph-in', PHOTOS[:3]); await pg.wait_for_selector('#ph-out .ph', timeout=60000)
         await top('#photo-tool'); await pg.wait_for_timeout(600); await shot('photo')
@@ -42,6 +42,7 @@ async def main():
         await top('#q-log', 100); await pg.wait_for_timeout(400); await shot('quest')
 
         await pg.click('nav button[data-tab=impact]'); await top('#imp', 100); await pg.wait_for_timeout(400); await shot('impact')
+        await pg.click('nav button[data-tab=about]'); await top('#cal-chart', 190); await pg.wait_for_timeout(400); await shot('model')
 
         card = await b.new_page(viewport={'width': 1120, 'height': 560})
         await card.set_content(CARD); await card.screenshot(path=str(OUT / 'card.png'))
