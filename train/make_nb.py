@@ -280,12 +280,12 @@ if HAVE_EMB:
 """)
 code("""
 if HAVE_EMB:
-    al = L['alone']; ph = [k for k in al if 'photo' in k][0]; form = L['ladder'][0]; s3 = list(L['summary'].values()); h = sorted(v['auc'] for v in L['history'].values())
+    al = L['alone']; ph = [k for k in al if 'photo' in k][0]; form = L['ladder'][0]; s3 = list(L['summary'].values()); hist = sorted(v['auc'] for v in L['history'].values())
     display(Markdown(f'''**Reading this.**
 - **Photos are the largest single step.** Alone, with no form data at all, they rank the animals of a shelter better than the whole form does (same-shelter AUC {al[ph]['within_auc']:.3f} against {form['within_auc']:.3f}).
 - **Text** barely moves the overall AUC but clearly improves the ranking inside a shelter. More hand-made listing features add almost nothing.
 - **The gain is stable.** Split three different ways, the full model averages AUC {s3[-1]['auc']['mean']:.3f} ({s3[-1]['auc']['min']:.3f} to {s3[-1]['auc']['max']:.3f}) against {s3[0]['auc']['mean']:.3f} for the form-only model, and reaches {s3[-1]['reach20']['mean']:.2f}× more long-stayers than random choice with a 20% budget.
-- **History is the next step for the overall ranking, and only the platform has it.** The data has no dates, so the past cannot be rebuilt. Instead each rescuer's listings are split at random in two halves and a pet sees only how the *other* half ended. That gives AUC {h[1]:.2f} using every listing of the other half and {h[0]:.2f} leaving out likely litter-mates and batch posts, which were probably listed and adopted together. The truth for a real, dated history lies somewhere in that range, so we report it as a scenario and not as a result. It does not help to rank animals *inside* one shelter, because they all share the same history.'''))
+- **History is the next step for the overall ranking, and only the platform has it.** The data has no dates, so the past cannot be rebuilt. Instead each rescuer's listings are split at random in two halves and a pet sees only how the *other* half ended. That gives AUC {hist[1]:.2f} using every listing of the other half and {hist[0]:.2f} leaving out likely litter-mates and batch posts, which were probably listed and adopted together. The truth for a real, dated history lies somewhere in that range, so we report it as a scenario and not as a result. It does not help to rank animals *inside* one shelter, because they all share the same history.'''))
 """)
 md("""
 With the ConvNeXt-tiny cover photo alone, an earlier version of this notebook reached AUC 0.800 and same-shelter AUC 0.827 for the full model. Reading every photo with a network trained on far more images is what moves it further.
