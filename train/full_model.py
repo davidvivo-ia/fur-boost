@@ -1,0 +1,216 @@
+"""Full long-stay model: how well can the ranking get when the model does not have to fit in a browser?
+
+It answers three questions and writes the answers to one JSON file:
+  1. ladder   what each source of information adds, one step at a time, on the same rescuer-grouped folds
+  2. splits   whether the gain holds when the rescuers are split into folds in three different ways
+  3. history  how much further the ranking goes if the platform also knows how a rescuer's other listings ended
+
+Honesty rules, the same as for the app model:
+  - every number is out of fold with folds grouped by RescuerID, so no rescuer is in both train and test;
+  - text and photo scores (level 1) are fitted inside each training part with a second, inner grouped split;
+  - words that give away the outcome ("adopted", "rehomed"...) are removed from every text feature;
+  - a text term must be used by at least 20 different rescuers.
+
+Usage (from a folder holding data/ and the embeddings; about 4 minutes on 4 cores):
+  python train/full_model.py emb docs/model/ladder.json
+"""
+import json, os, sys, time, warnings
+import numpy as np, pandas as pd, lightgbm as lgb
+from catboost import CatBoostClassifier
+from joblib import Parallel, delayed
+from scipy.sparse import hstack
+from scipy.stats import rankdata
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.linear_model import LogisticRegression, Ridge
+from sklearn.metrics import roc_auc_score
+from sklearn.model_selection import GroupKFold, StratifiedGroupKFold
+from sklearn.preprocessing import StandardScaler
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from listing import FORM, MONO, feats, tokens, texts, shared_terms, scorecard
+
+warnings.filterwarnings('ignore'); os.environ.setdefault('PYTHONWARNINGS', 'ignore')
+E, OUT = sys.argv[1], sys.argv[2]; t0 = time.time()
+d = pd.read_csv('data/adopt_train.csv'); d['Description'] = d['Description'].fillna('')
+assert (pd.read_csv(f'{E}/adopt_ids.csv').PetID.values == d.PetID.values).all()
+y = (d.AdoptionSpeed.values == 4).astype(int); spd = d.AdoptionSpeed.values; g = d.RescuerID.values
+within, big = scorecard(y, g)
+SPLITS = {'GroupKFold': list(GroupKFold(5).split(d, y, g)),
+          'shuffled 1': list(StratifiedGroupKFold(5, shuffle=True, random_state=1).split(d, y, g)),
+          'shuffled 2': list(StratifiedGroupKFold(5, shuffle=True, random_state=2).split(d, y, g))}
+FOLDS = SPLITS['GroupKFold']                       # the folds behind every number published so far
+
+
+def card(p):
+    wa, lift, _, _ = within(p); return dict(auc=float(roc_auc_score(y, p)), within_auc=float(wa), reach20=float(lift))
+
+
+def show(name, p):
+    c = card(p); print('%-58s AUC %.4f | within-shelter AUC %.4f | reach with 20%% budget %.2fx  (%d s)' % (name, c['auc'], c['within_auc'], c['reach20'], time.time() - t0), flush=True)
+    return c
+
+
+# ---------------------------------------------------------------- features
+low = pd.Series([' '.join(tokens(s)) for s in d.Description])      # description without outcome words, for keyword counts
+
+
+def more(d):
+    """35 more things that can be read off the listing itself."""
+    Z = feats(d).copy(); D = d.Description; nm = d.Name.fillna('')
+    Z['desc_chars'] = D.str.len(); Z['desc_sent'] = D.str.count(r'[.!?]'); Z['desc_caps'] = D.str.count(r'[A-Z]') / (D.str.len() + 1)
+    Z['desc_digits'] = D.str.count(r'\d'); Z['desc_excl'] = D.str.count('!'); Z['desc_uniq'] = low.apply(lambda s: len(set(s.split())))
+    Z['desc_avgw'] = Z.desc_chars / (Z.desc_words + 1); Z['desc_phone'] = D.str.contains(r'\d{7,}|\d{3}[- ]\d{6,}').astype(int)
+    Z['desc_nonascii'] = D.apply(lambda s: sum(ord(c) > 127 for c in s)) / (D.str.len() + 1)
+    Z['desc_malay'] = low.str.count(r'\b(?:yang|dan|untuk|saya|kucing|anjing|sangat|boleh|tidak|sila|hubungi|comel|jantan|betina)\b')
+    Z['name_len'] = nm.str.len(); Z['name_words'] = nm.str.split().str.len()
+    Z['name_generic'] = nm.str.lower().str.contains(r'no name|unnamed|kitten|puppy|puppies|kittens|cat|dog|^\s*$').astype(int); Z['name_digit'] = nm.str.contains(r'\d').astype(int)
+    Z['n_colors'] = (d[['Color1', 'Color2', 'Color3']] > 0).sum(1); Z['mixed'] = (d.Breed2 > 0).astype(int)
+    Z['breed_freq'] = d.Breed1.map(d.Breed1.value_counts()); Z['state_freq'] = d.State.map(d.State.value_counts())
+    Z['fee_per'] = d.Fee / d.Quantity; Z['free'] = (d.Fee == 0).astype(int); Z['age_y'] = d.Age // 12; Z['age_round'] = (d.Age % 12 == 0).astype(int)
+    Z['photo_per'] = d.PhotoAmt / d.Quantity; Z['health_care'] = Z.vacc_yes + Z.deworm_yes + Z.steril_yes
+    Z['unsure'] = (d.Vaccinated == 3).astype(int) + (d.Dewormed == 3).astype(int) + (d.Sterilized == 3).astype(int)
+    for k, p in {'kw_adopt': r'adopt', 'kw_home': r'home|family', 'kw_rescue': r'rescue|stray|found|abandon', 'kw_sick': r'sick|injur|blind|skin|mange|accident',
+                 'kw_spay': r'spay|neuter|steril', 'kw_contact': r'call|whatsapp|sms|contact|email', 'kw_cute': r'cute|adorable|beautiful|handsome|sweet',
+                 'kw_breed': r'breed|pedigree|poodle|persian|husky|retriever|shih', 'kw_fee': r'fee|rm\s?\d', 'kw_indoor': r'indoor|cage|condo|apartment',
+                 'kw_serious': r'serious|genuine|commit'}.items():
+        Z[k] = low.str.contains(p).astype(int)
+    return Z.astype(np.float32)
+
+
+def shelter(d, Z):
+    """What kind of rescuer this is and how this pet compares with the rescuer's other listings. Uses no outcomes."""
+    R = pd.DataFrame(index=d.index); G = d.groupby('RescuerID'); n = G.PetID.transform('count')
+    for c in ['Age', 'PhotoAmt', 'Fee', 'Quantity', 'VideoAmt']: R['r_mean_' + c] = G[c].transform('mean'); R['r_std_' + c] = G[c].transform('std').fillna(0)
+    R['r_dog'] = G.Type.transform(lambda s: (s == 1).mean()); R['r_states'] = G.State.transform('nunique'); R['r_breeds'] = G.Breed1.transform('nunique')
+    for c in ['desc_words', 'vacc_yes', 'steril_yes', 'has_name', 'pure_breed', 'desc_malay', 'free']: R['r_mean_' + c] = Z[c].groupby(d.RescuerID).transform('mean')
+    R['r_dup_desc'] = d.groupby(['RescuerID', 'Description']).PetID.transform('count') / n
+    for c in ['Age', 'PhotoAmt', 'Fee']: R['rel_' + c] = d[c] - R['r_mean_' + c]
+    R['rel_desc'] = Z.desc_words - R.r_mean_desc_words; R['rank_age'] = G.Age.rank(pct=True); R['rank_photo'] = G.PhotoAmt.rank(pct=True)
+    return R.astype(np.float32)
+
+
+X = feats(d).values; Zf = more(d); Rf = shelter(d, Zf); Z = Zf.values; ZR = np.c_[Z, Rf.values]
+
+# Text: words and word pairs, plus character pieces (they catch misspellings and Malay), all on the cleaned text.
+txt = texts(d); clean = [' '.join(tokens(s)) for s in txt]
+words, n_w = shared_terms(txt, g, tokenizer=tokens, token_pattern=None, ngram_range=(1, 2), min_df=3)
+chars, n_c = shared_terms(clean, g, analyzer='char_wb', ngram_range=(2, 5), min_df=5)
+T = hstack([TfidfVectorizer(tokenizer=tokens, token_pattern=None, lowercase=False, ngram_range=(1, 2), sublinear_tf=True, vocabulary=words).fit_transform(txt),
+            TfidfVectorizer(analyzer='char_wb', lowercase=False, ngram_range=(2, 5), sublinear_tf=True, vocabulary=chars).fit_transform(clean)]).tocsr()
+print(f'text: {len(words)} of {n_w} word terms and {len(chars)} of {n_c} character terms are used by 20 or more rescuers', flush=True)
+
+# Photos: embeddings of each cover photo from two ImageNet backbones (computed in the photo notebook), standardised.
+emb = {k: StandardScaler().fit_transform(np.load(f'{E}/adopt_{k}.npy').astype(np.float32)) for k in ['convnext_tiny', 'mobilenet_v3_large']}
+# Pawpularity appeal of the cover photo: a ridge head trained on the separate Pawpularity photos, so it has seen no adoption outcome.
+paw = pd.read_csv('data/paw_train.csv'); Pw = np.load(f'{E}/paw_convnext_tiny.npy').astype(np.float32); sc = StandardScaler().fit(Pw)
+appeal = Ridge(alpha=3000).fit(sc.transform(Pw), paw.Pawpularity.values).predict(sc.transform(np.load(f'{E}/adopt_convnext_tiny.npy').astype(np.float32)))
+
+# ---------------------------------------------------------------- level 1: one linear model per view and per question
+TARGETS = {'long': y, 'fast': (spd <= 1).astype(int), 'slow': (spd >= 3).astype(int)}     # 100+ days, within a week, more than a month
+L1 = {f'text_{k}': (T, 0.5, t) for k, t in TARGETS.items()} | {f'photo_{k}': (emb['convnext_tiny'], 0.003, t) for k, t in TARGETS.items()}
+L1['photo2_long'] = (emb['mobilenet_v3_large'], 0.003, y)
+NAMES = list(L1); TEXT = [i for i, n in enumerate(NAMES) if n.startswith('text')]
+
+
+def fit_pred(name, tr, te):
+    M, C, t = L1[name]; return LogisticRegression(C=C, max_iter=400).fit(M[tr], t[tr]).predict_proba(M[te])[:, 1]
+
+
+def level1(folds):
+    """For each outer fold: scores for its training rows (made by 4 inner grouped folds) and for its held-out rows."""
+    jobs = []
+    for fi, (tr, va) in enumerate(folds):
+        for name in NAMES:
+            jobs += [(fi, name, 'in', tr[a], tr[b], b) for a, b in GroupKFold(4).split(tr, y[tr], g[tr])] + [(fi, name, 'out', tr, va, None)]
+    preds = Parallel(n_jobs=4)(delayed(fit_pred)(name, a, b) for _, name, _, a, b, _ in jobs)
+    S = {fi: (np.zeros((len(tr), len(NAMES))), np.zeros((len(va), len(NAMES)))) for fi, (tr, va) in enumerate(folds)}
+    for (fi, name, kind, _, _, pos), p in zip(jobs, preds):
+        if kind == 'in': S[fi][0][pos, NAMES.index(name)] = p
+        else: S[fi][1][:, NAMES.index(name)] = p
+    return S
+
+
+# ---------------------------------------------------------------- level 2: gradient boosting on features + level-1 scores
+P0 = dict(n_estimators=400, learning_rate=0.03, num_leaves=15, min_child_samples=40, subsample=0.8, subsample_freq=1, colsample_bytree=0.7, verbose=-1, n_jobs=4)
+SLOW = {**P0, 'n_estimators': 900, 'learning_rate': 0.015, 'min_child_samples': 60, 'colsample_bytree': 0.5, 'reg_lambda': 5}
+gbm = lambda **k: lgb.LGBMClassifier(**{**P0, **k})
+cat = lambda: CatBoostClassifier(iterations=900, learning_rate=0.03, depth=6, l2_leaf_reg=5, rsm=0.5, verbose=0, thread_count=4, random_seed=0)
+rank = lambda p: rankdata(p) / len(p)
+
+
+def oof(make, folds, Xm, S=None, cols=None, extra=None):
+    o = np.zeros(len(y))
+    for fi, (tr, va) in enumerate(folds):
+        a, b = Xm[tr], Xm[va]
+        if S is not None: a, b = np.c_[a, S[fi][0][:, cols]], np.c_[b, S[fi][1][:, cols]]
+        if extra is not None: a, b = np.c_[a, extra[tr]], np.c_[b, extra[va]]
+        o[va] = make().fit(a, y[tr]).predict_proba(b)[:, 1]
+    return o
+
+
+def models(folds, S, steps=False):
+    """Form-only model, the model without photos and the full model on one split; with steps=True also the steps in between."""
+    out = {}; mono = [MONO.get(c, 0) for c in FORM]; every = list(range(len(NAMES)))
+    out['form only: 29 inputs, monotone (the first app model)'] = oof(lambda: gbm(monotone_constraints=mono, monotone_constraints_method='advanced'), folds, X)
+    if steps:
+        out['+ 35 more listing features'] = oof(gbm, folds, Z)
+        out['+ shelter profile (no outcomes)'] = oof(gbm, folds, ZR)
+    out['+ description text'] = oof(gbm, folds, ZR, S, TEXT)
+    if steps: out['+ cover photo'] = oof(gbm, folds, ZR, S, every, appeal)
+    a = oof(lambda: lgb.LGBMClassifier(**SLOW), folds, ZR, S, every, appeal); b = oof(cat, folds, ZR, S, every, appeal)
+    out['full model: slower LightGBM + CatBoost, ranks averaged'] = (rank(a) + rank(b)) / 2
+    return out, a
+
+
+res = {'ladder': [], 'splits': {}, 'alone': {}, 'history': {}}
+S0 = level1(FOLDS); print('level-1 scores ready (%d s)' % (time.time() - t0), flush=True)
+for name, j in [('description text alone', NAMES.index('text_long')), ('cover photo alone', NAMES.index('photo_long'))]:
+    p = np.zeros(len(y))
+    for fi, (tr, va) in enumerate(FOLDS): p[va] = S0[fi][1][:, j]
+    res['alone'][name] = show(name, p)
+ladder, full_lgb = models(FOLDS, S0, steps=True)
+for name, p in ladder.items(): res['ladder'].append({'step': name, **show(name, p)})
+keys = [k for k in ladder if k.startswith(('form only', '+ description', 'full model'))]
+res['splits']['GroupKFold'] = {k: card(ladder[k]) for k in keys}
+for tag in ['shuffled 1', 'shuffled 2']:
+    out, _ = models(SPLITS[tag], level1(SPLITS[tag])); res['splits'][tag] = {k: show(f'{tag}: {k}', p) for k, p in out.items()}
+res['summary'] = {k: {m: {f: float(fn([res['splits'][s][k][m] for s in res['splits']])) for f, fn in [('mean', np.mean), ('min', min), ('max', max)]}
+                      for m in ['auc', 'within_auc', 'reach20']} for k in keys}
+for k, v in res['summary'].items(): print('3 splits  %-58s AUC %.4f (%.4f to %.4f) | within %.4f | reach %.2fx' % (k, v['auc']['mean'], v['auc']['min'], v['auc']['max'], v['within_auc']['mean'], v['reach20']['mean']))
+
+# ---------------------------------------------------------------- what the platform's own history would add
+# The data has no dates, so "the past" cannot be rebuilt. Instead each rescuer's listings are split at random in two halves and a pet
+# only sees how the OTHER half ended (never its own outcome). Two versions bracket the truth:
+#   all      every listing of the other half counts
+#   careful  likely litter-mates and batch posts (same species, breed and age, or the same description) are left out,
+#            because they were probably listed, and adopted, together with the pet being scored
+key = (d.Type.astype(str) + '_' + d.Breed1.astype(str) + '_' + d.Age.astype(str)).values; desc = d.Description.values; typ = d.Type.values
+
+
+def history(seed, careful):
+    rng = np.random.default_rng(seed); H = np.zeros((len(d), 5))
+    for _, idx in d.groupby('RescuerID').indices.items():
+        half = np.zeros(len(idx), int); half[rng.permutation(len(idx))[: len(idx) // 2]] = 1
+        for a, i in enumerate(idx):
+            m = half != half[a]
+            if careful: m = m & (key[idx] != key[i]) & (desc[idx] != desc[i])
+            j = idx[m]; same = j[typ[j] == typ[i]]; H[i] = [len(j), y[j].sum(), spd[j].sum(), len(same), y[same].sum()]
+    return H
+
+
+for tag, careful in [('all other listings', False), ('without likely litter-mates', True)]:
+    runs = []; every = list(range(len(NAMES)))
+    for seed in range(2):
+        H = history(seed, careful); o = np.zeros(len(y)); m = 5.0          # m: shrink short histories towards the average
+        for fi, (tr, va) in enumerate(FOLDS):
+            pr, ps = y[tr].mean(), spd[tr].mean()
+            Hf = np.c_[H[:, 0], (H[:, 1] + m * pr) / (H[:, 0] + m), (H[:, 2] + m * ps) / (H[:, 0] + m), H[:, 3], (H[:, 4] + m * pr) / (H[:, 3] + m)]
+            A, B = S0[fi]; o[va] = gbm().fit(np.c_[ZR[tr], A, appeal[tr], Hf[tr]], y[tr]).predict_proba(np.c_[ZR[va], B, appeal[va], Hf[va]])[:, 1]
+        c = show(f'history, {tag}, random halves {seed}', o); n = H[:, 0]
+        c['by_known_outcomes'] = {lab: dict(n=int(mk.sum()), auc=float(roc_auc_score(y[mk], o[mk])), auc_full_model=float(roc_auc_score(y[mk], full_lgb[mk])))
+                                  for lab, mk in [('none', n == 0), ('1 to 4', (n >= 1) & (n <= 4)), ('5 or more', n >= 5)]}
+        runs.append(c)
+    res['history'][tag] = {'auc': float(np.mean([r['auc'] for r in runs])), 'within_auc': float(np.mean([r['within_auc'] for r in runs])), 'runs': runs}
+
+res['note'] = 'Rescuer-grouped 5-fold cross-validation; long stay = AdoptionSpeed 4; within-shelter numbers use shelters with 10 or more listings.'
+json.dump(res, open(OUT, 'w'), indent=1); print('wrote', OUT, '(%d s)' % (time.time() - t0))

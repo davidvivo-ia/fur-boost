@@ -308,14 +308,31 @@ function runFunnel() {
   textModel = {...tm, index: new Map(tm.terms.map((t, i) => [t, i])), drop: new Set(tm.drop)};   // drop: words about the outcome, ignored
   trees = {roots: tj.roots, f: Int8Array.from(tj.f), t: Float32Array.from(tj.t), y: Int32Array.from(tj.y), n: Int32Array.from(tj.n)};
   $('#pf').oninput = runDoctor;
-  [bot, impact, funnel] = await Promise.all(['botfilter', 'impact', 'funnel'].map(f => fetch(`model/${f}.json`).then(r => r.json())));
+  [bot, impact, funnel, ladder] = await Promise.all(['botfilter', 'impact', 'funnel', 'ladder'].map(f => fetch(`model/${f}.json`).then(r => r.json())));
   AVG = Math.round(impact.base_rate * 100);
   $('#imp-n').textContent = `${fmt(impact.shelters)} shelters, ${fmt(impact.pets)} pets`;
   $('#imp-np').textContent = `With no photos the 20% budget still reaches ${impact.within_shelter_lift_20_no_photo.toFixed(2)}× more than random choice.`;
   await runDoctor(); await runSponsor(); runQuest();
   $('#imp').oninput = runImpact; runImpact(); $('#fun').oninput = runFunnel; runFunnel();
-  runHome();
+  runHome(); runLadder();
 })();
+
+// How it works: the measured steps from the form-only model to the full offline model (train/full_model.py writes ladder.json).
+let ladder;
+function runLadder() {
+  const app = meta.results['form + text + cover photo'], full = ladder.ladder.at(-1), sum = Object.values(ladder.summary).at(-1);
+  const h = Object.values(ladder.history).map(v => v.auc).sort(), x = v => v.toFixed(2) + '×', f = v => v.toFixed(3);
+  const row = (name, r, c = '') => `<tr${c}><td>${name}</td><td class="num">${f(r.auc)}</td><td class="num">${f(r.within_auc)}</td><td class="num">${x(r.reach20)}</td></tr>`;
+  $('#ladder').innerHTML = `<tr><th>Model</th><th class="num">AUC</th><th class="num">Same-shelter AUC</th><th class="num">Reach, 20% budget</th></tr>` +
+    row('Form only (29 inputs)', ladder.ladder[0]) +
+    row('<b>This app</b>: form + description + cover photo, scored in your browser', app, ' class="here"') +
+    row('Full model, offline: larger photo network, shelter profile, two boosted models', full) +
+    `<tr><td>Scenario: the platform adds how each rescuer's other listings ended</td><td class="num">${h[0].toFixed(2)} to ${h[1].toFixed(2)}</td><td class="num">no gain</td><td class="num">no gain</td></tr>`;
+  $('#ladder-note').textContent = `Every number comes from 5-fold cross-validation grouped by rescuer. Same-shelter AUC compares only animals of the same shelter, which is what a shelter's ranking needs. ` +
+    `Split three different ways, the full model averages AUC ${f(sum.auc.mean)} (${f(sum.auc.min)} to ${f(sum.auc.max)}). ` +
+    `The last row is a scenario, not a test: the data has no dates, so each rescuer's listings were split at random into two halves and a pet saw only how the other half ended. ` +
+    `The lower figure leaves out likely litter-mates. Only PetFinder.my holds that history.`;
+}
 
 // Overview numbers come from the same model files the other tabs use, so they cannot drift.
 function runHome() {

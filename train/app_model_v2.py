@@ -11,55 +11,31 @@ also works when a shelter has not added a photo yet.
 
 Usage (from a folder holding data/ and the embeddings):  python train/app_model_v2.py emb docs/model tests/fixtures/text_scores.json
 """
-import json, re, subprocess, sys, os
+import json, subprocess, sys, os
 import numpy as np, pandas as pd, lightgbm as lgb, onnxmltools
 from onnxmltools.convert.common.data_types import FloatTensorType
-from scipy import sparse
-from sklearn.feature_extraction.text import CountVectorizer, TfidfVectorizer
+from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import roc_auc_score, brier_score_loss
 from sklearn.model_selection import GroupKFold
 from sklearn.preprocessing import StandardScaler
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from listing import KW, FORM, MONO, OUTCOME, MIN_RESCUERS, feats, tokens, text_of, texts, shared_terms, scorecard
+
 E, OUT, FIXTURE = sys.argv[1], sys.argv[2], sys.argv[3]
 d = pd.read_csv('data/adopt_train.csv'); d['Description'] = d['Description'].fillna('')
-KW = {'kw_vacc': r'vaccin|jab', 'kw_train': r'toilet|litter|potty|trained', 'kw_play': r'playful|active|cheerful',
-      'kw_gentle': r'gentle|friendly|loving|manja|affection', 'kw_urgent': r'urgent|asap|pls|please', 'kw_kids': r'kid|child'}
-FORM = ['Type', 'Age', 'Breed1', 'Breed2', 'Gender', 'Color1', 'Color2', 'Color3', 'MaturitySize', 'FurLength', 'Health', 'Quantity', 'Fee', 'State',
-        'vacc_yes', 'deworm_yes', 'steril_yes', 'photos', 'videos', 'desc_words', 'has_name', 'pure_breed', 'rescuer_listings'] + list(KW)
 COLS = FORM + ['photo_score', 'text_score']
-MONO = {'vacc_yes': -1, 'deworm_yes': -1, 'steril_yes': -1, 'photos': -1, 'videos': -1, 'desc_words': -1, 'has_name': -1}
 NO_PHOTO = -1.0                                   # value of photo_score when there is no usable cover photo
 
 
-def feats(d):
-    X = d[['Type', 'Age', 'Breed1', 'Breed2', 'Gender', 'Color1', 'Color2', 'Color3', 'MaturitySize', 'FurLength', 'Health', 'Quantity', 'Fee', 'State']].copy()
-    X['vacc_yes'] = (d.Vaccinated == 1).astype(int); X['deworm_yes'] = (d.Dewormed == 1).astype(int); X['steril_yes'] = (d.Sterilized == 1).astype(int)
-    X['photos'] = d.PhotoAmt; X['videos'] = d.VideoAmt
-    X['desc_words'] = d.Description.str.split().str.len().fillna(0); X['has_name'] = d.Name.notna().astype(int)
-    X['pure_breed'] = ((d.Breed2 == 0) & (d.Breed1 != 307)).astype(int)
-    X['rescuer_listings'] = d.groupby('RescuerID').PetID.transform('count')
-    low = d.Description.str.lower()
-    for k, p in KW.items(): X[k] = low.str.contains(p).astype(int)
-    return X[FORM].astype(np.float32)
-
-
-# The browser repeats this tokenizer exactly: lower case, runs of two or more ASCII letters or digits, outcome words removed.
-# Some descriptions were edited after the pet left ("Adopted!", "already rehomed"): those words describe the answer, not the listing.
-TOKEN = re.compile(r'[a-z0-9]{2,}')
-OUTCOME = ['adopted', 'rehomed', 'reserved', 'booked', 'sold', 'update', 'updated']
-MIN_RESCUERS, N_TERMS = 20, 2000
-tokens = lambda s: [t for t in TOKEN.findall(s.lower()) if t not in OUTCOME]
-text_of = lambda name, desc: (name or '') + ' . ' + (desc or '')
-txt = [text_of(n if isinstance(n, str) else '', s) for n, s in zip(d.Name, d.Description)]
+N_TERMS = 2000
+txt = texts(d)
 # Vocabulary: the 2,000 most common words and word pairs among those used by at least 20 different rescuers.
-cv = CountVectorizer(tokenizer=tokens, token_pattern=None, lowercase=False, ngram_range=(1, 2), min_df=5, binary=True); B = cv.fit_transform(txt)
-gi = pd.factorize(d.RescuerID)[0]; by_rescuer = sparse.csr_matrix((np.ones(len(d)), (gi, np.arange(len(d))))) @ B
-n_resc = np.asarray((by_rescuer > 0).sum(0)).ravel(); df = np.asarray(B.sum(0)).ravel(); names = cv.get_feature_names_out()
-keep = [j for j in np.argsort(-df, kind='stable') if n_resc[j] >= MIN_RESCUERS][:N_TERMS]
-vec = TfidfVectorizer(tokenizer=tokens, token_pattern=None, lowercase=False, ngram_range=(1, 2), sublinear_tf=True, vocabulary=sorted(names[keep]))
+terms, n_all = shared_terms(txt, d.RescuerID, N_TERMS, tokenizer=tokens, token_pattern=None, ngram_range=(1, 2), min_df=5)
+vec = TfidfVectorizer(tokenizer=tokens, token_pattern=None, lowercase=False, ngram_range=(1, 2), sublinear_tf=True, vocabulary=terms)
 T = vec.fit_transform(txt)                        # vocabulary and idf are label-free, so fitting on all listings leaks nothing
-print(f'text vocabulary: {len(keep)} of {len(names)} terms ({int((n_resc < MIN_RESCUERS).sum())} dropped for being used by fewer than {MIN_RESCUERS} rescuers)')
+print(f'text vocabulary: {len(terms)} of {n_all} words and word pairs, each used by at least {MIN_RESCUERS} different rescuers')
 
 X = feats(d).values; y = (d.AdoptionSpeed.values == 4).astype(int); g = d.RescuerID.values
 ok = np.load(f'{E}/adopt_ok.npy').astype(bool); A = np.load(f'{E}/adopt_mobilenet_v3_small.npy').astype(np.float32)
@@ -96,19 +72,7 @@ for tr, va in folds:
     oof[va] = m.predict_proba(np.c_[X[va], Sva])[:, 1]; oof_hidden[va] = m.predict_proba(np.c_[X[va], hide(Sva)])[:, 1]
     oof_form[va] = lgb.LGBMClassifier(**{**P, 'monotone_constraints': P['monotone_constraints'][:len(FORM)]}).fit(X[tr], y[tr]).predict_proba(X[va])[:, 1]
 
-cnt = d.groupby('RescuerID').PetID.transform('count').values; big = cnt >= 10
-
-
-def within(p, budget=20, at_least_one=True):
-    """Inside shelters with 10 or more listings: AUC of the within-shelter ranking, and long-stayers reached with the budget vs random."""
-    df = pd.DataFrame({'r': g[big], 'p': p[big], 'y': y[big]}); num = den = hit = rnd = k_all = 0.0
-    for _, grp in df.groupby('r'):
-        k = int(round(budget / 100 * len(grp))); k = max(1, k) if at_least_one else k
-        hit += grp.nlargest(k, 'p').y.sum() if k else 0; rnd += k * grp.y.mean(); k_all += k
-        n1 = grp.y.sum(); n0 = len(grp) - n1
-        if n1 and n0: num += roc_auc_score(grp.y, grp.p) * n1 * n0; den += n1 * n0
-    return num / den, hit / rnd if rnd else 0, hit / df.y.sum(), k_all / len(df)
-
+within, big = scorecard(y, g)
 
 res = {}
 for name, p in [('form only (version 1)', oof_form), ('form + text, photo hidden', oof_hidden), ('form + text + cover photo', oof)]:

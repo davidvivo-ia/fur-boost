@@ -20,11 +20,27 @@ Everything runs in the browser, with no server and no tracking. The first visit 
 | Long stay (AdoptionSpeed = 4), form only (29 inputs, monotone) | AUC / within-shelter AUC / Brier | 0.764 / 0.737 / 0.165 |
 | Long stay, app model: form + description score, no photo | AUC / within-shelter AUC / Brier | 0.766 / 0.777 / 0.165 |
 | Long stay, app model: form + description score + cover photo score | AUC / within-shelter AUC / Brier | 0.777 / 0.802 / 0.162 |
+| Long stay, full offline model (35 more listing features, shelter profile, text and ConvNeXt photo scores, LightGBM + CatBoost) | AUC / within-shelter AUC | 0.800 / 0.827 (three splits: 0.802 / 0.833) |
+| Scenario: the platform also knows how each rescuer's other listings ended | AUC | 0.83 to 0.86 |
 
 Validation uses 5-fold cross-validation grouped by `RescuerID`, so no shelter appears in both train and test. The description score (a logistic model on 2,000 words and word pairs; words that give away the outcome, such as "adopted", are removed, and a term must be used by at least 20 different rescuers) and the cover photo score (a logistic model on a MobileNetV3-small embedding) are fitted inside each training fold, so the final model never sees a score that knew the answer.
 Within-shelter AUC compares animals of the same shelter only (shelters with 10 or more listings), which is what a shelter's own ranking needs. The Brier score of always predicting the base rate is 0.202.
 Calibration by decile (app model with cover photo): predicted 0.20 → observed 0.20, predicted 0.42 → observed 0.43, predicted 0.71 → observed 0.69.
-With a 20% budget inside each shelter, the ranking reaches 1.86× more long-stayers than random choice (1.77× with no photos, 1.74× from the form alone).
+With a 20% budget inside each shelter, the ranking reaches 1.86× more long-stayers than random choice (1.77× with no photos, 1.74× from the form alone). The full offline model reaches 1.95× (1.98× averaged over three splits).
+
+What each step adds, on the same folds (`train/full_model.py`):
+
+| Step | AUC | Within-shelter AUC | Reach, 20% budget |
+|---|---|---|---|
+| Form only: 29 inputs, monotone | 0.764 | 0.737 | 1.74× |
+| + 35 more listing features | 0.770 | 0.750 | 1.73× |
+| + shelter profile (no outcomes) | 0.773 | 0.763 | 1.78× |
+| + description text | 0.779 | 0.789 | 1.79× |
+| + cover photo | 0.797 | 0.823 | 1.95× |
+| Full model: slower LightGBM + CatBoost, ranks averaged | 0.800 | 0.827 | 1.95× |
+
+The cover photo is the largest single step. Alone, with no form data, it ranks animals inside a shelter better than the whole form does (within-shelter AUC 0.763 against 0.737).
+The scenario row is not a temporal test, because the data has no dates. Each rescuer's listings are split at random into two halves and a pet sees only how the other half ended: AUC 0.859 using every listing of the other half, 0.834 leaving out likely litter-mates and batch posts. That history does not help to rank animals inside one shelter, since they all share it.
 
 ### An honest finding
 Listings with 5 or more photos are 9.2 points less likely to wait 100+ days. Comparing pets from the **same rescuer**, species and age band, the gap is +0.1 points.
@@ -41,6 +57,7 @@ The full analysis, end to end: [notebook/fur-boost-analysis.ipynb](notebook/fur-
 4. `python train/botfilter.py` and `python train/funnel.py` rebuild the bot stress test and the funds simulation (no data needed).
 5. Photo models: run `notebook/fur-boost-photo-embeddings.ipynb` on Kaggle with a GPU, download its outputs to `emb/`, then `python train/photo_model.py emb` and `python train/photo_head.py emb data/paw_train.csv docs/model/photo_head.json`.
    With `emb/` in place, `python train/app_model_v2.py emb docs/model tests/fixtures/text_scores.json` trains the app model that reads the form, the description and the cover photo, prints the table above and writes every model file the app loads (about 50 seconds on 4 cores).
+   `pip install catboost`, then `python train/full_model.py emb docs/model/ladder.json` rebuilds the step-by-step table, the three-split check and the history scenario (about 4 minutes).
 6. Serve `docs/` with any static server, for example `python -m http.server -d docs`.
 
 ## Tests

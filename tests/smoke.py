@@ -138,6 +138,12 @@ async def run(browser, width, height, mobile):
     await page.fill('#fun [name=g]', '40')
     check(f'{label}: funds calculator reacts to inputs', 'RM 824' in await text('#fun-out'), (await text('#fun-out'))[:80])
 
+    # How it works: the model ladder is filled from the results file of the full model.
+    await page.click('nav button[data-tab=about]')
+    rows = await page.locator('#ladder tr').all_inner_texts()
+    check(f'{label}: the model ladder shows the app model between the form-only and the full model',
+          len(rows) == 5 and '%.3f' % meta['auc'] in rows[2] and 'to' in rows[4] and rows[1].split()[-3] < rows[2].split()[-3] < rows[3].split()[-3], ' | '.join(rows))
+
     # Accessibility scan (WCAG 2 A and AA) on every tab.
     axe = os.environ.get('AXE')
     if axe:
