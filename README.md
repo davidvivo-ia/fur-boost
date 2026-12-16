@@ -47,7 +47,27 @@ What each step adds, on the same folds (`train/full_model.py`):
 This table is the Kaggle run of `notebook/fur-boost-photo-views.ipynb` ([executed on Kaggle](https://www.kaggle.com/code/davidvib/fur-boost-every-photo-six-image-networks)), where the large image networks need a GPU. Kaggle's library versions differ from the ones behind the first table, which is why the form-only row moves in the third decimal.
 Photos are the largest single step. Alone, with no form data, they rank animals inside a shelter better than the whole form does (within-shelter AUC 0.840 against 0.733).
 
-### Every photo, six image networks
+### Where the model is weaker
+
+The app model's held-out predictions, split four ways (`train/app_model_v2.py` writes the table into `docs/model/model_meta.json`, and the "How it works" tab shows it).
+
+| Group | Listings | Waited 100+ days | Predicted | AUC |
+|---|---|---|---|---|
+| Species: dogs | 8,132 | 29.7% | 29.6% | 0.777 |
+| Species: cats | 6,861 | 26.0% | 25.7% | 0.776 |
+| Age: under 3 months | 5,986 | 16.7% | 16.8% | 0.773 |
+| Age: 3 to 11 months | 5,258 | 31.6% | 31.7% | 0.737 |
+| Age: 1 to 2 years | 2,374 | 43.2% | 42.5% | 0.716 |
+| Age: 3 years or older | 1,375 | 37.0% | 35.4% | 0.772 |
+| Listings by the same rescuer: 1 to 3 | 6,353 | 38.9% | 38.6% | 0.745 |
+| Listings by the same rescuer: 4 to 20 | 4,281 | 22.3% | 22.4% | 0.765 |
+| Listings by the same rescuer: 21 or more | 4,359 | 17.7% | 17.3% | 0.756 |
+| Cover photo: has one | 14,652 | 27.2% | 27.0% | 0.773 |
+| Cover photo: none | 341 | 62.5% | 59.7% | 0.712 |
+
+The estimate stays within 2.8 points of reality in every group. The ordering is weakest for listings with no cover photo and for pets aged 1 to 2 years. It is a ranking, not a verdict: of the listings placed in the lowest third, 8% still waited 100+ days, against 52% in the highest third.
+
+## Every photo, six image networks
 The same notebook compares six pretrained networks, each fed the cover photo, the mean over all the listing's photos, or both, inside the app-style model (form + description score + photo score):
 
 | Photo features | AUC | Within-shelter AUC | Reach, 20% budget |

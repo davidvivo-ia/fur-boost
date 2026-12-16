@@ -188,5 +188,100 @@
    "within_auc": 0.8019258949131254,
    "reach20": 1.8564361233389606
   }
- }
+ },
+ "subgroups": [
+  {
+   "split": "Species",
+   "group": "Dogs",
+   "n": 8132,
+   "observed": 0.29685194294146583,
+   "predicted": 0.2957427123720213,
+   "auc": 0.7771094087103531
+  },
+  {
+   "split": "Species",
+   "group": "Cats",
+   "n": 6861,
+   "observed": 0.25987465384054803,
+   "predicted": 0.2567561433270571,
+   "auc": 0.7763525016473247
+  },
+  {
+   "split": "Age",
+   "group": "Under 3 months",
+   "n": 5986,
+   "observed": 0.1667223521550284,
+   "predicted": 0.16763174207670145,
+   "auc": 0.7726927391270111
+  },
+  {
+   "split": "Age",
+   "group": "3 to 11 months",
+   "n": 5258,
+   "observed": 0.3164701407379232,
+   "predicted": 0.3173590563709688,
+   "auc": 0.7372960342558109
+  },
+  {
+   "split": "Age",
+   "group": "1 to 2 years",
+   "n": 2374,
+   "observed": 0.43218197135636055,
+   "predicted": 0.4245946051551296,
+   "auc": 0.7156750886447903
+  },
+  {
+   "split": "Age",
+   "group": "3 years or older",
+   "n": 1375,
+   "observed": 0.37018181818181817,
+   "predicted": 0.35380255801327276,
+   "auc": 0.771714224785274
+  },
+  {
+   "split": "Listings by the same rescuer",
+   "group": "1 to 3",
+   "n": 6353,
+   "observed": 0.38910750826381235,
+   "predicted": 0.38610623543354583,
+   "auc": 0.7450496318884884
+  },
+  {
+   "split": "Listings by the same rescuer",
+   "group": "4 to 20",
+   "n": 4281,
+   "observed": 0.22284512964260686,
+   "predicted": 0.22449049853827455,
+   "auc": 0.7647054560898412
+  },
+  {
+   "split": "Listings by the same rescuer",
+   "group": "21 or more",
+   "n": 4359,
+   "observed": 0.17687543014452856,
+   "predicted": 0.17265586107468361,
+   "auc": 0.7555130446350206
+  },
+  {
+   "split": "Cover photo",
+   "group": "Has one",
+   "n": 14652,
+   "observed": 0.2719082719082719,
+   "predicted": 0.2704824655716551,
+   "auc": 0.7727576739278071
+  },
+  {
+   "split": "Cover photo",
+   "group": "None",
+   "n": 341,
+   "observed": 0.624633431085044,
+   "predicted": 0.5966995625229476,
+   "auc": 0.7115243544600939
+  }
+ ],
+ "thirds": [
+  0.08143257302921168,
+  0.23434060436261758,
+  0.5240096038415366
+ ]
 }

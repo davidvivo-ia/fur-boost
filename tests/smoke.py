@@ -172,6 +172,10 @@ async def run(browser, width, height, mobile):
     check(f'{label}: the model ladder shows the app model between the form-only and the full model',
           len(rows) == 5 and '%.3f' % meta['auc'] in rows[2] and 'to' in rows[4] and rows[1].split()[-3] < rows[2].split()[-3] < rows[3].split()[-3], ' | '.join(rows))
 
+    sub = await page.locator('#subgroups tr:not(.group)').all_inner_texts()
+    check(f'{label}: the subgroup table shows every group of the results file with its AUC',
+          len(sub) == len(meta['subgroups']) + 1 and all('%.3f' % g['auc'] in row for g, row in zip(meta['subgroups'], sub[1:])) and 'lowest third' in await text('#subgroups-note'), ' | '.join(sub[:3]))
+
     cal = await page.evaluate("({dots: document.querySelectorAll('#cal-chart circle.dot.c-main:not(.hover *)').length, rows: document.querySelectorAll('#cal-chart table tr').length})")
     check(f'{label}: the calibration chart shows the ten groups', cal['dots'] == 10 and cal['rows'] == 11, str(cal))
 

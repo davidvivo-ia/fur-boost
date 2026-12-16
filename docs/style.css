@@ -231,6 +231,8 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-sp
 tr.total td { font-weight: 800; border-top: 2px solid var(--ink); }
 tr.here td { background: var(--good-bg); }
 .scroll { overflow-x: auto; }
+tr.group th { padding-top: .8rem; border-bottom: 1px solid var(--ink-2); }
+@media (max-width: 640px) { #subgroups { font-size: .8rem; } #subgroups td, #subgroups th { padding: .4rem .25rem; } #subgroups th.num { white-space: normal; font-size: .68rem; } }
 @media (max-width: 640px) { #ladder { font-size: .8rem; } #ladder td, #ladder th { padding: .4rem .25rem; } #ladder th.num { white-space: normal; font-size: .68rem; } #ladder td.num:not(:nth-child(2)) { white-space: normal; } }
 details { margin-top: .6rem; }
 summary { cursor: pointer; font-weight: 600; color: var(--brand-ink); font-size: .9rem; }

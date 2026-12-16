@@ -233,6 +233,12 @@ if HAVE_EMB:
     display(Markdown(f"**Reading this.** The overall AUC moves from {a['auc']:.3f} to {c['auc']:.3f}. The larger gain is inside a shelter, which is the ranking a shelter and its sponsors actually use: "
         f"same-shelter AUC goes from {a['within_auc']:.3f} to {c['within_auc']:.3f}, and with a 20% budget the ranking reaches {c['reach20']:.2f}× more long-stayers than random choice, against {a['reach20']:.2f}× from the form alone. "
         f"With the photo hidden the model still improves on the form (same-shelter AUC {b['within_auc']:.3f}), so a listing without photos is not penalised by a missing input. The model stays calibrated."))
+    M = json.load(open('app_model/model_meta.json')); sg = pd.DataFrame(M['subgroups']); weak = sg.sort_values('auc').iloc[0]; gap = (sg.predicted - sg.observed).abs()
+    display(sg.assign(observed=(100 * sg.observed).round(1), predicted=(100 * sg.predicted).round(1), auc=sg.auc.round(3)).rename(
+        columns={'split': 'Split', 'group': 'Group', 'n': 'Listings', 'observed': 'Waited 100+ days (%)', 'predicted': 'Predicted (%)', 'auc': 'AUC'}).set_index(['Split', 'Group']))
+    display(Markdown(f"**Where it is weaker.** The same held-out predictions, split by species, age, number of listings of the rescuer and cover photo. The estimate stays close to reality in every group "
+        f"(widest gap {100 * gap.max():.1f} points, for {sg['split'][gap.idxmax()].lower()}: {sg['group'][gap.idxmax()].lower()}). The ordering is weakest for {weak['split'].lower()}: {weak['group'].lower()} (AUC {weak['auc']:.3f}). "
+        f"It is a ranking, not a verdict: of the listings placed in the lowest third, {100 * M['thirds'][0]:.0f}% still waited 100+ days, against {100 * M['thirds'][2]:.0f}% in the highest third."))
 """)
 md("""
 The files written to `app_model/` are the ones the web app loads: the trees it scores in plain JavaScript, the description model (53 KB) and the photo head. A browser test in the repository checks that the JavaScript scores match Python.

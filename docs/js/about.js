@@ -1,4 +1,4 @@
-/** How it works: the model's headline numbers, its calibration chart and the ladder from the form-only model to the full one. */
+/** How it works: the model's headline numbers, its calibration chart, the ladder from the form-only model to the full one, and where it is weaker. */
 import {$} from './dom.js';
 import {lineChart} from './charts.js';
 
@@ -40,7 +40,30 @@ function renderLadder({meta}, ladder) {
     'The lower figure leaves out likely litter-mates. Only PetFinder.my holds that history.';
 }
 
+/** The app model's held-out predictions split by species, age, rescuer size and cover photo (train/app_model_v2.py writes meta.subgroups). */
+function renderSubgroups({meta}) {
+  const percent = v => `${(100 * v).toFixed(1)}%`, groups = meta.subgroups;
+  const weakest = [...groups].sort((a, b) => a.auc - b.auc).slice(0, 2);
+  const gap = g => Math.abs(g.predicted - g.observed), widest = groups.reduce((a, b) => gap(b) > gap(a) ? b : a);
+  const phrase = {
+    'Species': g => g.group.toLowerCase(),
+    'Age': g => `pets aged ${g.group.toLowerCase()}`,
+    'Listings by the same rescuer': g => `rescuers with ${g.group.toLowerCase()} listings`,
+    'Cover photo': g => g.group === 'None' ? 'listings with no cover photo' : 'listings with a cover photo',
+  };
+  const name = g => (phrase[g.split] || (x => `${x.split.toLowerCase()}: ${x.group.toLowerCase()}`))(g);
+  let split = '';
+  $('#subgroups').innerHTML = '<tr><th>Group</th><th class="num">Listings</th><th class="num">Waited 100+ days</th><th class="num">Predicted</th><th class="num">AUC</th></tr>' +
+    groups.map(g => (g.split === split ? '' : `<tr class="group"><th colspan="5" scope="rowgroup">${split = g.split}</th></tr>`) +
+      `<tr><td>${g.group}</td><td class="num">${g.n.toLocaleString('en')}</td><td class="num">${percent(g.observed)}</td><td class="num">${percent(g.predicted)}</td><td class="num">${auc(g.auc)}</td></tr>`).join('');
+  $('#subgroups-note').textContent = 'Same held-out predictions as above, split four ways. The estimate stays close to reality in every group: the widest gap is ' +
+    `${(100 * gap(widest)).toFixed(1)} points, for ${name(widest)}. The ordering is weakest for ${name(weakest[0])} (AUC ${auc(weakest[0].auc)}) and ${name(weakest[1])} (AUC ${auc(weakest[1].auc)}), ` +
+    'so inside those groups the ranking separates animals less well. ' +
+    `And it is a ranking, not a verdict: of the listings placed in the lowest third, ${Math.round(100 * meta.thirds[0])}% still waited 100+ days, against ${Math.round(100 * meta.thirds[2])}% in the highest third.`;
+}
+
 export function initAbout(model, ladder) {
   renderCalibration(model);
   renderLadder(model, ladder);
+  renderSubgroups(model);
 }

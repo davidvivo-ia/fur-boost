@@ -81,6 +81,21 @@ for name, p in [('form only (version 1)', oof_form), ('form + text, photo hidden
 cal = pd.DataFrame({'pred': oof, 'obs': y, 'b': pd.qcut(oof, 10, labels=False)}).groupby('b').mean()
 print('calibration by decile (with photo):'); print(cal.round(3).T.to_string())
 
+# ---- where it is weaker: the same out-of-fold predictions, split by the groups a shelter would ask about
+def band(v, edges, names): return np.array(names, dtype=object)[np.searchsorted(edges, v, side='right')]
+SPLITS = {
+    'Species': (np.where(d.Type.values == 1, 'Dogs', 'Cats'), ['Dogs', 'Cats']),
+    'Age': (band(d.Age.values, [3, 12, 36], AGES := ['Under 3 months', '3 to 11 months', '1 to 2 years', '3 years or older']), AGES),
+    'Listings by the same rescuer': (band(d.groupby('RescuerID').PetID.transform('count').values, [4, 21], SIZES := ['1 to 3', '4 to 20', '21 or more']), SIZES),
+    'Cover photo': (np.where(ok, 'Has one', 'None'), ['Has one', 'None']),
+}
+subgroups = [dict(split=k, group=n, n=int(m.sum()), observed=float(y[m].mean()), predicted=float(oof[m].mean()), auc=float(roc_auc_score(y[m], oof[m])))
+             for k, (lab, names) in SPLITS.items() for n in names for m in [lab == n]]
+print('where it is weaker (out of fold, with photo):')
+for r in subgroups: print('  %-30s %-18s n %5d  waited 100+ days %4.1f%%  predicted %4.1f%%  AUC %.3f' % (r['split'], r['group'], r['n'], 100 * r['observed'], 100 * r['predicted'], r['auc']))
+third = pd.qcut(oof, 3, labels=False); thirds = [float(y[third == i].mean()) for i in range(3)]      # how often each third of the ranking really waited
+print('long-stay rate by third of predicted risk (low, middle, high):', [round(v, 3) for v in thirds])
+
 # ---- impact file for the app (same layout as before): gain curves and the within-shelter curve
 rng = np.random.default_rng(0); fr = np.arange(0, 101) / 100; gain = {}
 for k, s in {'model': oof, 'oldest first': d.Age.values + rng.random(len(d)) * 1e-3, 'fewest photos first': -d.PhotoAmt.values + rng.random(len(d)) * 1e-3}.items():
@@ -128,7 +143,8 @@ for sp in (1, 2):
 json.dump({'cols': COLS, 'kw': KW, 'levers': levers, 'typical': typical, 'auc': res['form + text + cover photo']['auc'], 'auc_no_photo': res['form + text, photo hidden']['auc'],
            'auc_form_only': res['form only (version 1)']['auc'], 'within_auc': res['form + text + cover photo']['within_auc'],
            'text_score_mean': float(S_all[:, 1].mean()),
-           'calibration': {k: [round(float(v), 3) for v in cal[k]] for k in ('pred', 'obs')}, 'results': res}, open(f'{OUT}/model_meta.json', 'w'), indent=1)
+           'calibration': {k: [round(float(v), 3) for v in cal[k]] for k in ('pred', 'obs')}, 'results': res,
+           'subgroups': subgroups, 'thirds': thirds}, open(f'{OUT}/model_meta.json', 'w'), indent=1)
 json.dump(impact, open(f'{OUT}/impact.json', 'w'))
 
 # Fixture for the browser test: made-up texts (no competition data) with the score the Python model gives them
