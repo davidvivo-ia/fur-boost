@@ -21,7 +21,7 @@ async def scene(p, s):
     if k == 'slide':
         await pg.goto(f"http://localhost:8767/slides.html#{s['id']}"); state['on'] = True; await pg.wait_for_timeout(d)
     else:
-        await pg.goto('http://localhost:8765/'); await pg.wait_for_selector('.risk', timeout=20000)
+        await pg.goto('http://localhost:8765/#doctor'); await pg.wait_for_selector('.risk', timeout=20000)
         await pg.add_style_tag(content='html{scroll-behavior:smooth} body{zoom:1.3}'); await pg.wait_for_timeout(300); state['on'] = True
         if k == 'sponsor':
             await pg.click('nav button[data-tab=sponsor]'); await pg.wait_for_timeout(5200)

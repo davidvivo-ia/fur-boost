@@ -4,6 +4,9 @@ let phSession, phHead;
 async function phLoad() {
   if (phSession) return;
   phHead = await (await fetch('model/photo_head.json')).json();
+  // The ONNX runtime (11 MB of WebAssembly) is fetched only now, the first time someone scores a photo.
+  if (!window.ort) await new Promise((ok, bad) => { const sc = document.createElement('script'); sc.src = 'vendor/ort.min.js'; sc.onload = ok; sc.onerror = bad; document.head.append(sc); });
+  ort.env.wasm.wasmPaths = new URL('vendor/', location.href).href; ort.env.wasm.numThreads = 1; ort.env.logLevel = 'error';
   phSession = await ort.InferenceSession.create('model/photo_backbone.onnx');
 }
 // Same preprocessing as training: shorter side to 256, centre crop 224, ImageNet normalisation.
@@ -47,10 +50,18 @@ async function phRun(files) {
     const rows = [];
     for (const f of files) { const im = await phImage(f); rows.push({im, name: f.name, ...(await phScore(im))}); }
     rows.sort((a, b) => (a.warn.length > 0) - (b.warn.length > 0) || b.s - a.s);   // photos the model can judge first, then by appeal
-    out.innerHTML = rows.map((r, i) => `<div class="card ph"><img src="${r.im.src}" alt="${r.name.replace(/[<>"&]/g, '')}">
-      <p><b>${i === 0 && rows.length > 1 && !r.warn.length ? '⭐ Lead with this one' : '#' + (i + 1)}</b><br>Appeal score <b>${r.s.toFixed(0)}</b> · higher than ${r.pct}% of listing photos
-      ${r.warn.length ? `<br><span class="warn">⚠ ${r.warn.join('; ')}. Score not reliable.</span>` : ''}</p></div>`).join('') +
+    out.innerHTML = rows.map((r, i) => { const best = i === 0 && rows.length > 1 && !r.warn.length;
+      return `<div class="card ph"><img src="${r.im.src}" alt="${r.name.replace(/[<>"&]/g, '')}">
+      <span class="badge${best ? ' best' : ''}">${best ? '⭐ Lead with this one' : '#' + (i + 1)}</span>
+      <p>Appeal score <b>${r.s.toFixed(0)}</b> · higher than ${r.pct}% of listing photos</p>
+      <div class="meter${r.warn.length ? ' ctx' : ''}" role="img" aria-label="Higher than ${r.pct}% of listing photos" style="margin:0 .3rem .5rem"><i style="width:${r.pct}%"></i></div>
+      ${r.warn.length ? `<p class="warn">⚠ ${r.warn.join('; ')}. Score not reliable.</p>` : ''}</div>`; }).join('') +
       `<p class="note wide">${phHead.note}</p>`;
   } catch (e) { out.innerHTML = '<p>Could not score these photos on this device. Try smaller JPEG or PNG files.</p>'; console.error(e); }
 }
 document.querySelector('#ph-in').onchange = e => phRun(e.target.files);
+// Drag and drop onto the picker.
+const phDrop = document.querySelector('.drop');
+['dragenter', 'dragover'].forEach(t => phDrop.addEventListener(t, e => { e.preventDefault(); phDrop.classList.add('over'); }));
+['dragleave', 'drop'].forEach(t => phDrop.addEventListener(t, e => { e.preventDefault(); phDrop.classList.remove('over'); }));
+phDrop.addEventListener('drop', e => phRun(e.dataTransfer.files));

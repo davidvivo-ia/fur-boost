@@ -1,13 +1,27 @@
 // Fur Boost: all inference runs locally with ONNX Runtime Web.
 const BREEDS = {1: [[307,'Mixed Breed'],[20,'Beagle'],[78,'Doberman Pinscher'],[103,'German Shepherd Dog'],[109,'Golden Retriever'],[128,'Jack Russell Terrier'],[141,'Labrador Retriever'],[152,'Miniature Pinscher'],[179,'Poodle'],[189,'Rottweiler'],[195,'Schnauzer'],[205,'Shih Tzu'],[213,'Spitz'],[218,'Terrier']],
   2: [[266,'Domestic Short Hair'],[265,'Domestic Medium Hair'],[264,'Domestic Long Hair'],[299,'Tabby'],[285,'Persian'],[292,'Siamese'],[254,'Calico'],[306,'Tuxedo'],[247,'Bengal'],[243,'American Shorthair'],[283,'Oriental Short Hair']]};
-let session, meta;
+let trees, meta;
 const $ = s => document.querySelector(s);
 
-document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
-  document.querySelectorAll('nav button,.tab').forEach(e => e.classList.remove('on'));
-  b.classList.add('on'); $('#' + b.dataset.tab).classList.add('on');
+const fmt = n => Math.round(n).toLocaleString('en-US');
+const TABS = [...document.querySelectorAll('nav button')];
+function showTab(id, focus) {
+  const tst = document.getElementById('toast'); if (tst) tst.classList.remove('on');
+  const b = TABS.find(t => t.dataset.tab === id) || TABS[0];
+  TABS.forEach(t => { const on = t === b; t.classList.toggle('on', on); t.setAttribute('aria-selected', on); t.tabIndex = on ? 0 : -1;
+    $('#' + t.dataset.tab).classList.toggle('on', on); });
+  history.replaceState(null, '', '#' + b.dataset.tab);
+  b.scrollIntoView({block: 'nearest', inline: 'center'}); if (focus) b.focus();
+  window.scrollTo(0, 0); dock();
+}
+TABS.forEach((b, i) => {
+  b.id = 'tab-' + b.dataset.tab; b.setAttribute('aria-controls', b.dataset.tab); $('#' + b.dataset.tab).setAttribute('aria-labelledby', b.id);
+  b.onclick = () => showTab(b.dataset.tab);
+  b.onkeydown = e => { const d = {ArrowRight: 1, ArrowLeft: -1}[e.key]; if (d) showTab(TABS[(i + d + TABS.length) % TABS.length].dataset.tab, true); };
 });
+document.addEventListener('click', e => { const g = e.target.closest('[data-go]'); if (g) showTab(g.dataset.go); });
+window.addEventListener('hashchange', () => showTab(location.hash.slice(1)));
 
 function fillBreeds() {
   const t = $('[name=Type]').value;
@@ -25,12 +39,15 @@ function vector(p) {
   return meta.cols.map(c => +f[c] || 0);
 }
 
+// The risk model is a 400-tree gradient-boosted ensemble. train/onnx_to_trees.py exports it from the ONNX file and
+// checks this evaluator against ONNX Runtime, so the page needs no WebAssembly runtime to score a listing.
 async function score(profiles) {
-  const rows = profiles.map(vector);
-  const x = new ort.Tensor('float32', Float32Array.from(rows.flat()), [rows.length, meta.cols.length]);
-  const out = await session.run({x});
-  const pr = out.probabilities.data;
-  return profiles.map((_, i) => pr[2 * i + 1]);
+  const {roots, f, t, y, n} = trees;
+  return profiles.map(p => {
+    const x = Float32Array.from(vector(p)); let s = 0;
+    for (let i of roots) { while (f[i] >= 0) { const v = x[f[i]]; i = v <= t[i] || v !== v ? y[i] : n[i]; } s += t[i]; }
+    return 1 / (1 + Math.exp(-s));
+  });
 }
 
 function readForm() {
@@ -42,6 +59,9 @@ function readForm() {
 }
 
 const cls = r => r < 0.2 ? 'lo' : r < 0.4 ? 'mid' : 'hi';
+const level = r => ({lo: 'Low', mid: 'Medium', hi: 'High'})[cls(r)];
+const chip = (r, text) => `<span class="chip ${cls(r)}">${text ?? level(r) + ' risk'}</span>`;
+let AVG = 28;   // % of all listings that wait 100+ days; replaced by the measured base rate at start-up
 const LEVERS = [
   ['Add photos (to 5)', p => p.photos < 5 && {...p, photos: 5}],
   ['Add a short video', p => p.videos < 1 && {...p, videos: 1}],
@@ -56,17 +76,21 @@ async function runDoctor() {
   const variants = LEVERS.map(([n, fn]) => [n, fn(p)]).filter(v => v[1]);
   const [base, ...alts] = await score([p, ...variants.map(v => v[1])]);
   const tips = variants.map(([n], i) => [n, base - alts[i]]).filter(t => t[1] > 0.002).sort((a, b) => b[1] - a[1]);
+  const top = tips.length ? tips[0][1] : 1, pct = Math.round(base * 100);
   $('#doc-out').innerHTML = `
-    <div>Chance of waiting 100+ days</div>
-    <div class="risk ${cls(base)}">${Math.round(base * 100)}%</div>
-    <div class="bar"><i style="width:${base * 100}%"></i></div>
-    <p>Average listing: 28%. ${base > 0.4 ? 'High risk: this pet is a good candidate for <b>Sponsor a Long-Stayer</b>.' : ''}</p>
+    <div class="result-head"><span class="eyebrow">Chance of waiting 100+ days</span>${chip(base)}</div>
+    <div class="risk">${pct}%</div>
+    <div class="meter" role="img" aria-label="${pct}% for this listing, ${AVG}% for the average listing"><i style="width:${base * 100}%"></i><span class="ref" style="left:${AVG}%"></span></div>
+    <div class="meter-key"><span style="left:${AVG}%">average listing ${AVG}%</span></div>
+    ${base > 0.4 ? '<p>This pet is a good candidate for <a href="#sponsor" data-go="sponsor"><b>Sponsor a Long-Stayer</b></a>.</p>' : ''}
     <h3>Edits to try</h3>
-    ${tips.length ? `<table>${tips.map(([n, d]) => `<tr><td>${n}</td><td>model: −${(d * 100).toFixed(1)} pp</td></tr>`).join('')}</table>` : '<p>No edit moves the estimate. The profile is already complete.</p>'}
+    ${tips.length ? `<div class="rows">${tips.map(([n, d]) => `<div class="row"><span>${n}</span><div class="meter"><i style="width:${Math.max(4, d / top * 100)}%"></i></div><span class="val">−${(d * 100).toFixed(1)} pts</span></div>`).join('')}</div>
+    <p class="note">Bars show the model's estimate of the drop in risk, in percentage points.</p>` : '<p>No edit moves the estimate. The profile is already complete.</p>'}
     <p class="note"><b>Why "try" and not "do":</b> in the data, shelters that post more photos are also better at adoption overall. Within the same shelter the effect is much smaller. Fur Boost can split your next listings into two groups and measure the real effect for you.</p>
-    <button class="act" id="ab">Start an A/B test on my next 20 listings</button> <span id="ab-msg"></span>`;
+    <button class="act" id="ab">Start an A/B test on my next 20 listings</button> <p class="note" id="ab-msg" role="status"></p>`;
+  $('#risk-dock').innerHTML = `<b>${pct}%</b><span>${level(base)} risk of a long wait<br>Tap to see the edits to try</span>`;
   $('#ab').onclick = () => { localStorage.setItem('fb_ab', JSON.stringify({start: Date.now(), tips: tips.map(t => t[0])}));
-    $('#ab-msg').textContent = 'Test plan saved on this device: even-numbered listings get the edits, odd ones stay as they are.'; };
+    $('#ab-msg').textContent = '✓ Test plan saved on this device: even-numbered listings get the edits, odd ones stay as they are.'; };
 }
 
 // Sponsor: synthetic shelter, seeded RNG so the demo is reproducible. Checkout is a sandbox: no real charge.
@@ -76,7 +100,10 @@ const CARE_PER_DAY = 8, EXTRA_DAYS = 60;   // RM per shelter day; extra days a l
 const store = (k, v) => v === undefined ? JSON.parse(localStorage.getItem(k) || 'null') : localStorage.setItem(k, JSON.stringify(v));
 let shelterPets = [];
 const goalOf = p => Math.max(30, Math.round(p.risk * EXTRA_DAYS * CARE_PER_DAY / 10) * 10);
-const boostsFor = g => [g >= 60 && 'photo session', g >= 120 && 'featured week', g >= 200 && 'vet check'].filter(Boolean).join(' + ') || 'featured week';
+const boostList = g => { const b = [g >= 60 && 'photo session', g >= 120 && 'featured week', g >= 200 && 'vet check'].filter(Boolean); return b.length ? b : ['featured week']; };
+const boostsFor = g => boostList(g).join(' + ');
+const face = p => p.Type === 1 ? '🐶' : '🐱';
+const age = m => m < 12 ? m + ' months' : (m / 12) + (m === 12 ? ' year' : ' years');
 async function runSponsor() {
   if (!shelterPets.length) {
     const r = rng(7);
@@ -92,33 +119,45 @@ async function runSponsor() {
   }
   const pets = shelterPets, funded = store('fb_fund') || {}, ledger = store('fb_ledger') || [];
   const exp = pets.reduce((a, p) => a + p.risk, 0), raised = ledger.reduce((a, t) => a + t.amount, 0);
-  $('#sp-stats').innerHTML = `<div><b>${pets.length}</b> animals in shelter</div><div><b>${exp.toFixed(1)}</b> expected to wait 100+ days</div><div><b>${pets.filter(p => p.risk > 0.4).length}</b> flagged for a boost</div><div><b>RM ${raised}</b> raised (sandbox)</div>`;
+  const stat = (v, label, sub) => `<div class="stat"><b>${v}</b><span>${label}</span>${sub ? `<small>${sub}</small>` : ''}</div>`;
+  $('#sp-stats').innerHTML = stat(pets.length, 'animals in the shelter') + stat(exp.toFixed(1), 'expected to wait 100+ days') +
+    stat(pets.filter(p => p.risk > 0.4).length, 'flagged for a boost') + stat('RM ' + fmt(raised), 'raised so far', 'sandbox, no real money');
   $('#sp-list').innerHTML = pets.slice(0, 8).map((p, i) => {
     const got = funded[p.name] || 0, goal = goalOf(p), done = got >= goal;
-    return `<div class="card"><b>${p.Type === 1 ? '🐶' : '🐱'} ${p.name}</b>, ${p.Age} months
-      <div>Long-wait risk <b class="${cls(p.risk)}">${Math.round(p.risk * 100)}%</b></div>
-      <div class="note">Goal covers the expected extra care cost and a ${boostsFor(goal)}.</div>
-      <div>RM ${got} of ${goal}</div><div class="bar"><i style="width:${Math.min(100, got / goal * 100)}%"></i></div>
-      <p><button class="act" data-i="${i}" ${done ? 'disabled' : ''}>${done ? 'Fully funded 🎉' : 'Sponsor ' + p.name}</button></p></div>`;
+    return `<article class="card pet"><div class="pet-head"><span class="avatar" aria-hidden="true">${face(p)}</span><div><b>${p.name}</b><small>${p.Type === 1 ? 'Dog' : 'Cat'} · ${age(p.Age)}</small></div></div>
+      <div class="goal"><span>Long-wait risk</span>${chip(p.risk, Math.round(p.risk * 100) + '% · ' + level(p.risk))}</div>
+      <div class="tags" aria-label="The goal covers extra care and">${boostList(goal).map(t => `<span>${t}</span>`).join('')}<span>extra care</span></div>
+      <div><div class="goal"><span><b>RM ${fmt(got)}</b> raised</span><span>goal RM ${fmt(goal)}</span></div>
+      <div class="meter" role="img" aria-label="RM ${got} of RM ${goal} raised"><i style="width:${Math.min(100, got / goal * 100)}%"></i></div></div>
+      <button class="act" data-i="${i}" ${done ? 'disabled' : ''}>${done ? 'Fully funded 🎉' : 'Sponsor ' + p.name}</button></article>`;
   }).join('');
+  $('#home-top').innerHTML = pets.slice(0, 4).map(p => `<div class="row"><span class="avatar" aria-hidden="true">${face(p)}</span><span><b>${p.name}</b> · ${age(p.Age)}<div class="meter" style="margin-top:.3rem"><i style="width:${p.risk * 100}%"></i></div></span>${chip(p.risk, Math.round(p.risk * 100) + '%')}</div>`).join('');
   document.querySelectorAll('#sp-list button').forEach(b => b.onclick = () => openCheckout(pets[b.dataset.i]));
-  $('#sp-ledger').innerHTML = ledger.length ? `<h3>Transparent ledger</h3><table>${ledger.slice(-6).reverse().map(t => `<tr><td>${t.id}</td><td>${t.pet}</td><td>RM ${t.amount}</td><td>${t.method}</td><td>→ shelter account (simulated)</td></tr>`).join('')}</table>` : '';
+  $('#sp-ledger').innerHTML = ledger.length ? `<h3>Transparent ledger</h3><table class="stack"><tr><th>Receipt</th><th>Pet</th><th class="num">Amount</th><th>Method</th><th>Goes to</th></tr>${ledger.slice(-6).reverse().map(t => `<tr><td>${t.id}</td><td>${t.pet}</td><td class="num">RM ${fmt(t.amount)}</td><td>${t.method}</td><td>Shelter account (simulated)</td></tr>`).join('')}</table>` : '';
 }
 function openCheckout(p) {
   const goal = goalOf(p), got = (store('fb_fund') || {})[p.name] || 0, left = goal - got;
-  const m = $('#modal'); m.classList.add('on');
-  m.innerHTML = `<div class="card dialog" role="dialog" aria-label="Sponsor ${p.name}">
-    <h3>Sponsor ${p.name} ${p.Type === 1 ? '🐶' : '🐱'}</h3>
+  const m = $('#modal'), opener = document.activeElement; m.classList.add('on');
+  m.innerHTML = `<div class="card dialog" role="dialog" aria-modal="true" aria-labelledby="pay-title">
+    <h3 id="pay-title">Sponsor ${p.name} ${face(p)}</h3>
     <p>${p.name} has a <b>${Math.round(p.risk * 100)}%</b> chance of waiting more than 100 days. RM ${left} is still needed for a ${boostsFor(goal)} and extra care.</p>
     <div class="amounts">${[10, 20, 50].map(a => `<button class="amt${a === 20 ? ' on' : ''}" data-a="${a}">RM ${a}</button>`).join('')}<input id="amt-custom" type="number" min="1" max="1000" placeholder="Other"></div>
     <label>Pay with <select id="pay-m"><option>FPX online banking</option><option>DuitNow QR</option><option>Card</option></select></label>
     <p class="note">🔒 Sandbox checkout: no real money moves. In production the payment goes straight to the shelter's own account; Fur Boost never holds funds.</p>
-    <p id="pay-err" class="hi"></p>
-    <button class="act" id="pay-go">Pay (sandbox)</button> <button class="ghost" id="pay-x">Cancel</button></div>`;
+    <p id="pay-err" role="alert"></p>
+    <div class="actions"><button class="act" id="pay-go">Pay (sandbox)</button><button class="ghost" id="pay-x">Cancel</button></div></div>`;
   let amount = 20;
   m.querySelectorAll('.amt').forEach(b => b.onclick = () => { m.querySelectorAll('.amt').forEach(x => x.classList.remove('on')); b.classList.add('on'); amount = +b.dataset.a; $('#amt-custom').value = ''; });
   $('#amt-custom').oninput = e => { m.querySelectorAll('.amt').forEach(x => x.classList.remove('on')); amount = +e.target.value; };
-  const close = () => { m.classList.remove('on'); m.innerHTML = ''; };
+  const close = () => { m.classList.remove('on'); m.innerHTML = ''; document.removeEventListener('keydown', keys); if (opener && opener.isConnected) opener.focus(); };
+  const keys = e => {
+    if (e.key === 'Escape') return close();
+    if (e.key !== 'Tab') return;   // keep focus inside the dialog
+    const f = [...m.querySelectorAll('button,input,select')], first = f[0], last = f[f.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  };
+  document.addEventListener('keydown', keys); m.querySelector('.amt.on').focus();
   $('#pay-x').onclick = close; m.onclick = e => { if (e.target === m) close(); };
   $('#pay-go').onclick = () => {
     if (!(amount >= 1 && amount <= 1000) || amount !== Math.round(amount)) { $('#pay-err').textContent = 'Enter a whole amount between RM 1 and RM 1,000.'; return; }
@@ -128,16 +167,26 @@ function openCheckout(p) {
     ledger.push({id, pet: p.name, amount, method: $('#pay-m').value, t: Date.now()}); store('fb_ledger', ledger);
     m.querySelector('.dialog').innerHTML = `<h3>Thank you! 🎉</h3><p>Receipt <b>${id}</b>: RM ${amount} for ${p.name} (sandbox, no real charge).</p>
       <p>${funded[p.name] >= goal ? p.name + ' is now fully funded.' : 'RM ' + (goal - funded[p.name]) + ' to go for ' + p.name + '.'}</p>
-      <p class="note">Share it: “I just sponsored ${p.name}, a ${p.Type === 1 ? 'dog' : 'cat'} who needs a little extra help to find a home. Join me on Fur Boost.”</p><button class="act" id="pay-x">Done</button>`;
-    $('#pay-x').onclick = close; runSponsor();
+      <p class="note">Share it: “I just sponsored ${p.name}, a ${p.Type === 1 ? 'dog' : 'cat'} who needs a little extra help to find a home. Join me on Fur Boost.”</p><div class="actions"><button class="act" id="pay-x">Done</button></div>`;
+    $('#pay-x').onclick = close; $('#pay-x').focus(); runSponsor();
   };
 }
 
 // Paw Quest. Three layers keep rewards honest: a behaviour model, a daily cap, and pay-out only on verified actions.
-const QUESTS = [['📣 Share a long-stayer on social media', 10, 'a friend opens your link'], ['📸 Volunteer for a photo day', 30, 'the shelter confirms'],
-  ['✍️ Rewrite a weak description', 20, 'the shelter accepts the text'], ['🏠 Sign up to foster for a weekend', 50, 'the shelter confirms']];
+const QUESTS = [['Share a long-stayer on social media', 10, 'a friend opens your link', '📣'], ['Volunteer for a photo day', 30, 'the shelter confirms', '📸'],
+  ['Rewrite a weak description', 20, 'the shelter accepts the text', '✍️'], ['Sign up to foster for a weekend', 50, 'the shelter confirms', '🏠']];
 const DAILY_CAP = 5, MATCH_RM = 2;
 let bot, moves = 0, burst = {pts: 0, n: 0}; const acts = [];
+// On a phone the status card can be off screen when a quest button is tapped: repeat the message where it can be seen.
+let toastTimer;
+function toast(msg) {
+  const t = $('#toast'), m = $('#qmsg');
+  if (!msg || !t || !m) return;
+  const r = m.getBoundingClientRect();
+  if (r.top >= 0 && r.bottom <= innerHeight) return;
+  t.textContent = msg.replace(/<[^>]+>/g, ''); t.classList.add('on');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), 5000);
+}
 document.addEventListener('pointermove', () => moves++);
 function botScore(a) {
   const t = a.slice(-6); if (t.length < 4) return null;
@@ -153,8 +202,14 @@ function runQuest() {
   const today = new Date().toISOString().slice(0, 10);
   let q = store('fb_quest') || {}; if (q.day !== today) q = {day: today, n: 0, pts: q.pts || 0, pending: q.pending || 0, pool: q.pool || 0};
   const save = () => store('fb_quest', q);
-  const draw = msg => { $('#q-log').innerHTML = `Your paws: <b id="pts">${q.pts}</b> confirmed, ${q.pending} waiting for verification · actions today: ${q.n} of ${DAILY_CAP} · matching pool released: <b>RM ${q.pool}</b> (sandbox)
-    <div id="qmsg">${msg || ''}</div><p><button class="ghost" id="q-verify">Simulate verification</button> <button class="ghost" id="q-bot">Simulate a script</button></p>`;
+  const draw = msg => { $('#q-log').innerHTML = `<div class="stats">
+      <div class="stat"><b id="pts">${fmt(q.pts)}</b><span>paws confirmed</span></div>
+      <div class="stat"><b>${fmt(q.pending)}</b><span>paws waiting for verification</span></div>
+      <div class="stat"><b>${q.n} of ${DAILY_CAP}</b><span>actions today</span><small class="dots" aria-hidden="true">${Array.from({length: DAILY_CAP}, (_, i) => `<i class="${i < q.n ? 'on' : ''}"></i>`).join('')}</small></div>
+      <div class="stat"><b>RM ${fmt(q.pool)}</b><span>released from the matching pool</span><small>sandbox</small></div></div>
+    <div id="qmsg" class="card" role="status">${msg || ''}</div>
+    <div class="demo"><span class="eyebrow">Demo controls: play the shelter, or play an attacker</span><button class="ghost" id="q-verify">Simulate verification</button><button class="ghost" id="q-bot">Simulate a script</button></div>`;
+    toast(msg);
     $('#q-verify').onclick = () => { if (!q.pending) return draw('Nothing is waiting for verification.'); const n = q.pendingN || 1; q.pts += q.pending; q.pool += MATCH_RM * n; q.pending = 0; q.pendingN = 0; burst = {pts: 0, n: 0}; save(); draw(`Verified. Paws confirmed, and the sponsor's matching pool released RM ${MATCH_RM * n} to the shelter (simulated).`); };
     $('#q-bot').onclick = () => { const t0 = performance.now(); acts.length = 0; let out; for (let i = 0; i < 5; i++) out = act(i % 4, {t: t0 + i * 120, x: 0, y: 0, moves: 0, touch: 0}); draw(out); };
   };
@@ -168,17 +223,20 @@ function runQuest() {
     q.n++; q.pending += QUESTS[i][1]; q.pendingN = (q.pendingN || 0) + 1; save(); burst.pts += QUESTS[i][1]; burst.n++;
     return `Thanks! +${QUESTS[i][1]} paws are waiting until ${QUESTS[i][2]}.` + (s !== null ? ` Bot score ${s.toFixed(2)}.` : '');
   };
-  $('#quests').innerHTML = QUESTS.map(([t, v, how], i) => `<div class="card">${t}<p><b>+${v}</b> paws <small>counted when ${how}</small></p><button class="act" data-i="${i}">I did it</button></div>`).join('');
+  $('#quests').innerHTML = QUESTS.map(([t, v, how, icon], i) => `<div class="card quest"><span class="icon" aria-hidden="true">${icon}</span><b class="t">${t}</b><span><span class="pill">+${v} paws</span></span><small>Counted when ${how}.</small><button class="act" data-i="${i}">I did it</button></div>`).join('');
   document.querySelectorAll('#quests button').forEach(b => b.onclick = e => {
     const r = b.getBoundingClientRect(), real = e.isTrusted && (e.clientX || e.clientY);
     const c = {t: performance.now(), x: real ? (e.clientX - r.left - r.width / 2) / (r.width / 2) : 0, y: real ? (e.clientY - r.top - r.height / 2) / (r.height / 2) : 0, moves, touch: e.pointerType === 'touch' ? 1 : 0};
     moves = 0; draw(act(+b.dataset.i, c));
   });
   const f = bot.families, pct = v => (100 * v).toFixed(0) + '%';
+  const bar = (label, v, digits) => `<div class="row"><span>${label}</span><div class="meter"><i style="width:${100 * v}%"></i></div><span class="val">${(100 * v).toFixed(digits)}%</span></div>`;
   $('#q-test').innerHTML = `<h3>How the bot check was tested</h3><p>No public click logs exist for PetFinder.my, so we stress-tested the check on simulated sessions and report where it fails.</p>
-    <table><tr><th>Simulated attacker</th><th>Caught</th></tr>${Object.entries(f).map(([k, v]) => `<tr><td>${k}</td><td>${pct(v.caught)}</td></tr>`).join('')}</table>
+    <span class="eyebrow">Simulated attackers caught by the behaviour check</span>
+    <div class="rows">${Object.entries(f).map(([k, v]) => bar(k, v.caught, 0)).join('')}</div>
     <p>Honest sessions paused: ${(100 * bot.human_false_pause_rate).toFixed(2)}%. Cheap scripts are stopped; careful ones are not. So the money is protected by the next two layers:</p>
-    <table><tr><th>Controls in place</th><th>Share of the matching pool reaching bots</th></tr>${Object.entries(bot.pool_leak).map(([k, v]) => `<tr><td>${k}</td><td>${(100 * v).toFixed(1)}%</td></tr>`).join('')}</table>
+    <span class="eyebrow">Share of the matching pool that reaches bots</span>
+    <div class="rows">${Object.entries(bot.pool_leak).map(([k, v]) => bar(k[0].toUpperCase() + k.slice(1), v, 1)).join('')}</div>
     <p class="note">Scenario: 1,000 accounts, 5% bots trying 200 actions a day, 1 in 5 of them stealthy. Thresholds must be recalibrated on real logs before launch.</p>`;
   draw();
 }
@@ -190,10 +248,17 @@ function runImpact() {
   $('#imp-b').textContent = b + '%'; $('#imp-e').textContent = Math.round(e * 100) + '%';
   const [reach, frac] = impact.within[b], long = n * impact.within_base_rate, boosts = Math.round(n * frac);
   const m = long * reach, r = long * frac, extra = (m - r) * e;
-  const row = (name, hit) => `<tr><td>${name}</td><td><b>${hit.toFixed(1)}</b> long-stayers reached</td><td>${(hit * e).toFixed(1)} extra adoptions</td><td>${Math.round(hit * e * days)} shelter days saved</td><td>RM ${Math.round(hit * e * days * cost)} care cost saved</td></tr>`;
-  $('#imp-out').innerHTML = `<p>About <b>${long.toFixed(0)}</b> of ${n} animals are expected to wait 100+ days. With <b>${boosts}</b> boosts (RM ${boosts * k} raised from sponsors):</p>
-    <table>${row('Random choice', r)}${row('Fur Boost ranking', m)}</table>
-    <p><b>${(m / r).toFixed(2)}×</b> more long-stayers reached with the same money. Under these assumptions, one extra adoption of a long-stayer costs sponsors <b>RM ${Math.round(boosts * k / (m * e))}</b> with Fur Boost, against RM ${Math.round(boosts * k / (r * e))} when animals are picked at random.</p>`;
+  const row = (name, hit) => `<tr><td>${name}</td><td class="num">${hit.toFixed(1)}</td><td class="num">${(hit * e).toFixed(1)}</td><td class="num">${fmt(hit * e * days)}</td><td class="num">RM ${fmt(hit * e * days * cost)}</td></tr>`;
+  const cmp = (name, hit, c) => `<div class="row"><span>${name}</span><div class="meter ${c}"><i style="width:${hit / long * 100}%"></i></div><span class="val">${hit.toFixed(1)}</span></div>`;
+  $('#imp-out').innerHTML = `<p>About <b>${long.toFixed(0)}</b> of ${fmt(n)} animals are expected to wait 100+ days. With <b>${boosts}</b> boosts (RM ${fmt(boosts * k)} raised from sponsors), this many of them get one:</p>
+    <div class="compare" role="img" aria-label="Long-stayers reached: ${r.toFixed(1)} with random choice, ${m.toFixed(1)} with the Fur Boost ranking, out of ${long.toFixed(0)}">${cmp('Random choice', r, 'ctx')}${cmp('Fur Boost ranking', m, '')}</div>
+    <p class="note">Long-stayers reached. Each track is all ${long.toFixed(0)} expected long-stayers.</p>
+    <div class="stats">
+      <div class="stat"><b>${(m / r).toFixed(2)}×</b><span>more long-stayers reached with the same money</span><small><span class="tag m">Measured</span></small></div>
+      <div class="stat"><b>RM ${fmt(boosts * k / (m * e))}</b><span>per extra adoption with Fur Boost</span><small>RM ${fmt(boosts * k / (r * e))} when picked at random</small></div>
+      <div class="stat"><b>${fmt(m * e * days)}</b><span>shelter days saved</span><small>${fmt(r * e * days)} when picked at random</small></div>
+    </div>
+    <details><summary>See the numbers as a table</summary><table><tr><th>Who gets the boosts</th><th class="num">Long-stayers reached</th><th class="num">Extra adoptions</th><th class="num">Shelter days saved</th><th class="num">Care cost saved</th></tr>${row('Random choice', r)}${row('Fur Boost ranking', m)}</table></details>`;
 }
 
 // Funds per 1,000 users: a transparent calculator; the range comes from train/funnel.py.
@@ -202,24 +267,49 @@ function runFunnel() {
   const f = $('#fun'), c = +f.c.value / 100, g = +f.g.value, v = +f.v.value / 100, m = +f.m.value;
   $('#fun-c').textContent = (c * 100).toFixed(1) + '%'; $('#fun-v').textContent = Math.round(v * 100) + '%';
   const donors = 1000 * c, gifts = donors * g, fees = donors * 1, match = Math.min(300, 1000 * v * m), net = gifts - fees + match;
-  const r = funnel.net_to_shelters_rm.map(x => Math.round(x / 10) * 10);
-  $('#fun-out').innerHTML = `<table><tr><td>Sponsor gifts (${donors.toFixed(0)} donors)</td><td>RM ${gifts.toFixed(0)}</td></tr>
-    <tr><td>Payment fees (RM 1 per FPX transfer)</td><td>− RM ${fees.toFixed(0)}</td></tr>
-    <tr><td>Corporate matching pool (capped at RM 300)</td><td>RM ${match.toFixed(0)}</td></tr>
-    <tr><td>Hosting and AI inference (static site, model runs in the browser)</td><td>RM 0</td></tr>
-    <tr><td><b>Reaches shelters each month</b></td><td><b>RM ${net.toFixed(0)}</b></td></tr></table>
-    <p>That funds about <b>${(net / 60).toFixed(0)}</b> boosts. Simulated over the uncertainty in each input (20,000 runs): RM ${r[0]} to RM ${r[2]}, median RM ${r[1]}. The 1.6% default is the share of nonprofit website visitors who donate in the M+R Benchmarks study.</p>`;
+  const r = funnel.net_to_shelters_rm.map(Math.round);
+  const top = Math.max(r[2] * 1.15, net * 1.1), pos = x => (100 * Math.min(x, top) / top).toFixed(1);
+  $('#fun-out').innerHTML = `<span class="eyebrow">Reaches shelters each month</span>
+    <div class="hero-num">RM ${fmt(net)}</div>
+    <p>That funds about <b>${(net / 60).toFixed(0)}</b> boosts of RM 60.</p>
+    <table><tr><td>Sponsor gifts (${donors.toFixed(0)} donors)</td><td class="num">RM ${fmt(gifts)}</td></tr>
+    <tr><td>Payment fees (RM 1 per FPX transfer)</td><td class="num">− RM ${fmt(fees)}</td></tr>
+    <tr><td>Corporate matching pool (capped at RM 300)</td><td class="num">RM ${fmt(match)}</td></tr>
+    <tr><td>Hosting and AI inference (static site, model runs in the browser)</td><td class="num">RM 0</td></tr>
+    <tr class="total"><td>Reaches shelters each month</td><td class="num">RM ${fmt(net)}</td></tr></table>
+    <div class="range" role="img" aria-label="Simulated range: RM ${r[0]} to RM ${r[2]}, median RM ${r[1]}. Your inputs give RM ${fmt(net)}."><i style="left:${pos(r[0])}%;width:${pos(r[2]) - pos(r[0])}%"></i><b style="left:${pos(net)}%"></b>
+      <span class="top" style="left:${pos(net)}%">your inputs</span><span style="left:${pos(r[0])}%">RM ${r[0]}</span><span style="left:${pos(r[1])}%">median RM ${r[1]}</span><span style="left:${pos(r[2])}%">RM ${r[2]}</span></div>
+    <p class="note">The band is the range from 20,000 simulated months over the uncertainty in each input (5th to 95th percentile). The 1.6% default is the share of nonprofit website visitors who donate in the M+R Benchmarks study.</p>`;
 }
 
 (async () => {
   fillBreeds(); $('[name=Type]').onchange = () => { fillBreeds(); runDoctor(); };
   meta = await (await fetch('model/model_meta.json')).json();
   $('#auc').textContent = meta.auc.toFixed(3);
-  ort.env.wasm.wasmPaths = new URL('vendor/', location.href).href; ort.env.wasm.numThreads = 1; ort.env.logLevel = 'error';
-  session = await ort.InferenceSession.create('model/longstay.onnx');
+  const tj = await (await fetch('model/longstay_trees.json')).json();
+  trees = {roots: tj.roots, f: Int8Array.from(tj.f), t: Float32Array.from(tj.t), y: Int32Array.from(tj.y), n: Int32Array.from(tj.n)};
   $('#pf').oninput = runDoctor;
-  bot = await (await fetch('model/botfilter.json')).json();
+  [bot, impact, funnel] = await Promise.all(['botfilter', 'impact', 'funnel'].map(f => fetch(`model/${f}.json`).then(r => r.json())));
+  AVG = Math.round(impact.base_rate * 100);
   await runDoctor(); await runSponsor(); runQuest();
-  impact = await (await fetch('model/impact.json')).json(); $('#imp').oninput = runImpact; runImpact();
-  funnel = await (await fetch('model/funnel.json')).json(); $('#fun').oninput = runFunnel; runFunnel();
+  $('#imp').oninput = runImpact; runImpact(); $('#fun').oninput = runFunnel; runFunnel();
+  runHome();
 })();
+
+// Overview numbers come from the same model files the other tabs use, so they cannot drift.
+function runHome() {
+  const [reach, frac] = impact.within[20], net = funnel.net_to_shelters_rm;
+  const stat = (v, label, sub) => `<div class="stat"><b>${v}</b><span>${label}</span><small>${sub}</small></div>`;
+  $('#k-base').textContent = Math.round(impact.base_rate * 100) + '%';
+  $('#home-kpi').innerHTML = stat(meta.auc.toFixed(2), 'AUC of the long-stay model', 'cross-validated by rescuer') +
+    stat((reach / frac).toFixed(2) + '×', 'more long-stayers reached', 'same budget, inside the same shelter') +
+    stat('RM ' + fmt(net[1]), 'to shelters per 1,000 monthly users', `simulated range RM ${fmt(net[0])} to ${fmt(net[2])}`) +
+    stat('RM 0', 'hosting and AI running cost', 'everything runs in the browser');
+}
+
+// On small screens the result sits far below the form, so a dock shows the live risk while the user edits.
+let docVisible = true;
+function dock() { $('#risk-dock').classList.toggle('on', $('#doctor').classList.contains('on') && !docVisible && !!$('#risk-dock').innerHTML); }
+new IntersectionObserver(([e]) => { docVisible = e.isIntersecting; dock(); }, {threshold: 0.15}).observe($('#doc-out'));
+$('#risk-dock').onclick = () => $('#doc-out').scrollIntoView({block: 'start'});
+if (location.hash.length > 1 && $(location.hash + '.tab')) showTab(location.hash.slice(1));
