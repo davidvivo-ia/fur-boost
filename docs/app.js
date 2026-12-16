@@ -87,7 +87,7 @@ async function runDoctor() {
   const p = readForm();
   const variants = LEVERS.map(([n, fn]) => [n, fn(p)]).filter(v => v[1]);
   const [base, bare, ...alts] = await score([p, {...p, photo_score: -1}, ...variants.map(v => v[1])]);
-  const dc = Math.round((base - bare) * 100), coverTag = !cover ? 'no cover photo yet' : 'the cover photo' + (dc ? ` (${dc > 0 ? '+' : '−'}${Math.abs(dc)} pts)` : ' (no change)');
+  const dc = Math.round((base - bare) * 100), coverTag = !cover ? 'no cover photo yet' : 'the cover photo' + (dc ? ` (${dc > 0 ? '+' : '−'}${Math.abs(dc)} ${Math.abs(dc) === 1 ? 'pt' : 'pts'})` : ' (no change)');
   const tips = variants.map(([n], i) => [n, base - alts[i]]).filter(t => t[1] > 0.002).sort((a, b) => b[1] - a[1]);
   const top = tips.length ? tips[0][1] : 1, pct = Math.round(base * 100);
   $('#doc-out').innerHTML = `
