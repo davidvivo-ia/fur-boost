@@ -3,7 +3,7 @@
 **Live demo:** https://davidvivo-ia.github.io/fur-boost/  
 **Code (MIT):** https://github.com/davidvivo-ia/fur-boost  
 **Notebooks:** [main analysis](https://www.kaggle.com/code/davidvib/fur-boost-who-will-wait-longest-and-what-helps) · [cover photo](https://www.kaggle.com/code/davidvib/fur-boost-photo-embeddings) · [every photo](https://www.kaggle.com/code/davidvib/fur-boost-every-photo-six-image-networks)  
-**Video:** https://youtu.be/74MOVLgquyM
+**Video:** https://youtu.be/rlUAKN8oXdU
 
 ## The problem
 In the PetFinder.my adoption data, 28% of listed pets are still waiting after 100 days. Shelters cannot help every animal at once, and donors respond better to one named animal with a clear goal. Fur Boost spots likely long-stayers on day one and turns that ranking into funding.
