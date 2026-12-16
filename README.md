@@ -1,5 +1,7 @@
 # 🐾 Fur Boost
 
+[![tests](https://github.com/davidvivo-ia/fur-boost/actions/workflows/test.yml/badge.svg)](https://github.com/davidvivo-ia/fur-boost/actions/workflows/test.yml)
+
 Fur Boost finds the rescue pets most likely to wait the longest, and helps shelters, sponsors and the community get them adopted.
 It was built for the Kaggle **PetFinder.my AI Fur Good** hackathon.
 
@@ -8,7 +10,7 @@ Demo video: https://youtu.be/74MOVLgquyM
 Everything runs in the browser, with no server and no tracking. The first visit downloads about 0.4 MB: the risk model and the description model are scored by plain JavaScript, and the ONNX runtime is fetched only when someone uses the photo picker. Hosting on GitHub Pages costs $0.
 
 ## Modules
-- **Profile Doctor** (premium for shelters): reads the form, the description and the cover photo, estimates the chance a listing is still waiting after 100 days, shows which parts of the listing move the estimate compared with a typical one, and ranks edits to try. One-click examples fill the form. A built-in A/B plan measures whether an edit really helps. The **cover photo picker** scores a pet's photos on the device and suggests which one to lead with; the photo it stars feeds the risk estimate.
+- **Profile Doctor** (premium for shelters): reads the form, the description and the cover photo, estimates the chance a listing is still waiting after 100 days, shows which parts of the listing move the estimate compared with a typical one, and ranks edits to try. One-click examples fill the form, and **My shelter list** ranks the listings a shelter saves, flags who to boost first with a 20% budget and exports the list as CSV (kept on the device). A built-in A/B plan measures whether an edit really helps. The **cover photo picker** scores a pet's photos on the device and suggests which one to lead with; the photo it stars feeds the risk estimate.
 - **Sponsor a Long-Stayer** (fundraising): ranks a shelter's animals by risk each week. Each goal is priced from the model (risk × expected extra days in care). The sandbox checkout issues a receipt and writes to a transparent ledger. No real money moves.
 - **Paw Quest** (community): missions that release a sponsor's matching pool only for verified actions. A behaviour model, a daily cap and verification keep scripts out; the tab shows the stress test, including the attacks the model misses.
 - **Impact**: a calculator built on the measured targeting gain (1.86× more long-stayers reached inside the same shelter), the measured curve at every budget against two simpler rules (with a 20% budget the ranking reaches 37% of a shelter's long-stayers, boosting the oldest first 29%, random choice 20%), and funds raised per 1,000 monthly users.
@@ -69,7 +71,7 @@ The app is plain HTML, CSS and JavaScript modules with no build step and no fram
 | File | What it does |
 |---|---|
 | `js/model.js` | The scorer: listing → model input, description score, 400 trees, and the explanation. No DOM code, so Node runs it too |
-| `js/doctor.js`, `js/photo.js` | Profile Doctor and the cover photo picker (the only part that loads ONNX Runtime) |
+| `js/doctor.js`, `js/shelter.js`, `js/photo.js` | Profile Doctor, the saved shelter list, and the cover photo picker (the only part that loads ONNX Runtime) |
 | `js/sponsor.js`, `js/quest.js` | Sponsorship demo with sandbox checkout; Paw Quest with the bot check |
 | `js/impact.js`, `js/about.js`, `js/home.js` | Calculators, model facts and the overview numbers, all read from `model/*.json` |
 | `js/charts.js`, `js/icons.js`, `js/dom.js`, `js/tabs.js`, `js/main.js` | Line chart with hover and table view, icon set, helpers, navigation, start-up |
@@ -78,7 +80,7 @@ The app is plain HTML, CSS and JavaScript modules with no build step and no fram
 ## Tests
 `node --test` runs the unit tests of the scorer (`tests/model.test.mjs`): the JavaScript trees against LightGBM, the description score against scikit-learn, and the explanation. No browser and no data are needed.
 
-`tests/smoke.py` drives the app in a real browser on a desktop and a phone-sized screen: every tab, the examples and the explanation, the checkout, the Paw Quest limits, the calculators and charts, the photo picker, a check that the JavaScript scorer matches ONNX Runtime, the theme switch, and an accessibility scan (WCAG 2 A and AA, with axe-core) in both themes.
+`tests/smoke.py` drives the app in a real browser on a desktop and a phone-sized screen: every tab, the examples and the explanation, the shelter list, the checkout, the Paw Quest limits, the calculators and charts, the photo picker, a check that the JavaScript scorer matches ONNX Runtime, the theme switch, and an accessibility scan (WCAG 2 A and AA, with axe-core) in both themes.
 
 ```
 node --test

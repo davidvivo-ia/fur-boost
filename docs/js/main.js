@@ -7,6 +7,7 @@ import {loadModel} from './model.js';
 import {initTabs, onTabShown} from './tabs.js';
 import {getCover, initDoctor, readForm, setCover} from './doctor.js';
 import {initPhotoPicker, loadPhotoModel} from './photo.js';
+import {initShelterList} from './shelter.js';
 import {initSponsor, onShelterChange} from './sponsor.js';
 import {hideToast, initQuest} from './quest.js';
 import {initImpact} from './impact.js';
@@ -46,6 +47,7 @@ async function start() {
 
   initDoctor(model, Math.round(impact.base_rate * 100));
   initPhotoPicker(setCover);
+  initShelterList(model);
   onShelterChange(renderHomePreview);
   initSponsor(model);
   initQuest(bot);

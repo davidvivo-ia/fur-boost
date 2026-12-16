@@ -12,7 +12,7 @@
 <link rel="icon" href="favicon.ico">
 <script>/* apply a saved theme before the first paint */ try { const t = JSON.parse(localStorage.getItem('fb_theme')); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
 <link rel="stylesheet" href="style.css">
-<link rel="modulepreload" href="js/about.js"><link rel="modulepreload" href="js/charts.js"><link rel="modulepreload" href="js/doctor.js"><link rel="modulepreload" href="js/dom.js"><link rel="modulepreload" href="js/home.js"><link rel="modulepreload" href="js/icons.js"><link rel="modulepreload" href="js/impact.js"><link rel="modulepreload" href="js/main.js"><link rel="modulepreload" href="js/model.js"><link rel="modulepreload" href="js/photo.js"><link rel="modulepreload" href="js/quest.js"><link rel="modulepreload" href="js/sponsor.js"><link rel="modulepreload" href="js/tabs.js">
+<link rel="modulepreload" href="js/about.js"><link rel="modulepreload" href="js/charts.js"><link rel="modulepreload" href="js/doctor.js"><link rel="modulepreload" href="js/dom.js"><link rel="modulepreload" href="js/home.js"><link rel="modulepreload" href="js/icons.js"><link rel="modulepreload" href="js/impact.js"><link rel="modulepreload" href="js/main.js"><link rel="modulepreload" href="js/model.js"><link rel="modulepreload" href="js/photo.js"><link rel="modulepreload" href="js/quest.js"><link rel="modulepreload" href="js/shelter.js"><link rel="modulepreload" href="js/sponsor.js"><link rel="modulepreload" href="js/tabs.js">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -103,6 +103,11 @@
     <p>Add 2 to 6 photos of the same pet. A vision model trained on PetFinder.my Pawpularity scores rates each one, sets aside shots that are too dark, blurry or small to judge, and suggests which to lead with. The photo it stars also feeds the risk estimate above. Photos are scored on your device and never uploaded.</p>
     <label class="drop" for="ph-in"><input type="file" id="ph-in" accept="image/*" multiple><b><span data-icon="camera"></span> Choose photos or drop them here</b><span>JPEG or PNG, up to 6. They stay on this device.</span></label>
     <div id="ph-out" class="grid" aria-live="polite"></div>
+  </div>
+  <div class="card" id="shelter-list">
+    <h3>My shelter list <span class="pill">Stays on this device</span></h3>
+    <p>Save each listing you check. Fur Boost ranks them, so you know who to boost first when the budget covers only a few animals.</p>
+    <div id="sl-out" aria-live="polite"></div>
   </div>
   <button id="risk-dock" type="button" aria-label="Jump to the result"></button>
 </section>

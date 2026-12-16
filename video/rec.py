@@ -34,13 +34,14 @@ async def scene(p, s):
             await pg.evaluate("document.querySelector('#sp-ledger').scrollIntoView({block:'center'})")
             await pg.wait_for_timeout(max(800, d - 16200))
         elif k == 'doctor':
-            await pg.wait_for_timeout(1200)
-            await pg.fill('[name=photos]', '5'); await pg.dispatch_event('[name=photos]', 'input')
-            await pg.click('[name=desc]'); await pg.type('[name=desc]', 'Gentle, playful boy. Toilet trained, great with kids.', delay=14)
-            await pg.wait_for_timeout(500)
-            await pg.wait_for_timeout(900)                                     # the dock shows the new risk while typing
+            await pg.wait_for_timeout(2600)
+            await pg.click('#examples button >> nth=0'); await pg.wait_for_timeout(2400)          # an example fills the form
+            await pg.fill('[name=photos]', '5'); await pg.wait_for_timeout(700)
+            await pg.click('[name=desc]'); await pg.fill('[name=desc]', '')
+            await pg.type('[name=desc]', 'Gentle old boy who loves a slow walk. Toilet trained, great with kids.', delay=14)
+            await pg.wait_for_timeout(1300)                                    # the dock shows the new risk while typing
             await pg.click('#risk-dock')
-            await pg.wait_for_timeout(max(800, d - 4300))
+            await pg.wait_for_timeout(max(800, d - 9500))
         elif k == 'photo':
             await pg.evaluate("document.querySelector('#photo-tool').scrollIntoView({block:'start'})"); await pg.wait_for_timeout(1500)
             await pg.set_input_files('#ph-in', PHOTOS); await pg.wait_for_selector('.ph', timeout=60000); await pg.wait_for_timeout(300)

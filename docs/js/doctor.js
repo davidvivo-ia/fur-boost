@@ -118,7 +118,9 @@ function render() {
     <h3>Edits to try</h3>
     ${tips.length ? `<div class="rows">${tips.map(([label, drop]) => `<div class="row"><span>${label}</span><div class="meter"><i style="width:${Math.max(4, drop / biggest * 100)}%"></i></div><span class="val">−${points(drop)}</span></div>`).join('')}</div>` : '<p>No edit moves the estimate. The profile is already complete.</p>'}
     <details class="why"><summary>Why "try" and not "do"?</summary><p class="note">Bars are the model's estimate of the drop in risk, in percentage points. In the data, shelters that post more photos are also better at adoption overall; within the same shelter the effect is much smaller. So Fur Boost can split your next listings into two groups and measure the real effect for you.</p></details>
-    <button class="act" id="ab">Start an A/B test on my next 20 listings</button> <p class="note" id="ab-msg" role="status"></p>`;
+    <div class="actions"><button class="act" id="ab">Start an A/B test on my next 20 listings</button>
+      <button class="ghost" id="save-listing" type="button">Save to my shelter list</button></div>
+    <p class="note" id="ab-msg" role="status"></p>`;
 
   $('#ab').onclick = () => {
     store.set('fb_ab', {start: Date.now(), tips: tips.map(([label]) => label)});

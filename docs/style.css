@@ -259,7 +259,10 @@ summary { cursor: pointer; font-weight: 600; color: var(--brand-ink); font-size:
 #amt-custom { width: 7rem; }
 #pay-err { color: var(--crit-ink); font-weight: 600; }
 #pay-err:empty { display: none; }
-.dialog .actions { display: flex; gap: .6rem; flex-wrap: wrap; margin-top: 1rem; }
+.actions { display: flex; gap: .6rem; flex-wrap: wrap; align-items: center; margin-top: 1rem; }
+.actions .note { margin: 0; }
+button.link { background: none; border: 0; padding: .2rem 0; font: inherit; font-size: .88rem; font-weight: 600; color: var(--brand-ink); cursor: pointer; text-decoration: underline; }
+a.small { min-height: 36px; padding: .3rem .8rem; font-size: .9rem; border-radius: 2rem; }
 
 footer { text-align: center; color: var(--ink-2); padding: 2rem 1rem 3rem; font-size: .85rem; }
 footer a { color: var(--ink-2); }
@@ -306,7 +309,8 @@ footer a { color: var(--ink-2); }
 .diverge.down i { right: 50%; background: var(--alt); border-radius: 4px 0 0 4px; }
 .key { display: inline-block; width: .8rem; height: .5rem; border-radius: 2px; margin: 0 .3rem 0 0; }
 .key.up { background: var(--mark); } .key.down { background: var(--alt); margin-left: .6rem; }
-.drivers .val { min-width: 4.6rem; }
+.drivers .row { grid-template-columns: minmax(0, 1.1fr) minmax(4.5rem, 1fr) auto; }
+.drivers .val { min-width: 4.4rem; }
 .why { margin: .2rem 0 .9rem; } .why p { margin: .4rem 0 0; }
 
 /* Charts (js/charts.js) */

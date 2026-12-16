@@ -65,6 +65,16 @@ async def run(browser, width, height, mobile):
           and await page.evaluate('furBoost.model.vector(furBoost.readForm()).at(-1)') != before, reads)
     await page.click('#ab')
     check(f'{label}: A/B test plan is saved', 'saved' in await text('#ab-msg'))
+    # My shelter list: saved listings are ranked, the riskiest gets the boost, and the list survives a reload of the card.
+    for i in (2, 0, 1):
+        await page.click(f'#examples button >> nth={i}'); await page.click('#save-listing')
+    rows = await page.locator('#sl-out tr').all_inner_texts()
+    csv = await page.evaluate("decodeURIComponent(document.querySelector('#sl-csv').href)")
+    check(f'{label}: the shelter list ranks saved listings and flags who to boost first', len(rows) == 4 and 'Unnamed dog' in rows[1] and 'boost first' in rows[1].lower()
+          and 'Mochi' in rows[3] and 'boost first' not in rows[2].lower() and '"1","Unnamed dog","dog","96"' in csv, ' | '.join(rows))
+    await page.click('#sl-out [data-remove] >> nth=0')
+    check(f'{label}: an animal can be removed from the shelter list', await page.locator('#sl-out tr').count() == 3 and 'Unnamed dog' not in await text('#sl-out'))
+    await page.click('#sl-clear')
     # One-click examples fill the form; the estimate and its explanation follow.
     await page.click('#examples button >> nth=0'); thin = int((await text('#doc-out .risk'))[:-1])
     drivers = await page.locator('#doc-out .drivers .row').all_inner_texts()
