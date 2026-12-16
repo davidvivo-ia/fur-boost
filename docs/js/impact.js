@@ -1,0 +1,97 @@
+/**
+ * Impact tab: two calculators.
+ *   1. What a boost budget achieves with and without the ranking. Who is reached is measured on held-out data,
+ *      comparing animals inside the same shelter; how well a boost works is the visitor's assumption.
+ *   2. Funds raised per 1,000 monthly users, with the simulated range from train/funnel.py.
+ */
+import {$, fmt} from './dom.js';
+import {lineChart} from './charts.js';
+
+const BOOST_RM = 60;           // price of one boost in the funds calculator
+const FPX_FEE_RM = 1;          // payment fee per transfer
+const MATCH_CAP_RM = 300;      // monthly cap of the corporate matching pool
+
+let impact, funnel;
+
+const pct = share => `${Math.round(share * 100)}%`;
+
+function renderImpact() {
+  const form = $('#imp');
+  const animals = +form.n.value, budget = +form.b.value, boostCost = +form.k.value;
+  const success = +form.e.value / 100, daysSaved = +form.d.value, dayCost = +form.c.value;
+  $('#imp-b').textContent = `${budget}%`;
+  $('#imp-e').textContent = pct(success);
+
+  // impact.within[budget] = [share of long-stayers reached by the ranking, share of animals boosted]
+  const [reach, boosted] = impact.within[budget];
+  const longStayers = animals * impact.within_base_rate, boosts = Math.round(animals * boosted);
+  const withModel = longStayers * reach, atRandom = longStayers * boosted, spent = boosts * boostCost;
+  const compareRow = (name, hit, cls) => `<div class="row"><span>${name}</span><div class="meter ${cls}"><i style="width:${hit / longStayers * 100}%"></i></div><span class="val">${hit.toFixed(1)}</span></div>`;
+  const tableRow = (name, hit) => `<tr><td>${name}</td><td class="num">${hit.toFixed(1)}</td><td class="num">${(hit * success).toFixed(1)}</td><td class="num">${fmt(hit * success * daysSaved)}</td><td class="num">RM ${fmt(hit * success * daysSaved * dayCost)}</td></tr>`;
+
+  $('#imp-out').innerHTML = `<p>About <b>${longStayers.toFixed(0)}</b> of ${fmt(animals)} animals are expected to wait 100+ days. With <b>${boosts}</b> boosts (RM ${fmt(spent)} raised from sponsors), this many of them get one:</p>
+    <div class="compare" role="img" aria-label="Long-stayers reached: ${atRandom.toFixed(1)} with random choice, ${withModel.toFixed(1)} with the Fur Boost ranking, out of ${longStayers.toFixed(0)}">${compareRow('Random choice', atRandom, 'ctx')}${compareRow('Fur Boost ranking', withModel, '')}</div>
+    <p class="note">Long-stayers reached. Each track is all ${longStayers.toFixed(0)} expected long-stayers.</p>
+    <div class="stats">
+      <div class="stat"><b>${(withModel / atRandom).toFixed(2)}×</b><span>more long-stayers reached with the same money</span><small><span class="tag m">Measured</span></small></div>
+      <div class="stat"><b>RM ${fmt(spent / (withModel * success))}</b><span>per extra adoption with Fur Boost</span><small>RM ${fmt(spent / (atRandom * success))} when picked at random</small></div>
+      <div class="stat"><b>${fmt(withModel * success * daysSaved)}</b><span>shelter days saved</span><small>${fmt(atRandom * success * daysSaved)} when picked at random</small></div>
+    </div>
+    <details><summary>See the numbers as a table</summary><div class="scroll"><table><tr><th>Who gets the boosts</th><th class="num">Long-stayers reached</th><th class="num">Extra adoptions</th><th class="num">Shelter days saved</th><th class="num">Care cost saved</th></tr>${tableRow('Random choice', atRandom)}${tableRow('Fur Boost ranking', withModel)}</table></div></details>`;
+  renderGainChart(budget);
+}
+
+/** The measured curve behind the calculator: long-stayers reached at every budget, against two simpler rules. */
+function renderGainChart(budget) {
+  const curve = table => Object.keys(table).map(Number).sort((a, b) => a - b).map(b => [100 * table[b][1], 100 * table[b][0]]);
+  const model = curve(impact.within), oldest = curve(impact.within_oldest_first);
+  const at20 = table => Math.round(100 * table[20][0]);
+  lineChart($('#imp-chart'), {
+    series: [
+      {name: 'Fur Boost ranking', cls: 'c-main', points: model},
+      {name: 'Oldest first', cls: 'c-alt', points: oldest},
+      {name: 'Random choice', cls: 'c-ref', dashed: true, points: model.map(([x]) => [x, x])},
+    ],
+    x: {label: 'Animals boosted', max: 50, ticks: [0, 10, 20, 30, 40, 50], format: v => `${Math.round(v)}%`},
+    y: {label: 'Share of long-stayers reached', max: 75, ticks: [0, 25, 50, 75], format: v => `${Math.round(v)}%`},
+    marker: 100 * impact.within[budget][1], markerLabel: 'your budget',
+    summary: `Share of long-stayers reached for budgets up to 50% of animals. At a 20% budget: ${at20(impact.within)}% with the Fur Boost ranking, ` +
+      `${at20(impact.within_oldest_first)}% boosting the oldest animals first, 20% at random.`,
+  });
+}
+
+function renderFunds() {
+  const form = $('#fun');
+  const sponsorRate = +form.c.value / 100, gift = +form.g.value, questRate = +form.v.value / 100, match = +form.m.value;
+  $('#fun-c').textContent = `${(sponsorRate * 100).toFixed(1)}%`;
+  $('#fun-v').textContent = pct(questRate);
+
+  const donors = 1000 * sponsorRate, gifts = donors * gift, fees = donors * FPX_FEE_RM;
+  const matched = Math.min(MATCH_CAP_RM, 1000 * questRate * match), net = gifts - fees + matched;
+  const [low, median, high] = funnel.net_to_shelters_rm.map(Math.round);
+  const axisMax = Math.max(high * 1.15, net * 1.1), at = value => (100 * Math.min(value, axisMax) / axisMax).toFixed(1);
+
+  $('#fun-out').innerHTML = `<span class="eyebrow">Reaches shelters each month</span>
+    <div class="hero-num">RM ${fmt(net)}</div>
+    <p>That funds about <b>${(net / BOOST_RM).toFixed(0)}</b> boosts of RM ${BOOST_RM}.</p>
+    <table><tr><td>Sponsor gifts (${donors.toFixed(0)} donors)</td><td class="num">RM ${fmt(gifts)}</td></tr>
+    <tr><td>Payment fees (RM ${FPX_FEE_RM} per FPX transfer)</td><td class="num">− RM ${fmt(fees)}</td></tr>
+    <tr><td>Corporate matching pool (capped at RM ${MATCH_CAP_RM})</td><td class="num">RM ${fmt(matched)}</td></tr>
+    <tr><td>Hosting and AI inference (static site, model runs in the browser)</td><td class="num">RM 0</td></tr>
+    <tr class="total"><td>Reaches shelters each month</td><td class="num">RM ${fmt(net)}</td></tr></table>
+    <div class="range" role="img" aria-label="Simulated range: RM ${low} to RM ${high}, median RM ${median}. Your inputs give RM ${fmt(net)}."><i style="left:${at(low)}%;width:${at(high) - at(low)}%"></i><b style="left:${at(net)}%"></b>
+      <span class="top" style="left:${at(net)}%">your inputs</span><span style="left:${at(low)}%">RM ${low}</span><span style="left:${at(median)}%">median RM ${median}</span><span style="left:${at(high)}%">RM ${high}</span></div>
+    <p class="note">The band is the range from 20,000 simulated months over the uncertainty in each input (5th to 95th percentile). The 1.6% default is the share of nonprofit website visitors who donate in the M+R Benchmarks study.</p>`;
+}
+
+/** @param {object} impactData parsed model/impact.json  @param {object} funnelData parsed model/funnel.json */
+export function initImpact(impactData, funnelData) {
+  impact = impactData;
+  funnel = funnelData;
+  $('#imp-n').textContent = `${fmt(impact.shelters)} shelters, ${fmt(impact.pets)} pets`;
+  $('#imp-np').textContent = `With no photos the 20% budget still reaches ${impact.within_shelter_lift_20_no_photo.toFixed(2)}× more than random choice.`;
+  $('#imp').addEventListener('input', renderImpact);
+  $('#fun').addEventListener('input', renderFunds);
+  renderImpact();
+  renderFunds();
+}

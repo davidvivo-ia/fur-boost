@@ -1,6 +1,7 @@
 """End-to-end smoke test for the Fur Boost web app.
 
 Serve docs/ locally, then run:  python tests/smoke.py http://localhost:8765/
+(The scorer itself also has unit tests that need no browser:  node --test)
 Needs Playwright for Python. Set CHROME to a Chrome/Chromium binary if Playwright has no bundled browser,
 and AXE to a local axe.min.js to add the accessibility scan.
 """
@@ -54,16 +55,23 @@ async def run(browser, width, height, mobile):
     after = await text('#doc-out .risk')
     check(f'{label}: more photos lowers the model risk', int(after[:-1]) < int(before[:-1]), f'{before} -> {after}')
     # The description is scored on the device by the text model, which must agree with the Python model it came from.
-    gap = await page.evaluate('fx => Math.max(...fx.map(f => Math.abs(textScore(f.name, f.desc) - f.score)))', TEXTS)
+    gap = await page.evaluate('fx => Math.max(...fx.map(f => Math.abs(furBoost.model.textScore(f.name, f.desc) - f.score)))', TEXTS)
     check(f'{label}: description model matches Python', gap < 1e-4, str(gap))
     check(f'{label}: an empty description is reported as not read', 'no description yet' in (await text('#doc-out .reads')).lower())
-    before = await page.evaluate('vector(readForm()).at(-1)')
+    before = await page.evaluate('furBoost.model.vector(furBoost.readForm()).at(-1)')
     await page.fill('[name=desc]', TEXTS[0]['desc'])
     reads = (await text('#doc-out .reads')).lower()
     check(f'{label}: the estimate reads the description', 'the description' in reads and 'no cover photo yet' in reads
-          and await page.evaluate('vector(readForm()).at(-1)') != before, reads)
+          and await page.evaluate('furBoost.model.vector(furBoost.readForm()).at(-1)') != before, reads)
     await page.click('#ab')
     check(f'{label}: A/B test plan is saved', 'saved' in await text('#ab-msg'))
+    # One-click examples fill the form; the estimate and its explanation follow.
+    await page.click('#examples button >> nth=0'); thin = int((await text('#doc-out .risk'))[:-1])
+    drivers = await page.locator('#doc-out .drivers .row').all_inner_texts()
+    check(f'{label}: the explanation names what moves the estimate', len(drivers) >= 2 and 'Age' in ' '.join(drivers) and 'typical dog listing' in await text('#doc-out'), ' | '.join(drivers))
+    await page.click('#examples button >> nth=2'); full = int((await text('#doc-out .risk'))[:-1])
+    check(f'{label}: examples fill the form and move the estimate', thin > 50 > full and await page.input_value('[name=name]') == 'Mochi'
+          and await page.input_value('[name=Breed1]') == '266', f'{thin}% -> {full}%')
     if mobile:
         await page.evaluate('window.scrollTo(0, 0)'); await page.wait_for_timeout(300)
         check('mobile: live risk dock is visible while editing', await page.is_visible('#risk-dock'))
@@ -76,7 +84,7 @@ async def run(browser, width, height, mobile):
         check(f'{label}: photo picker ranks photos and flags the damaged ones',
               await page.locator('#ph-out .ph').count() == len(PHOTOS) and 'Lead with this one' in out and out.count('Score not reliable') == 2, out[:200])
         await page.wait_for_function("document.querySelector('#doc-out .reads').textContent.includes('the cover photo')")
-        cov = await page.evaluate('({risk: cover.risk, name: cover.name, fed: vector(readForm()).at(-2)})')
+        cov = await page.evaluate('({...furBoost.getCover(), fed: furBoost.model.vector(furBoost.readForm()).at(-2)})')
         check(f'{label}: the estimate reads the starred cover photo', cov['name'] == 'cat_close.jpg' and 0 < cov['risk'] < 1 and cov['fed'] == cov['risk'], str(cov))
 
     # Sponsor: validation, payment, receipt, ledger, keyboard.
@@ -95,10 +103,11 @@ async def run(browser, width, height, mobile):
 
     # The plain JavaScript scorer must agree with ONNX Runtime on the original model file (the runtime is loaded by the photo picker).
     gap = await page.evaluate("""async () => {
-        await phLoad();
-        const profiles = [readForm(), {...readForm(), Type: 2, Age: 3, photos: 6, vacc_yes: 1}, {...readForm(), Age: 96, Fee: 150, Quantity: 3},
-                          {...readForm(), photo_score: -1, text_score: 0.45}, {...readForm(), photo_score: 0.2, text_score: 0.15}];
-        const js = await score(profiles), rows = profiles.map(vector);
+        await furBoost.loadPhotoModel();
+        const form = furBoost.readForm(), model = furBoost.model;
+        const profiles = [form, {...form, Type: 2, Age: 3, photos: 6, vacc_yes: 1}, {...form, Age: 96, Fee: 150, Quantity: 3},
+                          {...form, photo_score: -1, text_score: 0.45}, {...form, photo_score: 0.2, text_score: 0.15}];
+        const js = profiles.map(model.risk), rows = profiles.map(model.vector);
         const s = await ort.InferenceSession.create('model/longstay.onnx');
         const out = await s.run({x: new ort.Tensor('float32', Float32Array.from(rows.flat()), [rows.length, rows[0].length])});
         return Math.max(...js.map((v, i) => Math.abs(v - out.probabilities.data[2 * i + 1])));
@@ -133,6 +142,15 @@ async def run(browser, width, height, mobile):
     imp = await text('#imp-out')
     long = 100 * impact['within_base_rate']; per = round(round(100 * frac) * 60 / (long * reach * 0.25))   # defaults: 100 animals, 20% budget, RM 60, 25%
     check(f'{label}: impact shows the measured gain', '%.2f×' % (reach / frac) in imp and f'RM {per:,}' in imp, imp[:200])
+    chart = await page.evaluate("({lines: document.querySelectorAll('#imp-chart path.line').length, rows: document.querySelectorAll('#imp-chart table tr').length, label: document.querySelector('#imp-chart svg').getAttribute('aria-label')})")
+    old20 = round(100 * impact['within_oldest_first']['20'][0])
+    check(f'{label}: the gain chart draws three rules and a table of the same numbers', chart['lines'] == 3 and chart['rows'] == 12 and f'{old20}% boosting the oldest' in chart['label'], str(chart))
+    if not mobile:
+        await page.locator('#imp-chart').scroll_into_view_if_needed()
+        box = await page.locator('#imp-chart .hit').bounding_box()
+        await page.mouse.move(box['x'] + box['width'] * 0.4, box['y'] + box['height'] / 2)
+        tip = await text('#imp-chart .tip')
+        check('desktop: hovering the chart reads out every series', 'Animals boosted: 20%' in tip and 'Oldest first' in tip and f'{round(100 * reach)}%' in tip, tip)
     check(f'{label}: impact says what the ranking read', f"{impact['shelters']:,} shelters" in await text('#impact .lede') and '%.2f×' % impact['within_shelter_lift_20_no_photo'] in await text('#impact .lede'))
     check(f'{label}: funds calculator shows the monthly total', 'RM 504' in await text('#fun-out'))
     await page.fill('#fun [name=g]', '40')
@@ -144,15 +162,26 @@ async def run(browser, width, height, mobile):
     check(f'{label}: the model ladder shows the app model between the form-only and the full model',
           len(rows) == 5 and '%.3f' % meta['auc'] in rows[2] and 'to' in rows[4] and rows[1].split()[-3] < rows[2].split()[-3] < rows[3].split()[-3], ' | '.join(rows))
 
-    # Accessibility scan (WCAG 2 A and AA) on every tab.
+    cal = await page.evaluate("({dots: document.querySelectorAll('#cal-chart circle.dot.c-main:not(.hover *)').length, rows: document.querySelectorAll('#cal-chart table tr').length})")
+    check(f'{label}: the calibration chart shows the ten groups', cal['dots'] == 10 and cal['rows'] == 11, str(cal))
+
+    # Theme: the header button switches to dark and the choice is remembered.
+    await page.click('#theme')
+    dark = await page.evaluate("({theme: document.documentElement.dataset.theme, bg: getComputedStyle(document.body).backgroundColor, saved: localStorage.getItem('fb_theme')})")
+    check(f'{label}: the theme button switches to dark and remembers it', dark['theme'] == 'dark' and dark['bg'] == 'rgb(22, 18, 15)' and 'dark' in dark['saved'], str(dark))
+
+    # Accessibility scan (WCAG 2 A and AA) on every tab, in both themes.
     axe = os.environ.get('AXE')
     if axe:
         await page.add_script_tag(path=axe)
-        for tab in ['home', 'doctor', 'sponsor', 'quest', 'impact', 'about']:
-            await page.click(f'nav button[data-tab={tab}]')
-            await page.wait_for_timeout(300)
-            r = await page.evaluate("axe.run(document, {runOnly: ['wcag2a', 'wcag2aa']}).then(r => r.violations.map(v => v.id + ' x' + v.nodes.length + ': ' + v.nodes[0].html.slice(0, 90)))")
-            check(f'{label}: no WCAG A/AA violations on {tab}', not r, '; '.join(r))
+        for theme in ['dark', 'light']:
+            if theme == 'light':
+                await page.click('#theme')
+            for tab in ['home', 'doctor', 'sponsor', 'quest', 'impact', 'about']:
+                await page.click(f'nav button[data-tab={tab}]')
+                await page.wait_for_timeout(300)
+                r = await page.evaluate("axe.run(document, {runOnly: ['wcag2a', 'wcag2aa']}).then(r => r.violations.map(v => v.id + ' x' + v.nodes.length + ': ' + v.nodes[0].html.slice(0, 90)))")
+                check(f'{label}: no WCAG A/AA violations on {tab} ({theme})', not r, '; '.join(r))
     check(f'{label}: no JavaScript errors', not errors, '; '.join(errors)[:300])
     await page.close()
 

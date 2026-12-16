@@ -8,8 +8,11 @@
 <meta property="og:title" content="Fur Boost">
 <meta property="og:description" content="Find the pets who will wait longest, and fund the help they need.">
 <meta property="og:image" content="https://davidvivo-ia.github.io/fur-boost/media/card.png">
+<meta name="color-scheme" content="light dark">
 <link rel="icon" href="favicon.ico">
+<script>/* apply a saved theme before the first paint */ try { const t = JSON.parse(localStorage.getItem('fb_theme')); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
 <link rel="stylesheet" href="style.css">
+<link rel="modulepreload" href="js/about.js"><link rel="modulepreload" href="js/charts.js"><link rel="modulepreload" href="js/doctor.js"><link rel="modulepreload" href="js/dom.js"><link rel="modulepreload" href="js/home.js"><link rel="modulepreload" href="js/icons.js"><link rel="modulepreload" href="js/impact.js"><link rel="modulepreload" href="js/main.js"><link rel="modulepreload" href="js/model.js"><link rel="modulepreload" href="js/photo.js"><link rel="modulepreload" href="js/quest.js"><link rel="modulepreload" href="js/sponsor.js"><link rel="modulepreload" href="js/tabs.js">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -17,7 +20,7 @@
   <div class="bar-top">
     <h1 class="logo"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#c2410c"/><g fill="#fff"><ellipse cx="10" cy="13" rx="2.6" ry="3.3"/><ellipse cx="16" cy="10.5" rx="2.6" ry="3.3"/><ellipse cx="22" cy="13" rx="2.6" ry="3.3"/><path d="M16 15.5c-3.6 0-6.6 3.2-6.6 6 0 1.9 1.5 2.9 3.2 2.9 1.3 0 2.2-.6 3.400-.6s2.100.6 3.400.6c1.700 0 3.200-1 3.200-2.900 0-2.800-3-6-6.600-6z"/></g></svg>Fur Boost</h1>
     <p class="tagline">Runs fully in your browser. No server, no tracking.</p>
-    <div class="toplinks"><a href="https://youtu.be/74MOVLgquyM" target="_blank" rel="noopener">Video</a><a href="https://www.kaggle.com/code/davidvib/fur-boost-who-will-wait-longest-and-what-helps" target="_blank" rel="noopener">Notebook</a><a href="https://github.com/davidvivo-ia/fur-boost" target="_blank" rel="noopener">Code</a></div>
+    <div class="toplinks"><a href="https://youtu.be/74MOVLgquyM" target="_blank" rel="noopener">Video</a><a href="https://www.kaggle.com/code/davidvib/fur-boost-who-will-wait-longest-and-what-helps" target="_blank" rel="noopener">Notebook</a><a href="https://github.com/davidvivo-ia/fur-boost" target="_blank" rel="noopener">Code</a><button id="theme" type="button" class="icon-btn" aria-label="Switch theme"></button></div>
   </div>
   <nav role="tablist" aria-label="Sections">
     <button role="tab" data-tab="home" class="on">Overview</button>
@@ -29,6 +32,7 @@
   </nav>
 </header>
 <main id="main">
+<p id="load-error" class="card" role="alert" hidden>The model files could not be loaded. Check your connection and reload the page.</p>
 <section id="home" class="tab on" role="tabpanel">
   <div class="hero">
     <div>
@@ -46,12 +50,12 @@
   <div id="home-kpi" class="stats"></div>
   <h3>Who it is for</h3>
   <div class="grid who">
-    <div class="card"><span class="icon" aria-hidden="true">🏠</span><b>Shelters and rescuers</b><p>Type a listing and see the long-stay risk update live, with edits to test and a cover photo picker.</p><button class="ghost" data-go="doctor">Open Profile Doctor</button></div>
-    <div class="card"><span class="icon" aria-hidden="true">💛</span><b>Sponsors</b><p>Fund a boost for one named animal the model ranks as most likely to wait. See every gift in a public ledger.</p><button class="ghost" data-go="sponsor">Sponsor a Long-Stayer</button></div>
-    <div class="card"><span class="icon" aria-hidden="true">🐾</span><b>Community</b><p>Share, volunteer or foster. Each verified action releases money from a corporate matching pool.</p><button class="ghost" data-go="quest">Start a Paw Quest</button></div>
-    <div class="card"><span class="icon" aria-hidden="true">📊</span><b>PetFinder.my and funders</b><p>See what the same budget achieves with and without the ranking, and the funds raised per 1,000 users.</p><button class="ghost" data-go="impact">Open the Impact tab</button></div>
+    <div class="card"><span class="icon" data-icon="home" aria-hidden="true"></span><b>Shelters and rescuers</b><p>Type a listing and see the long-stay risk update live, with edits to test and a cover photo picker.</p><button class="ghost" data-go="doctor">Open Profile Doctor</button></div>
+    <div class="card"><span class="icon" data-icon="heart" aria-hidden="true"></span><b>Sponsors</b><p>Fund a boost for one named animal the model ranks as most likely to wait. See every gift in a public ledger.</p><button class="ghost" data-go="sponsor">Sponsor a Long-Stayer</button></div>
+    <div class="card"><span class="icon" data-icon="paw" aria-hidden="true"></span><b>Community</b><p>Share, volunteer or foster. Each verified action releases money from a corporate matching pool.</p><button class="ghost" data-go="quest">Start a Paw Quest</button></div>
+    <div class="card"><span class="icon" data-icon="chart" aria-hidden="true"></span><b>PetFinder.my and funders</b><p>See what the same budget achieves with and without the ranking, and the funds raised per 1,000 users.</p><button class="ghost" data-go="impact">Open the Impact tab</button></div>
   </div>
-  <h3 style="margin-top:1.6rem">How the money moves</h3>
+  <h3 class="section">How the money moves</h3>
   <ol class="steps">
     <li><b>Rank</b>The model scores every animal for the chance of waiting 100+ days.</li>
     <li><b>Sponsor</b>Supporters fund a boost for the animals at the top of the list.</li>
@@ -63,6 +67,7 @@
 <section id="doctor" class="tab" role="tabpanel">
   <h2>Profile Doctor <span class="pill">Premium for shelters</span></h2>
   <p class="lede">Fill in a listing. The model reads the form, the description and the cover photo, estimates the chance the pet is <b>still waiting after 100 days</b>, then shows which edits to try.</p>
+  <div class="examples"><span class="eyebrow">Try an example</span><span id="examples"></span></div>
   <div class="doctor">
   <form id="pf">
     <fieldset><legend>The pet</legend>
@@ -96,7 +101,7 @@
   <div class="card" id="photo-tool">
     <h3>Cover photo picker <span class="pill">Premium</span></h3>
     <p>Add 2 to 6 photos of the same pet. A vision model trained on PetFinder.my Pawpularity scores rates each one, sets aside shots that are too dark, blurry or small to judge, and suggests which to lead with. The photo it stars also feeds the risk estimate above. Photos are scored on your device and never uploaded.</p>
-    <label class="drop" for="ph-in"><input type="file" id="ph-in" accept="image/*" multiple><b>📷 Choose photos or drop them here</b><span>JPEG or PNG, up to 6. They stay on this device.</span></label>
+    <label class="drop" for="ph-in"><input type="file" id="ph-in" accept="image/*" multiple><b><span data-icon="camera"></span> Choose photos or drop them here</b><span>JPEG or PNG, up to 6. They stay on this device.</span></label>
     <div id="ph-out" class="grid" aria-live="polite"></div>
   </div>
   <button id="risk-dock" type="button" aria-label="Jump to the result"></button>
@@ -130,7 +135,13 @@
     <label><span class="tag">Assumption</span>Cost per shelter day (RM) <input name="c" type="number" min="1" max="100" value="8"></label>
   </form>
   <div id="imp-out" class="card" aria-live="polite"></div>
-  <h3 style="margin-top:1.8rem">Funds raised per 1,000 monthly users</h3>
+  <div class="card split">
+    <div id="imp-chart"></div>
+    <div><h3>Reached at every budget</h3>
+    <p>The curve behind the calculator, measured on the same held-out data, inside the same shelter.</p>
+    <p class="note">Boosting the oldest animals first is the rule of thumb a shelter could use without a model. It beats random choice, and the ranking beats it at every budget.</p></div>
+  </div>
+  <h3 class="section">Funds raised per 1,000 monthly users</h3>
   <form id="fun" class="inputs">
     <label><span>Visitors who sponsor: <b id="fun-c">1.6%</b></span> <input name="c" type="range" min="0.4" max="4" step="0.2" value="1.6"></label>
     <label>Average gift (RM) <input name="g" type="number" min="5" max="200" value="20"></label>
@@ -143,13 +154,21 @@
 
 <section id="about" class="tab" role="tabpanel">
   <h2>How it works</h2>
-  <div class="grid">
-    <div class="card"><h3>📚 Data</h3><p>PetFinder.my adoption records (14,993 listings), used under the competition's non-commercial terms. No data ships with this site, only the trained models.</p></div>
-    <div class="card"><h3>🧠 Model</h3><p>LightGBM with 29 inputs a shelter can type in, plus two scores worked out on your device: one from the words of the description and one from the cover photo. Validated with 5-fold cross-validation grouped by rescuer, so no shelter is in both train and test, and the two scores are built inside each fold. AUC <b id="auc"></b> with a cover photo and <b id="auc-np"></b> without one. Well calibrated: <span id="cal"></span>.</p></div>
-    <div class="card"><h3>💻 Runs in your browser</h3><p>The risk model (400 trees, 238 KB) and the description model (2,000 words and word pairs, 53 KB) are scored by plain JavaScript, so the page is usable after about 0.4 MB of downloads. The 3.7 MB photo model runs with ONNX Runtime Web, fetched only when you add photos. Hosting cost: $0 on GitHub Pages. Nothing you type or upload leaves the page.</p></div>
-    <div class="card"><h3>🔎 Honest suggestions</h3><p>Listings with more photos wait less, but comparing pets from the <i>same</i> shelter the gap almost vanishes (−9.2 pp raw, +0.1 pp within shelter). So Profile Doctor labels its tips as hypotheses and offers an A/B test, not promises.</p></div>
+  <div class="grid three">
+    <div class="card"><h3><span data-icon="database"></span>Data</h3><p>PetFinder.my adoption records (14,993 listings), used under the competition's non-commercial terms. No data ships with this site, only the trained models.</p></div>
+    <div class="card"><h3><span data-icon="model"></span>Model</h3><p>LightGBM with 29 inputs a shelter can type in, plus two scores worked out on your device: one from the words of the description and one from the cover photo. AUC <b id="auc"></b> with a cover photo and <b id="auc-np"></b> without one.</p></div>
+    <div class="card"><h3><span data-icon="check"></span>Honest validation</h3><p>5-fold cross-validation grouped by rescuer, so no shelter is in both train and test, and the two scores are built inside each fold. Words added once the outcome is known, such as "adopted", are never read.</p></div>
+    <div class="card"><h3><span data-icon="laptop"></span>Runs in your browser</h3><p>The risk model (400 trees, 238 KB) and the description model (2,000 words and word pairs, 53 KB) are scored by plain JavaScript, so the page is usable after about 0.4 MB of downloads. The 3.7 MB photo model runs with ONNX Runtime Web, fetched only when you add photos.</p></div>
+    <div class="card"><h3><span data-icon="lock"></span>Private and free to run</h3><p>Nothing you type or upload leaves the page: no account, no cookies, no tracking. Hosting cost: $0 on GitHub Pages, because there is no server to pay for.</p></div>
+    <div class="card"><h3><span data-icon="search"></span>Honest suggestions</h3><p>Listings with more photos wait less, but comparing pets from the <i>same</i> shelter the gap almost vanishes (−9.2 pp raw, +0.1 pp within shelter). So Profile Doctor labels its tips as hypotheses and offers an A/B test, not promises.</p></div>
   </div>
-  <h3 style="margin-top:1.6rem">What each source of information adds</h3>
+  <h3 class="section">Does 40% mean 40%?</h3>
+  <div class="card split">
+    <div id="cal-chart"></div>
+    <div><p>Yes. Sort the held-out listings into ten groups by predicted risk, and in every group the share that really waited 100+ days is close to the prediction: <span id="cal"></span>.</p>
+    <p class="note">That matters twice. A shelter can read the number as a real chance, and each sponsorship goal is priced from it (risk × extra days in care).</p></div>
+  </div>
+  <h3 class="section">What each source of information adds</h3>
   <div class="card"><div class="scroll"><table id="ladder"></table></div>
   <p class="note" id="ladder-note"></p></div>
   <p class="note">Want the detail? Read the <a href="https://www.kaggle.com/code/davidvib/fur-boost-who-will-wait-longest-and-what-helps" target="_blank" rel="noopener">main analysis notebook</a>, the <a href="https://www.kaggle.com/code/davidvib/fur-boost-photo-embeddings" target="_blank" rel="noopener">cover photo notebook</a> or the <a href="https://github.com/davidvivo-ia/fur-boost" target="_blank" rel="noopener">source code</a>.</p>
@@ -158,7 +177,6 @@
 <div id="toast" aria-hidden="true"></div>
 <div id="modal"></div>
 <footer>Open source (MIT) · <a href="https://github.com/davidvivo-ia/fur-boost" target="_blank" rel="noopener">GitHub</a> · Built for the PetFinder.my AI Fur Good hackathon. Not affiliated with PetFinder.my. Payments in this demo are simulated.</footer>
-<script src="app.js" defer></script>
-<script src="photo.js" defer></script>
+<script type="module" src="js/main.js"></script>
 </body>
 </html>

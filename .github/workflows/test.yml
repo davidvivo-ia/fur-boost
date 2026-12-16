@@ -1,0 +1,25 @@
+name: tests
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Unit tests of the scorer
+        run: node --test
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install the browser and axe-core
+        run: |
+          pip install playwright
+          playwright install --with-deps chromium
+          npm install --no-save axe-core
+      - name: Browser smoke test (desktop and phone, both themes)
+        run: |
+          python -m http.server 8765 -d docs &
+          sleep 2
+          AXE=node_modules/axe-core/axe.min.js python tests/smoke.py http://localhost:8765/

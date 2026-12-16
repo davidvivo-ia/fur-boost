@@ -86,8 +86,9 @@ rng = np.random.default_rng(0); fr = np.arange(0, 101) / 100; gain = {}
 for k, s in {'model': oof, 'oldest first': d.Age.values + rng.random(len(d)) * 1e-3, 'fewest photos first': -d.PhotoAmt.values + rng.random(len(d)) * 1e-3}.items():
     o = np.argsort(-s); c = np.concatenate([[0], np.cumsum(y[o])]) / y.sum(); gain[k] = [round(float(c[int(round(f * len(y)))]), 4) for f in fr]
 gain['random'] = [float(f) for f in fr]
-ws = {b: [float(v) for v in within(oof, b, False)[2:]] for b in range(0, 55, 5)}
-impact = {'gain': gain, 'base_rate': float(y.mean()), 'within_shelter_lift_20': res['form + text + cover photo']['reach20'], 'within': ws,
+age_rank = d.Age.values + rng.random(len(d)) * 1e-3                       # the rule of thumb a shelter could use without a model
+ws, ws_old = ({b: [float(v) for v in within(s, b, False)[2:]] for b in range(0, 55, 5)} for s in (oof, age_rank))
+impact = {'gain': gain, 'base_rate': float(y.mean()), 'within_shelter_lift_20': res['form + text + cover photo']['reach20'], 'within': ws, 'within_oldest_first': ws_old,
           'within_base_rate': float(y[big].mean()), 'within_shelter_lift_20_no_photo': res['form + text, photo hidden']['reach20'],
           'within_shelter_lift_20_form_only': res['form only (version 1)']['reach20'], 'shelters': int(pd.Series(g[big]).nunique()), 'pets': int(big.sum())}
 
@@ -115,7 +116,16 @@ for k, (c, v) in {'vaccinate': ('vacc_yes', 1), 'deworm': ('deworm_yes', 1), 'st
                   'add_video': ('videos', 1), 'desc_80_words': ('desc_words', 80), 'give_name': ('has_name', 1)}.items():
     j = COLS.index(c); Xc = Xr.copy(); ap = Xc[:, j] < v; Xc[ap, j] = v; dl = (final.predict_proba(Xc)[:, 1] - base)[ap]
     levers[k] = dict(applies=float(ap.mean()), mean_drop_pp=float(-100 * dl.mean()) if len(dl) else 0.0)
-json.dump({'cols': COLS, 'kw': KW, 'levers': levers, 'auc': res['form + text + cover photo']['auc'], 'auc_no_photo': res['form + text, photo hidden']['auc'],
+
+# The typical listing of each species (median of counts, most common value of codes). The app compares a listing with it
+# to show which parts of the listing move the estimate.
+COUNTS = ['Age', 'Quantity', 'Fee', 'photos', 'videos', 'desc_words', 'rescuer_listings']
+F = pd.DataFrame(np.c_[X, S_all], columns=COLS); typical = {}
+for sp in (1, 2):
+    Fs = F[F.Type == sp]; t = {c: float(Fs[c].median() if c in COUNTS else Fs[c].mode().iloc[0]) for c in FORM}
+    t['photo_score'] = round(float(Fs.photo_score[Fs.photo_score != NO_PHOTO].median()), 4); t['text_score'] = round(float(Fs.text_score.median()), 4)
+    typical[str(sp)] = t
+json.dump({'cols': COLS, 'kw': KW, 'levers': levers, 'typical': typical, 'auc': res['form + text + cover photo']['auc'], 'auc_no_photo': res['form + text, photo hidden']['auc'],
            'auc_form_only': res['form only (version 1)']['auc'], 'within_auc': res['form + text + cover photo']['within_auc'],
            'text_score_mean': float(S_all[:, 1].mean()),
            'calibration': {k: [round(float(v), 3) for v in cal[k]] for k in ('pred', 'obs')}, 'results': res}, open(f'{OUT}/model_meta.json', 'w'), indent=1)
@@ -127,4 +137,14 @@ samples = [('Coco', 'Gentle, playful boy. Toilet trained, great with kids.'), ('
            ('Rex', 'Sihat dan aktif. Sangat comel, sudah divaksin. Sila hubungi saya untuk adopt.'), ('Bella 2', 'ADOPT ME ' * 30), ('Lucky (ADOPTED)', 'Update: Lucky has been adopted by a lovely family. Thank you!')]
 fx = [{'name': n, 'desc': s, 'score': float(tx.predict_proba(vec.transform([text_of(n, s)]))[0, 1])} for n, s in samples]
 os.makedirs(os.path.dirname(FIXTURE), exist_ok=True); json.dump(fx, open(FIXTURE, 'w'), indent=1)
+# Fixture for the JavaScript scorer: made-up feature rows (the typical listings and variations of them) with the model's answer
+rows = []
+for sp in ('1', '2'):
+    t = [typical[sp][c] for c in COLS]
+    for edit in ({}, {'Age': 96, 'photos': 0, 'photo_score': NO_PHOTO}, {'Age': 2, 'photos': 6, 'vacc_yes': 1, 'text_score': 0.15}, {'Quantity': 4, 'Fee': 150, 'photo_score': 0.2}):
+        r = list(t)
+        for c, v in edit.items(): r[COLS.index(c)] = v
+        rows.append(r)
+json.dump({'cols': COLS, 'rows': rows, 'risk': [round(float(v), 6) for v in final.predict_proba(np.array(rows, dtype=np.float32))[:, 1]]},
+          open(os.path.join(os.path.dirname(FIXTURE), 'risk_scores.json'), 'w'))
 print('wrote models to', OUT)

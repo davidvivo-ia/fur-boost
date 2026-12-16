@@ -1,0 +1,64 @@
+/**
+ * Fur Boost: start-up. Loads the model files, then hands each screen its data.
+ * Everything runs in the browser; the only network requests are for this site's own static files.
+ */
+import {$, hydrateIcons, icon, store} from './dom.js';
+import {loadModel} from './model.js';
+import {initTabs, onTabShown} from './tabs.js';
+import {getCover, initDoctor, readForm, setCover} from './doctor.js';
+import {initPhotoPicker, loadPhotoModel} from './photo.js';
+import {initSponsor, onShelterChange} from './sponsor.js';
+import {hideToast, initQuest} from './quest.js';
+import {initImpact} from './impact.js';
+import {initAbout} from './about.js';
+import {renderHomeNumbers, renderHomePreview} from './home.js';
+
+const getJson = async name => {
+  const response = await fetch(`model/${name}.json`);
+  if (!response.ok) throw new Error(`model/${name}.json: HTTP ${response.status}`);
+  return response.json();
+};
+
+/** Light or dark: follows the device unless the visitor has chosen with the header button. */
+function initTheme() {
+  const button = $('#theme'), root = document.documentElement;
+  const isDark = () => (root.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) === 'dark';
+  const paint = () => {
+    button.innerHTML = icon(isDark() ? 'sun' : 'moon');
+    button.setAttribute('aria-label', isDark() ? 'Switch to the light theme' : 'Switch to the dark theme');
+  };
+  button.addEventListener('click', () => {
+    root.dataset.theme = isDark() ? 'light' : 'dark';
+    store.set('fb_theme', root.dataset.theme);
+    paint();
+  });
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', paint);
+  paint();
+}
+
+async function start() {
+  hydrateIcons();
+  initTheme();
+  initTabs();
+  onTabShown(hideToast);
+
+  const [model, bot, impact, funnel, ladder] = await Promise.all([loadModel(getJson), ...['botfilter', 'impact', 'funnel', 'ladder'].map(getJson)]);
+
+  initDoctor(model, Math.round(impact.base_rate * 100));
+  initPhotoPicker(setCover);
+  onShelterChange(renderHomePreview);
+  initSponsor(model);
+  initQuest(bot);
+  initImpact(impact, funnel);
+  initAbout(model, ladder);
+  renderHomeNumbers(model, impact, funnel);
+
+  // A handle for the tests (tests/smoke.py) and for curious visitors in the console.
+  window.furBoost = {model, readForm, getCover, loadPhotoModel};
+}
+
+start().catch(error => {
+  console.error(error);
+  $('#load-error').hidden = false;
+  $('#doc-out').textContent = 'The model could not be loaded.';
+});

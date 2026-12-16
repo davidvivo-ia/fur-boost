@@ -1,0 +1,131 @@
+/**
+ * Cover photo picker: a small vision model (MobileNetV3-small backbone and two linear heads) scores photos on the
+ * device. Photos are decoded and scored in the browser and are never uploaded.
+ *
+ * The backbone runs on ONNX Runtime Web. That runtime is 11 MB of WebAssembly, so it is fetched only when the
+ * first photo is added; the rest of the app never needs it.
+ */
+import {$, esc, icon} from './dom.js';
+
+const SIDE = 224;                      // the model reads a 224 x 224 crop
+const MEAN = [0.485, 0.456, 0.406], STD = [0.229, 0.224, 0.225];   // ImageNet normalisation
+const MAX_PHOTOS = 6;
+
+let session, appealHead, riskHead;
+
+/** Loads the runtime, the backbone and the two heads once. Exported so the tests can reuse the runtime. */
+export async function loadPhotoModel() {
+  if (session) return;
+  [appealHead, riskHead] = await Promise.all(['photo_head', 'photo_risk'].map(f => fetch(`model/${f}.json`).then(r => r.json())));
+  if (!window.ort) {
+    await new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = 'vendor/ort.min.js'; script.onload = resolve; script.onerror = reject;
+      document.head.append(script);
+    });
+  }
+  ort.env.wasm.wasmPaths = new URL('vendor/', location.href).href;
+  ort.env.wasm.numThreads = 1;
+  ort.env.logLevel = 'error';
+  session = await ort.InferenceSession.create('model/photo_backbone.onnx');
+}
+
+/** Same preprocessing as training: shorter side to 256, centre crop of 224, ImageNet normalisation. */
+function toTensor(image) {
+  const width = image.naturalWidth || image.width, height = image.naturalHeight || image.height;
+  const crop = Math.min(width, height) * SIDE / 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = SIDE;
+  const ctx = canvas.getContext('2d', {willReadFrequently: true});
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(image, (width - crop) / 2, (height - crop) / 2, crop, crop, 0, 0, SIDE, SIDE);
+  const rgba = ctx.getImageData(0, 0, SIDE, SIDE).data, pixels = SIDE * SIDE;
+  const input = new Float32Array(3 * pixels);
+  for (let i = 0; i < pixels; i++) {
+    for (let c = 0; c < 3; c++) input[c * pixels + i] = (rgba[i * 4 + c] / 255 - MEAN[c]) / STD[c];
+  }
+  return {tensor: new ort.Tensor('float32', input, [1, 3, SIDE, SIDE]), warnings: qualityWarnings(rgba, Math.min(width, height))};
+}
+
+/**
+ * Guard, not advice: photos darker, blurrier or smaller than 99% of real listing photos are outside the range
+ * where the appeal score means anything, so they are set aside. Brightness and sharpness (variance of the
+ * Laplacian) are measured on the same 224-pixel crop, as in the notebook.
+ */
+function qualityWarnings(rgba, shorterSide) {
+  const n = SIDE * SIDE, grey = new Float32Array(n);
+  let brightness = 0;
+  for (let i = 0; i < n; i++) {
+    grey[i] = 0.299 * rgba[i * 4] + 0.587 * rgba[i * 4 + 1] + 0.114 * rgba[i * 4 + 2];
+    brightness += grey[i];
+  }
+  brightness /= n;
+  let sum = 0, sumSquares = 0, count = 0;
+  for (let y = 1; y < SIDE - 1; y++) {
+    for (let x = 1; x < SIDE - 1; x++) {
+      const i = y * SIDE + x, laplacian = grey[i - 1] + grey[i + 1] + grey[i - SIDE] + grey[i + SIDE] - 4 * grey[i];
+      sum += laplacian; sumSquares += laplacian * laplacian; count++;
+    }
+  }
+  const sharpness = sumSquares / count - (sum / count) ** 2, limits = appealHead.thr, warnings = [];
+  if (brightness < limits.dark) warnings.push('darker than 99% of listing photos');
+  if (sharpness < limits.blurry) warnings.push('blurrier than 99% of listing photos');
+  if (shorterSide < limits.small) warnings.push('smaller than 99% of listing photos');
+  return warnings;
+}
+
+/** Scores one decoded image: appeal (Pawpularity head), its percentile, and the long-stay risk of using it as cover. */
+async function scorePhoto(image) {
+  const {tensor, warnings} = toTensor(image);
+  const output = await session.run({[session.inputNames[0]]: tensor});
+  const embedding = output[session.outputNames[0]].data;
+  let appeal = appealHead.b, z = riskHead.b;
+  for (let i = 0; i < embedding.length; i++) { appeal += appealHead.w[i] * embedding[i]; z += riskHead.w[i] * embedding[i]; }
+  const percentile = appealHead.pct.filter(v => v <= appeal).length;   // share of reference photos scoring lower
+  return {appeal, percentile, risk: 1 / (1 + Math.exp(-z)), warnings};
+}
+
+const decode = file => new Promise((resolve, reject) => {
+  const image = new Image();
+  image.onload = () => resolve(image); image.onerror = reject;
+  image.src = URL.createObjectURL(file);
+});
+
+/**
+ * @param {(cover: {risk: number, name: string} | null) => void} onCover told which photo the risk estimate should read
+ */
+export function initPhotoPicker(onCover) {
+  const out = $('#ph-out'), drop = $('.drop');
+
+  async function run(fileList) {
+    const files = [...fileList].filter(f => f.type.startsWith('image/')).slice(0, MAX_PHOTOS);
+    if (!files.length) return;
+    out.innerHTML = '<p class="wide"><span class="spinner" aria-hidden="true"></span> Scoring on your device…</p>';
+    try {
+      await loadPhotoModel();
+      const photos = [];
+      for (const file of files) {
+        const image = await decode(file);
+        photos.push({image, name: file.name, ...(await scorePhoto(image))});
+      }
+      // Photos the model can judge first, then by appeal.
+      photos.sort((a, b) => (a.warnings.length > 0) - (b.warnings.length > 0) || b.appeal - a.appeal);
+      const lead = photos[0].warnings.length ? null : photos[0];   // none if every photo is unreliable
+      out.innerHTML = photos.map((p, i) => `<div class="card ph"><img src="${p.image.src}" alt="${esc(p.name)}">
+        <span class="badge${p === lead ? ' best' : ''}">${p === lead ? `${icon('star')} ${photos.length > 1 ? 'Lead with this one' : 'Cover photo'}` : `#${i + 1}`}</span>
+        <p>Appeal score <b>${p.appeal.toFixed(0)}</b> · higher than ${p.percentile}% of listing photos</p>
+        <div class="meter${p.warnings.length ? ' ctx' : ''}" role="img" aria-label="Higher than ${p.percentile}% of listing photos" style="margin:0 .3rem .5rem"><i style="width:${p.percentile}%"></i></div>
+        ${p.warnings.length ? `<p class="warn">${icon('alert')} ${p.warnings.join('; ')}. Score not reliable.</p>` : ''}</div>`).join('') +
+        `<p class="note wide">${lead ? 'The risk estimate above now reads the starred photo as the cover. ' : 'None of these photos can be judged, so the risk estimate does not use a cover photo. '}${esc(appealHead.note)}</p>`;
+      onCover(lead ? {risk: lead.risk, name: lead.name} : null);
+    } catch (error) {
+      out.innerHTML = '<p class="wide">Could not score these photos on this device. Try smaller JPEG or PNG files.</p>';
+      console.error(error);
+    }
+  }
+
+  $('#ph-in').addEventListener('change', e => run(e.target.files));
+  for (const type of ['dragenter', 'dragover']) drop.addEventListener(type, e => { e.preventDefault(); drop.classList.add('over'); });
+  for (const type of ['dragleave', 'drop']) drop.addEventListener(type, e => { e.preventDefault(); drop.classList.remove('over'); });
+  drop.addEventListener('drop', e => run(e.dataTransfer.files));
+}
