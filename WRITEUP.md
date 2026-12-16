@@ -53,8 +53,8 @@ There are no public click logs, so we do not claim real-world accuracy. We simul
 ## Cost per 1,000 active users versus funds raised
 | Monthly, per 1,000 users | RM |
 |---|---|
-| Hosting (GitHub Pages; 16 MB first load, then cached) | 0 |
-| AI inference (ONNX Runtime Web: 0.4 MB risk model, 3.7 MB photo model) | 0 |
+| Hosting (GitHub Pages; 0.3 MB first visit, the photo picker adds 15 MB on first use, then cached) | 0 |
+| AI inference in the browser (risk model in plain JavaScript, photo model with ONNX Runtime Web) | 0 |
 | Payment fees (RM 1 per FPX transfer, paid from gifts) | about 15 |
 | **Reaches shelters** | **about 490 (260 to 810)** |
 
