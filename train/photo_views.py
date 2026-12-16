@@ -10,6 +10,10 @@ all the listing's photos), rows in the order of the adoption table. Three views 
 The view and C picked in stage A are picked on the same outer folds stage B reports on. With 12 options per backbone the
 optimism is small, and train/full_model.py re-checks the winners on two other splits.
 
+A backbone whose name ends in _nostamp is a control (features with the "words on the photo" directions removed): it is scored
+like the others but never picked. If FLAGS names a .npy file with one 0/1 per listing (words detected on a photo), the stage B
+scores are also counted on the listings without words only.
+
 Usage:  python train/photo_views.py views_dir results.json     (set ADOPT_CSV to read the adoption table from another path)
 """
 import glob, json, os, sys, time, warnings
@@ -81,6 +85,9 @@ def nested(M, C):
     return S
 
 
+O = {}   # out-of-fold stage B scores, kept for the "no words on the photo" count
+
+
 def stack(*scores):
     o = np.zeros(len(y))
     for fi, (tr, va) in enumerate(FOLDS):
@@ -90,13 +97,20 @@ def stack(*scores):
 
 
 St = nested(T, 0.5); print('\nStage B: form + description score + photo score')
-res['stack']['no photo'] = card(stack(St)); line('form + description, no photo', res['stack']['no photo'])
+O['no photo'] = stack(St); res['stack']['no photo'] = card(O['no photo']); line('form + description, no photo', res['stack']['no photo'])
 for n in names:
-    b = best[n]; c = card(stack(St, nested(V[n, b['view']], float(b['C'])))); res['stack'][n] = {'view': b['view'], 'C': float(b['C']), **c}
+    b = best[n]; O[n] = stack(St, nested(V[n, b['view']], float(b['C']))); c = card(O[n]); res['stack'][n] = {'view': b['view'], 'C': float(b['C']), **c}
     line(f"{n} ({b['view']}, C={b['C']})", c)
 
+keep = ~np.load(os.environ['FLAGS']).astype(bool) if os.environ.get('FLAGS') else np.zeros(len(y), bool)
+if keep.sum() >= 2000:
+    w2, _ = scorecard(y[keep], g[keep]); res['no_words'] = {'listings': int(keep.sum()), 'left_out': int((~keep).sum())}
+    print('\nThe same scores, counted only on the %d listings with no words detected on any photo (%d left out)' % (keep.sum(), (~keep).sum()))
+    for k, p in O.items():
+        wa, lift, _, _ = w2(p[keep]); res['no_words'][k] = dict(auc=float(roc_auc_score(y[keep], p[keep])), within_auc=float(wa), reach20=float(lift)); line(k, res['no_words'][k])
+
 # The two best backbones, as files train/full_model.py can read through PHOTO_VIEWS
-order = sorted(names, key=lambda n: -res['stack'][n]['within_auc']); res['order'] = order; paths = []
+order = sorted((n for n in names if not n.endswith('_nostamp')), key=lambda n: -res['stack'][n]['within_auc']); res['order'] = order; paths = []
 for n in order[:2]:
     v = res['stack'][n]['view']; p = f'{DIR}/{n}_{v}.npy'
     if v == 'both': p = f'{n}_both.npy'; np.save(p, np.c_[np.load(f'{DIR}/{n}_cover.npy'), np.load(f'{DIR}/{n}_mean.npy')])
