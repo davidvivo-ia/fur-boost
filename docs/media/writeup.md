@@ -40,7 +40,7 @@ Two leaks closed, one ruled out. Some descriptions were edited after the pet lef
 
 The scenario row is a range, not a test: the data has no dates, so each rescuer's listings were split at random in two and a pet saw how the other half ended (0.87), or that half without likely litter-mates (0.85). Only PetFinder.my has this history.
 
-The app model is **calibrated**: predicted 0.20, 0.42 and 0.71 map to observed 0.20, 0.43 and 0.69. Monotone constraints stop it from ever saying that a photo or a vaccination makes a pet wait longer. A 5-class adoption speed model reaches QWK 0.379; the photo appeal head, R² 0.16 on Pawpularity.
+The app model is **calibrated**: predicted 0.20, 0.42 and 0.71 map to observed 0.20, 0.43 and 0.69. Split by species, age, rescuer size and cover photo, predictions stay within 3 points of reality in every group; ranking is weakest (AUC 0.71 to 0.72) for listings without a photo and pets aged 1 to 2 years. Monotone constraints stop it from ever saying that a photo or a vaccination makes a pet wait longer. A 5-class adoption speed model reaches QWK 0.379; the photo appeal head, R² 0.16 on Pawpularity.
 
 ### Finding 1: photo count is the rescuer, not the photos
 Listings with five or more photos are 9.2 points less likely to wait. Compared inside the **same rescuer, species and age band** (797 groups), the gap is +0.1 points. Careful rescuers do everything well, so Profile Doctor says "edits to try" and gives each shelter an A/B plan instead of a promise.
