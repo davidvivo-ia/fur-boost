@@ -67,6 +67,20 @@ The app model's held-out predictions, split four ways (`train/app_model_v2.py` w
 
 The estimate stays within 2.8 points of reality in every group. The ordering is weakest for listings with no cover photo and for pets aged 1 to 2 years. It is a ranking, not a verdict: of the listings placed in the lowest third, 8% still waited 100+ days, against 52% in the highest third.
 
+### Could the score be flattering?
+
+Two checks (`train/leakage.py` and `train/app_model_v2.py`; the "How it works" tab shows both).
+
+| How the form-only model is tested | AUC |
+|---|---|
+| Random folds, rescuer identity as an input | 0.826 |
+| Random folds, form inputs only | 0.810 |
+| **Folds grouped by rescuer, form inputs only** (every number in this repository) | **0.764** |
+
+One rescuer often posts many animals. With random folds, 73% of the test listings come from a rescuer that is also in the training part, so the model can learn who posted, and the same model looks 0.05 better than it will be for a shelter it has never seen.
+
+Grouped folds keep a rescuer on one side of the split, but the same animal can be posted from two accounts. The MobileNetV3-small embedding the app already computes finds them: two covers with a cosine similarity of 0.95 or more are the same picture (95% of covers have no other cover above 0.90). 235 of 14,652 listings share a cover photo, in 122 pairs, and both listings of a pair end the same way in 90% of pairs (60% expected by chance). 103 of those listings were posted by two different rescuers. Without them the app model's AUC is 0.776, against 0.777 with every listing, so the published score does not lean on them. In the app the same check points out near-identical shots in the photo picker.
+
 ## Every photo, six image networks
 The same notebook compares six pretrained networks, each fed the cover photo, the mean over all the listing's photos, or both, inside the app-style model (form + description score + photo score):
 
@@ -79,6 +93,17 @@ The same notebook compares six pretrained networks, each fed the cover photo, th
 | ConvNeXt-B (ImageNet-22k), mean | 0.797 | 0.834 | 1.96× |
 | Swin-L (ImageNet-22k), cover + mean | 0.797 | 0.835 | 1.93× |
 | **CLIP ViT-L, cover + mean** | **0.804** | **0.859** | **2.01×** |
+
+Is it the number of photos or the size of the network? The size. The app model retrained with other photo features and everything else equal (`PHOTO_FEATURES=... python train/app_model_v2.py`, local run):
+
+| Photo score of the app model built on | AUC | Within-shelter AUC | Reach, 20% budget |
+|---|---|---|---|
+| MobileNetV3-small, cover photo (the app) | 0.777 | 0.802 | 1.86× |
+| MobileNetV3-small, mean of all photos | 0.778 | 0.801 | 1.85× |
+| CLIP ViT-L, cover photo | 0.793 | 0.837 | 2.01× |
+| CLIP ViT-L, mean of all photos | 0.796 | 0.837 | 1.95× |
+
+Averaging every photo adds nothing measurable over the cover alone, with the small network or the large one, so the app keeps reading the cover. A larger network does help, but CLIP ViT-L is about 300 MB of weights and the app's network is 3.7 MB.
 
 Is CLIP reading the answer? It was trained on images with captions and can read, and some rescuers write on their photos. We wrote "ADOPTED", "RESERVED" and neutral words on 3,000 real photos and trained a detector on the CLIP features. On photos it had not seen it finds 100% of the written ones and flags 0.1% of the untouched ones. Run over the data, it finds words on 95 of 58,311 photos (73 listings). It does find real cases (photos stamped "ADOPTED" or "BOOKED!"), but they are rare. Without those listings the gain from CLIP is the same: +0.037 AUC and +0.074 within-shelter AUC, against +0.037 and +0.075 on all listings. With the 64 directions that writing moves the most removed from the features, a detector can no longer tell written photos apart (AUC 0.53) and the model keeps 0.801 / 0.855. So the gain comes from what the photos show.
 
@@ -97,6 +122,7 @@ The full analysis, end to end: [notebook/fur-boost-analysis.ipynb](notebook/fur-
 3. `python train/baseline.py`, then `python train/export_app.py` (writes `app/longstay.onnx`; copy it to `docs/model/`).
    Then `python train/onnx_to_trees.py docs/model/longstay.onnx docs/model/longstay_trees.json` writes the trees the app scores in JavaScript and checks them against ONNX Runtime.
 4. `python train/botfilter.py` and `python train/funnel.py` rebuild the bot stress test and the funds simulation (no data needed).
+   `python train/leakage.py docs/model/leakage.json` rebuilds the random-folds comparison (20 seconds).
 5. Photo models: run `notebook/fur-boost-photo-embeddings.ipynb` on Kaggle with a GPU, download its outputs to `emb/`, then `python train/photo_model.py emb` and `python train/photo_head.py emb data/paw_train.csv docs/model/photo_head.json`.
    With `emb/` in place, `python train/app_model_v2.py emb docs/model tests/fixtures/text_scores.json` trains the app model that reads the form, the description and the cover photo, prints the table above and writes every model file the app loads (about 50 seconds on 4 cores).
    `pip install catboost`, then `python train/full_model.py emb ladder.json` rebuilds the step-by-step table, the three-split check and the history scenario (about 4 minutes) with the ConvNeXt-tiny cover features: 0.800 / 0.827.
@@ -118,7 +144,7 @@ The app is plain HTML, CSS and JavaScript modules with no build step and no fram
 ## Tests
 `node --test` runs the unit tests of the scorer (`tests/model.test.mjs`): the JavaScript trees against LightGBM, the description score against scikit-learn, and the explanation. No browser and no data are needed.
 
-`tests/smoke.py` drives the app in a real browser on a desktop and a phone-sized screen: every tab, the examples and the explanation, the shelter list, the checkout, the Paw Quest limits, the calculators and charts, the photo picker, a check that the JavaScript scorer matches ONNX Runtime, the theme switch, and an accessibility scan (WCAG 2 A and AA, with axe-core) in both themes.
+`tests/smoke.py` drives the app in a real browser on a desktop and a phone-sized screen: every tab, the examples and the explanation, the shelter list, the checkout, the Paw Quest limits, the calculators and charts, the photo picker (including a picture saved twice), a check that the JavaScript scorer matches ONNX Runtime, the theme switch, and an accessibility scan (WCAG 2 A and AA, with axe-core) in both themes.
 
 ```
 node --test

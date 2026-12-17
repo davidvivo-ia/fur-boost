@@ -100,7 +100,7 @@
   </div>
   <div class="card" id="photo-tool">
     <h3>Cover photo picker <span class="pill">Premium</span></h3>
-    <p>Add 2 to 6 photos of the same pet. A vision model trained on PetFinder.my Pawpularity scores rates each one, sets aside shots that are too dark, blurry or small to judge, and suggests which to lead with. The photo it stars also feeds the risk estimate above. Photos are scored on your device and never uploaded.</p>
+    <p>Add 2 to 6 photos of the same pet. A vision model trained on PetFinder.my Pawpularity scores rates each one, sets aside shots that are too dark, blurry or small to judge, points out near-identical shots, and suggests which to lead with. The photo it stars also feeds the risk estimate above. Photos are scored on your device and never uploaded.</p>
     <label class="drop" for="ph-in"><input type="file" id="ph-in" accept="image/*" multiple><b><span data-icon="camera"></span> Choose photos or drop them here</b><span>JPEG or PNG, up to 6. They stay on this device.</span></label>
     <div id="ph-out" class="grid" aria-live="polite"></div>
   </div>
@@ -179,6 +179,9 @@
   <h3 class="section">Where the model is weaker</h3>
   <div class="card"><div class="scroll"><table id="subgroups"></table></div>
   <p class="note" id="subgroups-note"></p></div>
+  <h3 class="section">Could the score be flattering?</h3>
+  <div class="card"><div class="scroll"><table id="checks"></table></div>
+  <p class="note" id="checks-note"></p></div>
   <p class="note">Want the detail? Read the <a href="https://www.kaggle.com/code/davidvib/fur-boost-who-will-wait-longest-and-what-helps" target="_blank" rel="noopener">main analysis notebook</a>, the <a href="https://www.kaggle.com/code/davidvib/fur-boost-photo-embeddings" target="_blank" rel="noopener">cover photo notebook</a>, the <a href="https://www.kaggle.com/code/davidvib/fur-boost-every-photo-six-image-networks" target="_blank" rel="noopener">every-photo notebook</a> or the <a href="https://github.com/davidvivo-ia/fur-boost" target="_blank" rel="noopener">source code</a>.</p>
 </section>
 </main>

@@ -82,7 +82,22 @@ async function scorePhoto(image) {
   let appeal = appealHead.b, z = riskHead.b;
   for (let i = 0; i < embedding.length; i++) { appeal += appealHead.w[i] * embedding[i]; z += riskHead.w[i] * embedding[i]; }
   const percentile = appealHead.pct.filter(v => v <= appeal).length;   // share of reference photos scoring lower
-  return {appeal, percentile, risk: 1 / (1 + Math.exp(-z)), warnings};
+  return {appeal, percentile, risk: 1 / (1 + Math.exp(-z)), warnings, embedding: Float32Array.from(embedding)};
+}
+
+/** Cosine similarity of two embeddings: 1 for the same picture. */
+function similarity(a, b) {
+  let dot = 0, aa = 0, bb = 0;
+  for (let i = 0; i < a.length; i++) { dot += a[i] * b[i]; aa += a[i] * a[i]; bb += b[i] * b[i]; }
+  return dot / Math.sqrt(aa * bb);
+}
+
+/**
+ * Marks each photo that is nearly the same picture as one ranked above it (photo.sameAs = that photo). The limit comes from
+ * the listings: 95% of real cover photos have no other cover above 0.90, and from 0.95 two covers are the same picture.
+ */
+function markRepeats(photos) {
+  photos.forEach((photo, i) => { photo.sameAs = photos.slice(0, i).find(above => !above.sameAs && similarity(above.embedding, photo.embedding) >= riskHead.same); });
 }
 
 const decode = file => new Promise((resolve, reject) => {
@@ -111,11 +126,14 @@ export function initPhotoPicker(onCover) {
       // Photos the model can judge first, then by appeal.
       photos.sort((a, b) => (a.warnings.length > 0) - (b.warnings.length > 0) || b.appeal - a.appeal);
       const lead = photos[0].warnings.length ? null : photos[0];   // none if every photo is unreliable
+      markRepeats(photos);
+      const label = photo => photo === lead ? 'the starred photo' : `#${photos.indexOf(photo) + 1}`;
       out.innerHTML = photos.map((p, i) => `<div class="card ph"><img src="${p.image.src}" alt="${esc(p.name)}">
         <span class="badge${p === lead ? ' best' : ''}">${p === lead ? `${icon('star')} ${photos.length > 1 ? 'Lead with this one' : 'Cover photo'}` : `#${i + 1}`}</span>
         <p>Appeal score <b>${p.appeal.toFixed(0)}</b> · higher than ${p.percentile}% of listing photos</p>
         <div class="meter${p.warnings.length ? ' ctx' : ''}" role="img" aria-label="Higher than ${p.percentile}% of listing photos" style="margin:0 .3rem .5rem"><i style="width:${p.percentile}%"></i></div>
-        ${p.warnings.length ? `<p class="warn">${icon('alert')} ${p.warnings.join('; ')}. Score not reliable.</p>` : ''}</div>`).join('') +
+        ${p.warnings.length ? `<p class="warn">${icon('alert')} ${p.warnings.join('; ')}. Score not reliable.</p>` : ''}
+        ${p.sameAs ? `<p class="same">${icon('copy')} Almost the same picture as ${label(p.sameAs)}. A different angle or place tells adopters more.</p>` : ''}</div>`).join('') +
         `<p class="note wide">${lead ? 'The risk estimate above now reads the starred photo as the cover. ' : 'None of these photos can be judged, so the risk estimate does not use a cover photo. '}${esc(appealHead.note)}</p>`;
       onCover(lead ? {risk: lead.risk, name: lead.name} : null);
     } catch (error) {

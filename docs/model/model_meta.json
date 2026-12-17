@@ -283,5 +283,18 @@
   0.08143257302921168,
   0.23434060436261758,
   0.5240096038415366
- ]
+ ],
+ "duplicates": {
+  "threshold": 0.95,
+  "nearest_95": 0.9040773510932922,
+  "covers": 14652,
+  "pairs": 122,
+  "listings": 235,
+  "pairs_two_rescuers": 52,
+  "listings_two_rescuers": 103,
+  "same_outcome": 0.9016393442622951,
+  "same_outcome_by_chance": 0.5968610514427175,
+  "auc": 0.7769697881379835,
+  "auc_without": 0.776381927474967
+ }
 }

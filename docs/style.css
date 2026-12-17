@@ -196,6 +196,7 @@ main * { scroll-margin-top: 7.2rem; }   /* keeps anything scrolled into view cle
 .ph .badge.best { background: var(--brand); }
 .ph p { margin: .6rem .3rem .3rem; font-size: .9rem; }
 .warn { color: var(--crit-ink); font-weight: 600; }
+.same { color: var(--ink-2); }
 
 /* Sponsor */
 .pet { display: flex; flex-direction: column; gap: .6rem; }

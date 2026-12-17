@@ -111,6 +111,28 @@ plt.figure(figsize=(4.5, 4.5)); plt.plot([0, .8], [0, .8], color='#bbb', lw=1)
 plt.plot(cal.pred, cal.obs, 'o-', color='#e8743b'); plt.xlabel('predicted long-stay probability'); plt.ylabel('observed rate')
 plt.title('Calibration by decile (out of fold)'); plt.show()
 """)
+md("""
+### The same model, tested carelessly
+Section 1 said the folds must be grouped by rescuer. This is how much a random split would flatter the very same model.
+""")
+code("""
+from IPython.display import Markdown
+from sklearn.model_selection import StratifiedKFold
+random_folds = list(StratifiedKFold(5, shuffle=True, random_state=0).split(X, y_long))
+def auc_of(Z, folds, **fit_args):
+    p = np.zeros(len(d)); mono = P['monotone_constraints'] + [0] * (Z.shape[1] - len(COLS))
+    for tr, va in folds: p[va] = lgb.LGBMClassifier(**{**P, 'monotone_constraints': mono}).fit(Z[tr], y_long[tr], **fit_args).predict_proba(Z[va])[:, 1]
+    return roc_auc_score(y_long, p)
+who = pd.factorize(groups)[0].astype(np.float32)[:, None]      # the rescuer's identity, as a category
+seen = np.mean([np.isin(groups[va], groups[tr]).mean() for tr, va in random_folds])
+tests = pd.DataFrame([('Random folds, rescuer identity as an input', auc_of(np.c_[X.values, who], random_folds, categorical_feature=[len(COLS)])),
+                      ('Random folds, form inputs only', auc_of(X.values, random_folds)),
+                      ('Folds grouped by rescuer, form inputs only', roc_auc_score(y_long, oof))], columns=['How the model is tested', 'AUC'])
+display(tests.round(3))
+display(Markdown(f"With random folds, {100 * seen:.0f}% of the test listings come from a rescuer that is also in the training part, so the model can learn who posted. "
+    f"The same model then looks {tests.AUC[1] - tests.AUC[2]:.2f} better than it will be for a shelter it has never seen, and {tests.AUC[0] - tests.AUC[2]:.2f} better if it is handed the rescuer's identity. "
+    "Every other number in this notebook comes from the grouped folds of the last row."))
+""")
 md("## 5. Do the levers really work? A within-rescuer check\nThe model says more photos and longer descriptions cut the risk. But good rescuers do everything well. Comparing pets **from the same rescuer, same species and same age band** removes most of that confounding.")
 code("""
 m_all = lgb.LGBMClassifier(**P).fit(X, y_long)
@@ -236,9 +258,18 @@ if HAVE_EMB:
     M = json.load(open('app_model/model_meta.json')); sg = pd.DataFrame(M['subgroups']); weak = sg.sort_values('auc').iloc[0]; gap = (sg.predicted - sg.observed).abs()
     display(sg.assign(observed=(100 * sg.observed).round(1), predicted=(100 * sg.predicted).round(1), auc=sg.auc.round(3)).rename(
         columns={'split': 'Split', 'group': 'Group', 'n': 'Listings', 'observed': 'Waited 100+ days (%)', 'predicted': 'Predicted (%)', 'auc': 'AUC'}).set_index(['Split', 'Group']))
+    PHRASE = {'Species': lambda v: v.lower(), 'Age': lambda v: 'pets aged ' + v.lower(), 'Listings by the same rescuer': lambda v: 'rescuers with ' + v.lower() + ' listings',
+              'Cover photo': lambda v: 'listings with no cover photo' if v == 'None' else 'listings with a cover photo'}
+    called = lambda row: PHRASE[row['split']](row['group'])
     display(Markdown(f"**Where it is weaker.** The same held-out predictions, split by species, age, number of listings of the rescuer and cover photo. The estimate stays close to reality in every group "
-        f"(widest gap {100 * gap.max():.1f} points, for {sg['split'][gap.idxmax()].lower()}: {sg['group'][gap.idxmax()].lower()}). The ordering is weakest for {weak['split'].lower()}: {weak['group'].lower()} (AUC {weak['auc']:.3f}). "
+        f"(widest gap {100 * gap.max():.1f} points, for {called(sg.loc[gap.idxmax()])}). The ordering is weakest for {called(weak)} (AUC {weak['auc']:.3f}). "
         f"It is a ranking, not a verdict: of the listings placed in the lowest third, {100 * M['thirds'][0]:.0f}% still waited 100+ days, against {100 * M['thirds'][2]:.0f}% in the highest third."))
+    D = M['duplicates']
+    display(Markdown(f"**The same cover photo on two listings.** Grouped folds keep a rescuer on one side of the split, but the same animal can be posted from two accounts. The embedding the app already computes finds them: "
+        f"two covers with a similarity of {D['threshold']:.2f} or more are the same picture (95% of covers have no other cover above {D['nearest_95']:.2f}). {D['listings']} of {D['covers']:,} listings share a cover, "
+        f"in {D['pairs']} pairs, and both listings of a pair end the same way in {100 * D['same_outcome']:.0f}% of pairs ({100 * D['same_outcome_by_chance']:.0f}% expected by chance), so these are mostly the same animals or litters. "
+        f"{D['listings_two_rescuers']} of those listings were posted by two different rescuers and can sit on both sides of a split. Without them the AUC is {D['auc_without']:.3f}, against {D['auc']:.3f} with every listing: "
+        "the published score does not lean on them. In the app the same check points out near-identical shots in the photo picker."))
 """)
 md("""
 The files written to `app_model/` are the ones the web app loads: the trees it scores in plain JavaScript, the description model (53 KB) and the photo head. A browser test in the repository checks that the JavaScript scores match Python.

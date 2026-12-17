@@ -1,0 +1,17 @@
+{
+ "seen_share": 0.7261400453475597,
+ "rungs": [
+  {
+   "name": "Random folds, rescuer identity as an input",
+   "auc": 0.8255661253653985
+  },
+  {
+   "name": "Random folds, form inputs only",
+   "auc": 0.8099080634441069
+  },
+  {
+   "name": "Folds grouped by rescuer, form inputs only",
+   "auc": 0.7639294237322429
+  }
+ ]
+}

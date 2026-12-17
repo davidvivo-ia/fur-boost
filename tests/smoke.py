@@ -11,6 +11,7 @@ from playwright.async_api import async_playwright
 
 URL = sys.argv[1] if len(sys.argv) > 1 else 'http://localhost:8765/'
 PHOTOS = sorted(str(p) for p in (Path(__file__).parent.parent / 'video' / 'photos').glob('*.jpg'))
+RESAVED = str(Path(__file__).parent / 'fixtures' / 'cat_close_resaved.jpg')   # video/photos/cat_close.jpg at 60% size and JPEG quality 70
 TEXTS = json.load(open(Path(__file__).parent / 'fixtures' / 'text_scores.json'))   # made-up texts scored by the Python model
 results = []
 
@@ -96,6 +97,12 @@ async def run(browser, width, height, mobile):
         await page.wait_for_function("document.querySelector('#doc-out .reads').textContent.includes('the cover photo')")
         cov = await page.evaluate('({...furBoost.getCover(), fed: furBoost.model.vector(furBoost.readForm()).at(-2)})')
         check(f'{label}: the estimate reads the starred cover photo', cov['name'] == 'cat_close.jpg' and 0 < cov['risk'] < 1 and cov['fed'] == cov['risk'], str(cov))
+        # The same picture saved again (smaller, more compressed) is pointed out; three different shots are not.
+        check(f'{label}: photo picker does not call different shots the same picture', 'Almost the same picture' not in out, out[:200])
+        await page.set_input_files('#ph-in', [p for p in PHOTOS if 'close' in p] + [RESAVED])
+        await page.wait_for_function("document.querySelectorAll('#ph-out .ph').length === 2", timeout=60000)
+        out = await text('#ph-out')
+        check(f'{label}: photo picker points out a repeated picture', out.count('Almost the same picture as the starred photo') == 1, out[:300])
 
     # Sponsor: validation, payment, receipt, ledger, keyboard.
     await page.click('nav button[data-tab=sponsor]')
@@ -175,6 +182,12 @@ async def run(browser, width, height, mobile):
     sub = await page.locator('#subgroups tr:not(.group)').all_inner_texts()
     check(f'{label}: the subgroup table shows every group of the results file with its AUC',
           len(sub) == len(meta['subgroups']) + 1 and all('%.3f' % g['auc'] in row for g, row in zip(meta['subgroups'], sub[1:])) and 'lowest third' in await text('#subgroups-note'), ' | '.join(sub[:3]))
+
+    leakage = await page.evaluate("fetch('model/leakage.json').then(r => r.json())"); dup = meta['duplicates']
+    rows = await page.locator('#checks tr').all_inner_texts(); note = await text('#checks-note')
+    check(f'{label}: the score checks show random folds above grouped folds, and the shared cover photos',
+          len(rows) == 4 and all('%.3f' % r['auc'] in row for r, row in zip(leakage['rungs'], rows[1:])) and leakage['rungs'][1]['auc'] > leakage['rungs'][2]['auc'] + 0.02
+          and f"{dup['listings_two_rescuers']} of those" in note and '%.3f' % dup['auc_without'] in note, ' | '.join(rows) + ' | ' + note[-200:])
 
     cal = await page.evaluate("({dots: document.querySelectorAll('#cal-chart circle.dot.c-main:not(.hover *)').length, rows: document.querySelectorAll('#cal-chart table tr').length})")
     check(f'{label}: the calibration chart shows the ten groups', cal['dots'] == 10 and cal['rows'] == 11, str(cal))

@@ -10,7 +10,8 @@ score that saw the pet's own rescuer. The photo score is hidden for a random cop
 also works when a shelter has not added a photo yet.
 
 Usage (from a folder holding data/ and the embeddings):  python train/app_model_v2.py emb docs/model tests/fixtures/text_scores.json
-Set ADOPT_CSV to read the adoption table from another path.
+Set ADOPT_CSV to read the adoption table from another path. Set PHOTO_FEATURES to another .npy file (one row per listing) to score the
+same model with other photo features, for example the mean over all photos or a larger network; write to a scratch folder then.
 """
 import json, subprocess, sys, os
 import numpy as np, pandas as pd, lightgbm as lgb
@@ -38,7 +39,7 @@ T = vec.fit_transform(txt)                        # vocabulary and idf are label
 print(f'text vocabulary: {len(terms)} of {n_all} words and word pairs, each used by at least {MIN_RESCUERS} different rescuers')
 
 X = feats(d).values; y = (d.AdoptionSpeed.values == 4).astype(int); g = d.RescuerID.values
-ok = np.load(f'{E}/adopt_ok.npy').astype(bool); A = np.load(f'{E}/adopt_mobilenet_v3_small.npy').astype(np.float32)
+ok = np.load(f'{E}/adopt_ok.npy').astype(bool); A = np.load(os.environ.get('PHOTO_FEATURES', f'{E}/adopt_mobilenet_v3_small.npy')).astype(np.float32)
 assert (pd.read_csv(f'{E}/adopt_ids.csv').PetID.values == d.PetID.values).all()
 C_PHOTO, C_TEXT = 0.001, 0.5
 
@@ -96,6 +97,21 @@ for r in subgroups: print('  %-30s %-18s n %5d  waited 100+ days %4.1f%%  predic
 third = pd.qcut(oof, 3, labels=False); thirds = [float(y[third == i].mean()) for i in range(3)]      # how often each third of the ranking really waited
 print('long-stay rate by third of predicted risk (low, middle, high):', [round(v, 3) for v in thirds])
 
+# ---- the same cover photo on two listings, found with the embedding the app already computes for every photo
+SAME = 0.95                                       # cosine similarity from which two photos count as the same picture
+U = A[ok] / np.linalg.norm(A[ok], axis=1, keepdims=True); at = np.flatnonzero(ok); pairs = []; nearest = np.zeros(len(U), np.float32)
+for s in range(0, len(U), 2000):
+    S = U[s:s + 2000] @ U.T; S[np.arange(len(S)), np.arange(s, s + len(S))] = -1; nearest[s:s + len(S)] = S.max(1)
+    i, j = np.nonzero(S >= SAME); pairs += [(a, b) for a, b in zip(at[i + s], at[j]) if a < b]
+pairs = np.array(pairs); two = g[pairs[:, 0]] != g[pairs[:, 1]]; crossing = np.unique(pairs[two]); kept = ~np.isin(np.arange(len(y)), crossing)
+duplicates = dict(threshold=SAME, nearest_95=float(np.quantile(nearest, 0.95)), covers=int(ok.sum()), pairs=len(pairs), listings=len(np.unique(pairs)),
+                  pairs_two_rescuers=int(two.sum()), listings_two_rescuers=len(crossing), same_outcome=float((y[pairs[:, 0]] == y[pairs[:, 1]]).mean()),
+                  same_outcome_by_chance=float(y.mean() ** 2 + (1 - y.mean()) ** 2), auc=float(roc_auc_score(y, oof)), auc_without=float(roc_auc_score(y[kept], oof[kept])))
+print('same cover photo on two listings (similarity %.2f or more; 95%% of covers have no other cover above %.2f): %d pairs, %d listings' % (SAME, duplicates['nearest_95'], len(pairs), duplicates['listings']))
+print('  %d pairs are posted by two different rescuers (%d listings), so they can sit on both sides of a grouped split' % (two.sum(), len(crossing)))
+print('  both listings of a pair end the same way in %.0f%% of pairs (%.0f%% expected by chance)' % (100 * duplicates['same_outcome'], 100 * duplicates['same_outcome_by_chance']))
+print('  AUC %.4f with every listing, %.4f without those %d listings' % (duplicates['auc'], duplicates['auc_without'], len(crossing)))
+
 # ---- impact file for the app (same layout as before): gain curves and the within-shelter curve
 rng = np.random.default_rng(0); fr = np.arange(0, 101) / 100; gain = {}
 for k, s in {'model': oof, 'oldest first': d.Age.values + rng.random(len(d)) * 1e-3, 'fewest photos first': -d.PhotoAmt.values + rng.random(len(d)) * 1e-3}.items():
@@ -120,7 +136,7 @@ try:                                               # the app scores these trees 
 except ImportError:
     print('onnxmltools is not installed: the numbers above are complete, but longstay.onnx and longstay_trees.json were not written')
 w = ph.coef_[0] / sc.scale_
-json.dump({'w': [round(float(v), 6) for v in w], 'b': round(float(ph.intercept_[0] - (w * sc.mean_).sum()), 6), 'none': NO_PHOTO}, open(f'{OUT}/photo_risk.json', 'w'))
+json.dump({'w': [round(float(v), 6) for v in w], 'b': round(float(ph.intercept_[0] - (w * sc.mean_).sum()), 6), 'none': NO_PHOTO, 'same': SAME}, open(f'{OUT}/photo_risk.json', 'w'))
 terms = vec.get_feature_names_out()
 json.dump({'terms': list(terms), 'idf': [round(float(v), 5) for v in vec.idf_], 'coef': [round(float(v), 5) for v in tx.coef_[0]], 'b': round(float(tx.intercept_[0]), 5), 'drop': OUTCOME},
           open(f'{OUT}/text_model.json', 'w'), separators=(',', ':'))
@@ -144,7 +160,7 @@ json.dump({'cols': COLS, 'kw': KW, 'levers': levers, 'typical': typical, 'auc': 
            'auc_form_only': res['form only (version 1)']['auc'], 'within_auc': res['form + text + cover photo']['within_auc'],
            'text_score_mean': float(S_all[:, 1].mean()),
            'calibration': {k: [round(float(v), 3) for v in cal[k]] for k in ('pred', 'obs')}, 'results': res,
-           'subgroups': subgroups, 'thirds': thirds}, open(f'{OUT}/model_meta.json', 'w'), indent=1)
+           'subgroups': subgroups, 'thirds': thirds, 'duplicates': duplicates}, open(f'{OUT}/model_meta.json', 'w'), indent=1)
 json.dump(impact, open(f'{OUT}/impact.json', 'w'))
 
 # Fixture for the browser test: made-up texts (no competition data) with the score the Python model gives them

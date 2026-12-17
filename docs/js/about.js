@@ -1,4 +1,4 @@
-/** How it works: the model's headline numbers, its calibration chart, the ladder from the form-only model to the full one, and where it is weaker. */
+/** How it works: the model's headline numbers, its calibration chart, the ladder from the form-only model to the full one, where it is weaker, and two checks on the score. */
 import {$} from './dom.js';
 import {lineChart} from './charts.js';
 
@@ -62,8 +62,23 @@ function renderSubgroups({meta}) {
     `And it is a ranking, not a verdict: of the listings placed in the lowest third, ${Math.round(100 * meta.thirds[0])}% still waited 100+ days, against ${Math.round(100 * meta.thirds[2])}% in the highest third.`;
 }
 
-export function initAbout(model, ladder) {
+/**
+ * Two checks that the published score is not flattering: the same model tested with random folds (train/leakage.py writes
+ * leakage.json) and the listings that share a cover photo with a listing of another rescuer (meta.duplicates).
+ */
+function renderChecks({meta}, leakage) {
+  const dup = meta.duplicates, count = n => n.toLocaleString('en'), ours = leakage.rungs.length - 1;
+  $('#checks').innerHTML = '<tr><th>How the form-only model is tested</th><th class="num">AUC</th></tr>' +
+    leakage.rungs.map((r, i) => `<tr${i === ours ? ' class="here"' : ''}><td>${i === ours ? `<b>${r.name}</b>: how every number on this site is measured` : r.name}</td><td class="num">${auc(r.auc)}</td></tr>`).join('');
+  $('#checks-note').textContent = `One rescuer often posts many animals. Split the listings at random and ${Math.round(100 * leakage.seen_share)}% of the test listings come from a rescuer the model has already seen, ` +
+    `so it can learn who posted, and the same model looks ${(leakage.rungs[1].auc - leakage.rungs[ours].auc).toFixed(2)} better than it will be for a new shelter. ` +
+    `A second check looked for the same cover photo on two listings: ${count(dup.listings)} of ${count(dup.covers)} listings share one, and ${count(dup.listings_two_rescuers)} of those were posted by two different rescuers, ` +
+    `so they can sit on both sides of a grouped split. Without them the app model's AUC is ${auc(dup.auc_without)}, against ${auc(dup.auc)} with every listing.`;
+}
+
+export function initAbout(model, ladder, leakage) {
   renderCalibration(model);
   renderLadder(model, ladder);
   renderSubgroups(model);
+  renderChecks(model, leakage);
 }
