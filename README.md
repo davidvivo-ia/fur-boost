@@ -334,7 +334,7 @@ The scenario row is not a temporal test, because the data has no dates. Each res
 
 ### An honest finding
 Listings with 5 or more photos are 9.2 points less likely to wait 100+ days. Comparing pets from the **same rescuer**, species and age band, the gap is +0.1 points.
-Photos and long descriptions mostly signal a good rescuer. That is why Profile Doctor calls its tips "edits to try" and offers an A/B test instead of promising an effect.
+Photos and long descriptions mostly signal a good rescuer. That is why Profile Doctor calls its tips "edits to try" and lets the shelter record which saved animals were adopted instead of promising an effect.
 
 ## Notebook
 The full analysis, end to end: [notebook/fur-boost-analysis.ipynb](notebook/fur-boost-analysis.ipynb) ([executed on Kaggle](https://www.kaggle.com/code/davidvib/fur-boost-who-will-wait-longest-and-what-helps)).
@@ -365,7 +365,7 @@ The app is plain HTML, CSS and JavaScript modules with no build step and no fram
 |---|---|
 | `js/model.js` | The scorer: listing → model input, description score, 400 trees, and the explanation. No DOM code, so Node runs it too |
 | `js/doctor.js`, `js/shelter.js`, `js/photo.js` | Profile Doctor, the saved shelter list, and the cover photo picker (the only part that loads ONNX Runtime) |
-| `js/sponsor.js`, `js/quest.js` | Sponsorship demo with sandbox checkout; Paw Quest with the bot check |
+| `js/sponsor.js`, `js/quest.js` | Sponsorship demo with simulated checkout; Paw Quest with the bot check |
 | `js/impact.js`, `js/about.js`, `js/home.js` | Calculators, model facts and the overview numbers, all read from `model/*.json` |
 | `js/portrait.js` | Drawn pet portraits built from species, coat colour and name |
 | `js/charts.js`, `js/icons.js`, `js/dom.js`, `js/tabs.js`, `js/main.js` | Line chart with hover and table view, icon set, helpers, navigation, start-up |

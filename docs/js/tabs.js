@@ -1,4 +1,4 @@
-/** Tab navigation: one panel visible at a time, the address bar follows, arrow keys move between tabs. */
+/** Tab navigation: one panel visible at a time, the address bar follows; arrow keys, Home and End move between tabs. */
 import {$, $$} from './dom.js';
 
 const tabs = $$('nav [role=tab]');
@@ -14,7 +14,7 @@ const isTab = id => tabs.some(t => t.dataset.tab === id);
 /**
  * Shows a tab by id; an unknown id shows the first tab.
  * @param {object} [options]
- * @param {boolean} [options.focus] move keyboard focus to the tab button (used by the arrow keys)
+ * @param {boolean} [options.focus] move keyboard focus to the tab button (used by the keyboard)
  * @param {boolean} [options.record] add the tab to the browser history, so Back returns to the previous tab
  */
 export function showTab(id, {focus = false, record = true} = {}) {
@@ -39,6 +39,18 @@ function followAddress() {
   if (!id || isTab(id)) showTab(id, {record: false});
 }
 
+/** On a narrow screen the tab strip scrolls sideways: its edges fade on the side where more tabs are waiting. */
+function initStripFade() {
+  const strip = $('nav');
+  const mark = () => {
+    strip.classList.toggle('more-left', strip.scrollLeft > 4);
+    strip.classList.toggle('more-right', strip.scrollWidth - strip.clientWidth - strip.scrollLeft > 4);
+  };
+  strip.addEventListener('scroll', mark, {passive: true});
+  window.addEventListener('resize', mark);
+  mark();
+}
+
 /** "Skip to content" moves keyboard focus into the open tab without touching the address. */
 function initSkipLink() {
   const main = $('main');
@@ -58,8 +70,10 @@ export function initTabs() {
     panel.setAttribute('aria-labelledby', tab.id);
     tab.addEventListener('click', () => showTab(tab.dataset.tab));
     tab.addEventListener('keydown', e => {
-      const step = {ArrowRight: 1, ArrowLeft: -1}[e.key];
-      if (step) showTab(tabs[(i + step + tabs.length) % tabs.length].dataset.tab, {focus: true});
+      const last = tabs.length - 1, to = {ArrowRight: i === last ? 0 : i + 1, ArrowLeft: i ? i - 1 : last, Home: 0, End: last}[e.key];
+      if (to === undefined) return;
+      e.preventDefault();
+      showTab(tabs[to].dataset.tab, {focus: true});
     });
   });
   // Any element with data-go="tab" is a shortcut to that tab.
@@ -69,5 +83,6 @@ export function initTabs() {
   });
   window.addEventListener('hashchange', followAddress);
   initSkipLink();
+  initStripFade();
   if (isTab(location.hash.slice(1))) showTab(location.hash.slice(1), {record: false});
 }

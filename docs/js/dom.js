@@ -31,8 +31,12 @@ export const store = {
   amounts(key) {
     return store.get(key, {}, value => isRecord(value) && Object.values(value).every(isAmount));
   },
+  /** @returns {boolean} false when the browser refused to store the value (storage full, or blocked in private mode) */
   set(key, value) {
-    try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* the demo still works for this visit */ }
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+      return true;
+    } catch { return false; }
   },
   /** Removes every key that starts with `prefix`, except those listed in `keep`. */
   clear(prefix, keep = []) {
@@ -89,6 +93,16 @@ export const avatar = pet => `<span class="avatar" aria-hidden="true">${portrait
 export function ageText(months) {
   if (months < 12) return plural(months, 'month');
   return plural(+(months / 12).toFixed(1), 'year');
+}
+
+/**
+ * The age as an adjective with its article: "an 8-month-old", "a 2-year-old", "an 11-month-old", "an 18-year-old".
+ * The article follows how the number is spoken: eight, eleven and eighteen start with a vowel sound.
+ */
+export function agedPhrase(months) {
+  const [number, unit] = ageText(months).split(' ');
+  const whole = number.split('.')[0];
+  return `${whole.startsWith('8') || whole === '11' || whole === '18' ? 'an' : 'a'} ${number}-${unit.replace(/s$/, '')}-old`;
 }
 
 /** Fills every static <span data-icon="name"> placeholder in the page. */

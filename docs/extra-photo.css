@@ -1,0 +1,16 @@
+/* photo: additions of this round, to be merged into style.css */
+.ph-progress, .ph-fail { margin: 0; }
+.ph-fail { color: var(--crit-ink); font-weight: 600; }
+#ph-size { margin: .5rem 0 .8rem; }
+.ph-how { margin-top: 0; }
+.ph-how ul { margin: .3rem 0; padding-left: 1.2rem; }
+.skipped { overflow-wrap: anywhere; }
+
+/* Second Look: where the photos come from, and the ranking after a hand-in */
+.second-source { margin: 0; }
+.second-rank { margin-top: .9rem; }
+.second-rank ol { list-style: none; counter-reset: rank; margin: .4rem 0 0; padding: 0; display: grid; gap: .5rem; }
+.second-rank li { counter-increment: rank; display: grid; grid-template-columns: 1.4rem 3.2rem minmax(0, 1fr); gap: .6rem; align-items: center; font-size: .92rem; overflow-wrap: anywhere; }
+.second-rank li::before { content: counter(rank); font-weight: 800; color: var(--ink-2); text-align: center; }
+.second-rank img { width: 3.2rem; height: 3.2rem; object-fit: cover; border-radius: 8px; }
+.second-result > div { min-width: 0; overflow-wrap: anywhere; }

@@ -53,7 +53,7 @@ function renderImpact() {
       <div class="stat"><b>RM ${fmt(spent / (withModel * success))}</b><span>per extra adoption with Fur Boost</span><small>RM ${fmt(spent / (atRandom * success))} when picked at random</small></div>
       <div class="stat"><b>${fmt(withModel * success * daysSaved)}</b><span>shelter days saved</span><small>${fmt(atRandom * success * daysSaved)} when picked at random</small></div>
     </div>
-    <details><summary>See the numbers as a table</summary><div class="scroll"><table><tr><th>Who gets the boosts</th><th class="num">Long-stayers reached</th><th class="num">Extra adoptions</th><th class="num">Shelter days saved</th><th class="num">Care cost saved</th></tr>${tableRow('Random choice', atRandom)}${tableRow('Fur Boost ranking', withModel)}</table></div></details>`;
+    <details><summary>See the numbers as a table</summary><div class="scroll"><table><caption class="sr">Random choice against the Fur Boost ranking</caption><tr><th scope="col">Who gets the boosts</th><th scope="col" class="num">Long-stayers reached</th><th scope="col" class="num">Extra adoptions</th><th scope="col" class="num">Shelter days saved</th><th scope="col" class="num">Care cost saved</th></tr>${tableRow('Random choice', atRandom)}${tableRow('Fur Boost ranking', withModel)}</table></div></details>`;
   renderGainChart(budget);
 }
 
@@ -94,16 +94,16 @@ function renderFunds() {
     <p>That funds about <b>${plural(Math.round(net / BOOST_RM), 'boost')}</b> of RM ${BOOST_RM}.</p>
     <p class="note" id="fun-point">${Math.round(net) === overview ? 'The same figure as on the Overview.'
       : `This is the calculator's value for exactly these inputs. The Overview shows RM ${fmt(overview)}: the median of the simulated months below, where each input is uncertain.`}</p>
-    <table><tr><td>Sponsor gifts (${donors.toFixed(0)} donors)</td><td class="num">RM ${fmt(gifts)}</td></tr>
+    <table><caption class="sr">Where the monthly total comes from</caption><tr><td>Sponsor gifts (${donors.toFixed(0)} donors)</td><td class="num">RM ${fmt(gifts)}</td></tr>
     <tr><td>Payment fees (${rail.label})</td><td class="num">− RM ${fmt(fees)}</td></tr>
     <tr><td>Corporate matching pool (capped at RM ${MATCH_CAP_RM})</td><td class="num">RM ${fmt(matched)}</td></tr>
     <tr><td>Hosting and AI inference (static site, model runs in the browser)</td><td class="num">RM 0</td></tr>
     <tr class="total"><td>Reaches shelters each month</td><td class="num">RM ${fmt(net)}</td></tr></table>
-    <div class="range" role="img" aria-label="Simulated range: RM ${low} to RM ${high}, median RM ${median}. Your inputs give RM ${fmt(net)}."><i style="left:${at(low)}%;width:${at(high) - at(low)}%"></i><b style="left:${at(net)}%"></b>
-      <span class="top" style="left:${at(net)}%">your inputs</span><span style="left:${at(low)}%">RM ${low}</span><span style="left:${at(median)}%">median RM ${median}</span><span style="left:${at(high)}%">RM ${high}</span></div>
+    <div class="range" role="img" aria-label="Simulated range: RM ${low} to RM ${high}, median RM ${median}. Your inputs give RM ${fmt(net)}."><i style="left:${at(low)}%;width:${at(high) - at(low)}%"></i><i class="mid" style="left:${at(median)}%"></i><b style="left:${at(net)}%"></b></div>
+    <p class="range-key"><span class="band">Simulated range: RM ${low} to RM ${high}</span><span class="mid">Median: RM ${median}</span><span class="yours">Your inputs: RM ${fmt(net)}</span></p>
     <p class="note">The band is the range from 20,000 simulated months over the uncertainty in each input (5th to 95th percentile). The 1.6% default is the share of nonprofit website visitors who donate in the M+R Benchmarks study.</p>
     <p class="note" id="fun-rail">${form.r.value === 'covered'
-      ? `<b>Every ringgit of a gift reaches the animal.</b> Covering the fees of these ${donors.toFixed(0)} gifts costs the partner about RM ${fmt(RAILS.fpx.fee(gifts, donors))} a month by FPX or RM ${fmt(RAILS.qr.fee(gifts))} by QR. In a field experiment with 40,000 letters, telling donors that the costs were already paid raised the share who gave from 3.4% to 8.6% (Gneezy, Keenan and Gneezy, Science 2014); that lift is not counted here.`
+      ? `<b>Every ringgit of a gift reaches the animal.</b> Covering the fees of these ${donors.toFixed(0)} gifts costs the partner about RM ${fmt(RAILS.fpx.fee(gifts, donors))} a month by FPX or RM ${fmt(RAILS.qr.fee(gifts))} by QR. In a field experiment with 40,000 letters, telling donors that the costs were already paid raised the share who gave from 3.4% to 8.6% (Gneezy, Keenan and Gneezy, Science 2014). That lift is not counted here.`
       : `A gift of RM ${gift} loses <b>${lost.toFixed(1)}%</b> to this payment fee. ${form.r.value === 'fpx' ? 'Small gifts suffer most from a flat fee: try the QR rail.' : 'Approved NGOs and small merchants are often waived even this.'}`}</p>`;
 }
 

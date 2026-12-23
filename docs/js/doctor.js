@@ -3,7 +3,7 @@
  * and which edits to try. Nothing typed here leaves the page.
  */
 import {portrait} from './portrait.js';
-import {$, chip, esc, fieldNumber, icon, riskLevel, settleNumberFields, store} from './dom.js';
+import {$, $$, chip, esc, fieldNumber, riskLevel, settleNumberFields} from './dom.js';
 import {NO_PHOTO} from './model.js';
 import {currentTab, onTabShown} from './tabs.js';
 
@@ -19,18 +19,38 @@ export const BREEDS = {
 export const NUMERIC_FIELDS = ['Type', 'Age', 'Breed1', 'Gender', 'Color1', 'MaturitySize', 'FurLength', 'Health', 'Quantity', 'Fee', 'State',
   'photos', 'videos', 'rescuer_listings'];
 
+/** True when the description already has one of the words the model looks for (model_meta.json, `kw`). */
+const mentions = (listing, keyword) => new RegExp(model.meta.kw[keyword]).test(listing.desc.toLowerCase());
+
 /**
- * Edits the listing's author can make. Each returns the edited listing, or false when the edit does not apply.
+ * Edits the listing's author can make. `apply` returns the edited listing, or false when the edit does not apply.
  * They are scored by the model and shown as things to try, never as promises (see the note in the result card).
+ * An edit to the description also has a `sentence` for the text to copy: a plain statement when the form already
+ * holds the fact, otherwise a prompt in square brackets, because only the rescuer knows the answer.
  */
 const EDITS = [
-  ['Add photos (to 5)', p => p.photos < 5 && {...p, photos: 5}],
-  ['Add a short video', p => p.videos < 1 && {...p, videos: 1}],
-  ['Write 80+ words: personality, habits, health', p => p.desc.trim().split(/\s+/).filter(Boolean).length < 80 && {...p, desc_words: 80}],
-  ['Give the pet a name', p => !p.has_name && {...p, has_name: 1}],
-  ['Mention litter / toilet training', p => !/toilet|litter|potty|trained/i.test(p.desc) && {...p, kw_train: 1}],
-  ['Deworm and say so', p => !p.deworm_yes && {...p, deworm_yes: 1}],
+  {label: 'Add photos (to 5)', apply: p => p.photos < 5 && {...p, photos: 5}},
+  {label: 'Add a short video', apply: p => p.videos < 1 && {...p, videos: 1}},
+  {label: 'Write 80+ words: personality, habits, health', apply: p => p.desc.trim().split(/\s+/).filter(Boolean).length < 80 && {...p, desc_words: 80},
+    sentence: () => '[Add a few sentences about personality, habits and health.]'},
+  {label: 'Give the pet a name', apply: p => !p.has_name && {...p, has_name: 1}},
+  {label: 'Mention litter / toilet training', apply: p => !mentions(p, 'kw_train') && {...p, kw_train: 1},
+    sentence: () => '[Litter trained? Say so here.]'},
+  {label: 'Mention vaccination in the description', apply: p => !mentions(p, 'kw_vacc') && {...p, kw_vacc: 1},
+    sentence: p => (p.vacc_yes ? 'Vaccinated.' : '[Vaccinated? Say so here.]')},
+  {label: 'Say whether the pet is good with children', apply: p => !mentions(p, 'kw_kids') && {...p, kw_kids: 1},
+    sentence: () => '[Good with children? Say so here.]'},
+  {label: 'Deworm and say so', apply: p => !p.deworm_yes && {...p, deworm_yes: 1}},
 ];
+
+/** Fields shown on first view; the rest sit in "More details (optional)" and keep their starting values. */
+const ESSENTIAL_FIELDS = ['Type', 'name', 'Age', 'photos', 'Fee', 'desc'];
+
+/** The words of this screen for a part of the listing the model names differently. */
+const PART_LABELS = {'Listings by this shelter': 'Your other listings on the site'};
+
+const COPY_LINE = 34;      // characters that fit on one line of the copy box on a 360px screen
+const RENDER_DELAY = 80;   // ms without typing before the result is redrawn
 
 /** One-click examples, all made up, so a first-time visitor sees the tool react without typing. */
 const EXAMPLES = [
@@ -49,6 +69,12 @@ const EXAMPLES = [
 ];
 
 let model, averageRisk, cover = null;   // cover: {risk, name} of the starred cover photo, set by the photo picker
+let touched = false;                    // true once something was typed, an example chosen or a saved animal reopened
+let renderTimer = 0;
+const changeListeners = [];
+
+/** Calls `fn({fresh})` whenever the listing in the form changes; `fresh` is true when an example replaced it. */
+export const onListingChange = fn => changeListeners.push(fn);
 
 /** What one form field says: a tick as 0 or 1, a number kept inside the field's range (see fieldNumber), text as typed. */
 function fieldValue(field) {
@@ -72,18 +98,51 @@ function fillBreeds() {
   $('[name=Breed1]').innerHTML = BREEDS[$('[name=Type]').value].map(([code, name]) => `<option value="${code}">${name}</option>`).join('');
 }
 
-function loadExample({fields}) {
+/**
+ * Writes a listing into the form and redraws the result at once.
+ * @param {object} fields values by field name; names the form does not have are ignored
+ * @param {{risk: number, name: string} | null} [coverPhoto] the cover photo the estimate reads, null for none
+ */
+export function fillForm(fields, coverPhoto = null) {
   const form = $('#pf');
   form.elements.Type.value = fields.Type;
   fillBreeds();
-  for (const [name, value] of Object.entries(fields)) {
-    const field = form.elements[name];
-    if (field.type === 'checkbox') field.checked = !!value; else field.value = value;
+  for (const field of form.elements) {
+    if (!(field.name in fields)) continue;
+    if (field.type === 'checkbox') field.checked = !!fields[field.name]; else field.value = fields[field.name];
+    if (field.type === 'number') fieldNumber(field);
   }
+  cover = coverPhoto;
+  touched = true;
   render();
 }
 
-const points = delta => `${Math.abs(delta * 100).toFixed(1)} pts`;
+function loadExample({fields}) {
+  fillForm(fields);   // an example has no photo, so the score of an earlier cover photo is dropped
+  changeListeners.forEach(fn => fn({fresh: true}));
+}
+
+/** Moves the fields that matter most to the top and folds the others away. The fields keep their names and values. */
+function arrangeForm() {
+  const form = $('#pf'), labelOf = name => form.elements[name].closest('label');
+  const essentials = document.createElement('fieldset'), more = document.createElement('details');
+  essentials.innerHTML = '<legend>The essentials</legend>';
+  more.id = 'more-details';
+  more.innerHTML = `<summary>More details (optional)</summary>
+    <p class="note">Breed, colour, size, health, state and more. Until you change one, the estimate uses the starting value shown here.</p>`;
+  labelOf('Fee').firstChild.textContent = 'Adoption fee (RM) ';
+  labelOf('rescuer_listings').firstChild.textContent = 'Your other listings on the site ';
+  essentials.append(...ESSENTIAL_FIELDS.map(labelOf));
+  const optional = $$('fieldset', form);
+  $('legend', optional[2]).textContent = 'On the site';
+  more.append(...optional);
+  form.append(essentials, more);
+}
+
+const points = delta => {
+  const value = Math.abs(delta * 100).toFixed(1);
+  return `${value} ${value === '1.0' ? 'point' : 'points'}`;
+};
 const signed = delta => `${delta > 0 ? '+' : '−'}${points(delta)}`;
 
 /**
@@ -97,25 +156,63 @@ function explanation(listing) {
   const scale = Math.max(...shown.map(p => Math.abs(p.delta)));
   const species = listing.Type === 1 ? 'dog' : 'cat';
   return `<h3>What moves this estimate</h3>
-    <div class="rows drivers">${shown.map(p => `<div class="row"><span>${p.label}</span>
+    <div class="rows drivers">${shown.map(p => `<div class="row"><span>${esc(PART_LABELS[p.label] ?? p.label)}</span>
       <div class="diverge ${p.delta > 0 ? 'up' : 'down'}" role="img" aria-label="${p.delta > 0 ? 'raises' : 'lowers'} the estimate by ${points(p.delta)}"><i style="width:${Math.max(3, Math.abs(p.delta) / scale * 50)}%"></i></div>
       <span class="val">${signed(p.delta)}</span></div>`).join('')}</div>
     <p class="note"><span class="key up"></span>raises the risk <span class="key down"></span>lowers it, compared with the typical ${species} listing
       (${Math.round(typicalRisk * 100)}%). Patterns in past listings, not causes.</p>`;
 }
 
+/**
+ * The description to copy: the rescuer's own text, then one line for each description edit the model scores as
+ * helpful. Nothing is stated that the form does not already say; what only the rescuer knows is a prompt in brackets.
+ */
+function copyBlock(listing, tips) {
+  const additions = tips.filter(tip => tip.sentence).map(tip => tip.sentence(listing));
+  const text = [listing.desc.trim(), additions.join('\n')].filter(Boolean).join('\n\n');
+  const rows = text.split('\n').reduce((sum, line) => sum + Math.max(1, Math.ceil(line.length / COPY_LINE)), 1);   // room for wrapped lines on a phone
+  if (!text) return '<h3>Copy improved description</h3><p class="note">Write a description in the form and it appears here, ready to copy.</p>';
+  return `<h3><label for="copy-text">Copy improved description</label></h3>
+    <p class="note">${additions.length ? 'Your text, then the lines the edits above ask for. Replace each part in [brackets] with what is true for this pet, or delete it.'
+    : 'Your text as it is: the model has no sentence to add.'}</p>
+    <textarea id="copy-text" rows="${Math.min(14, Math.max(4, rows))}">${esc(text)}</textarea>
+    <div class="actions copy-actions"><button type="button" class="ghost small" id="copy-btn">Copy</button><span class="note" id="copy-msg" role="status"></span></div>`;
+}
+
+/** Copies the text of the copy block. Where the clipboard is not available the text is selected, ready to copy by hand. */
+async function copyDescription() {
+  const area = $('#copy-text'), message = $('#copy-msg');
+  let copied = false;
+  try {
+    await navigator.clipboard.writeText(area.value);
+    copied = true;
+  } catch {
+    area.focus();
+    area.select();
+    try { copied = document.execCommand('copy'); } catch { copied = false; }
+  }
+  message.textContent = copied ? 'Copied. Paste it into your listing.' : 'The text is selected: copy it with Ctrl+C, or press and hold and choose Copy.';
+}
+
+/** Redraws the result once typing pauses, so a fast typist does not pay for a redraw on every key. */
+function scheduleRender() {
+  clearTimeout(renderTimer);
+  renderTimer = setTimeout(render, RENDER_DELAY);
+}
+
 function render() {
+  clearTimeout(renderTimer);
   const listing = readForm();
-  const edits = EDITS.map(([label, edit]) => [label, edit(listing)]).filter(([, edited]) => edited);
   const wait = model.curve(listing);
   const risk = model.risk(listing), withoutCover = model.risk({...listing, photo_score: NO_PHOTO});
-  const tips = edits.map(([label, edited]) => [label, risk - model.risk(edited)]).filter(([, drop]) => drop > 0.002).sort((a, b) => b[1] - a[1]);
-  const pct = Math.round(risk * 100), biggest = tips.length ? tips[0][1] : 1;
+  const tips = EDITS.map(edit => ({...edit, edited: edit.apply(listing)})).filter(tip => tip.edited)
+    .map(tip => ({...tip, drop: risk - model.risk(tip.edited)})).filter(tip => tip.drop > 0.002).sort((a, b) => b.drop - a.drop);
+  const pct = Math.round(risk * 100), biggest = tips.length ? tips[0].drop : 1;
   const hasText = !!listing.desc.trim(), coverPts = Math.round((risk - withoutCover) * 100);
   const coverTag = !cover ? 'no cover photo yet'
-    : `the cover photo (${coverPts ? `${coverPts > 0 ? '+' : '−'}${Math.abs(coverPts)} ${Math.abs(coverPts) === 1 ? 'pt' : 'pts'}` : 'no change'})`;
+    : `the cover photo (${coverPts ? `${coverPts > 0 ? '+' : '−'}${Math.abs(coverPts)} ${Math.abs(coverPts) === 1 ? 'point' : 'points'}` : 'no change'})`;
 
-  $('#doc-out').innerHTML = `<div class="result-body">
+  $('#doc-body').innerHTML = `
     <div class="result-head"><span class="eyebrow">Chance of waiting 100+ days</span>${chip(risk)}</div>
     <div class="risk-row"><div class="risk">${pct}%</div><span class="risk-pet">${portrait({name: listing.name || 'this pet', Type: listing.Type, Color1: listing.Color1})}</span></div>
     <div class="meter" role="img" aria-label="${pct}% for this listing, ${averageRisk}% for the average listing"><i style="width:${risk * 100}%"></i><span class="ref" style="left:${averageRisk}%"></span></div>
@@ -126,19 +223,16 @@ function render() {
     </div>
     <p class="reads">The estimate reads <span class="tag m">the form</span> <span class="tag${hasText ? ' m' : ''}">${hasText ? 'the description' : 'no description yet'}</span> <span class="tag${cover ? ' m' : ''}">${coverTag}</span></p>
     ${risk > 0.4 ? '<p>This pet is a good candidate for <a href="#sponsor" data-go="sponsor"><b>Sponsor a Long-Stayer</b></a>.</p>' : ''}
+    <p class="note gloss">Points are percentage points: 70% to 65% is 5 points.</p>
     ${explanation(listing)}
     <h3>Edits to try</h3>
-    ${tips.length ? `<div class="rows">${tips.map(([label, drop]) => `<div class="row"><span>${label}</span><div class="meter"><i style="width:${Math.max(4, drop / biggest * 100)}%"></i></div><span class="val">−${points(drop)}</span></div>`).join('')}</div>` : '<p>No edit moves the estimate. The profile is already complete.</p>'}
-    <details class="why"><summary>Why "try" and not "do"?</summary><p class="note">Bars are the model's estimate of the drop in risk, in percentage points. In the data, shelters that post more photos are also better at adoption overall; within the same shelter the effect is much smaller. So Fur Boost can split your next listings into two groups and measure the real effect for you.</p></details></div>
-    <div class="result-foot"><div class="actions"><button class="act" id="ab">Start an A/B test on my next 20 listings</button>
-      <button class="ghost" id="save-listing" type="button">Save to my shelter list</button></div>
-    <p class="note" id="ab-msg" role="status"></p></div>`;
+    ${tips.length ? `<div class="rows">${tips.map(tip => `<div class="row"><span>${tip.label}</span><div class="meter"><i style="width:${Math.max(4, tip.drop / biggest * 100)}%"></i></div><span class="val">−${points(tip.drop)}</span></div>`).join('')}</div>` : '<p>No edit moves the estimate. The profile is already complete.</p>'}
+    <details class="why"><summary>Why "try" and not "do"?</summary><p class="note">Bars are the model's estimate of the drop in risk. In the data, shelters that post more photos are also better at adoption overall; within the same shelter the effect is much smaller. So an edit is something to try, not a promise. Your shelter list below keeps your own record of who was adopted.</p></details>
+    ${copyBlock(listing, tips)}`;
 
-  $('#ab').onclick = () => {
-    store.set('fb_ab', {start: Date.now(), tips: tips.map(([label]) => label)});
-    $('#ab-msg').innerHTML = `${icon('check')} Test plan saved on this device: even-numbered listings get the edits, odd ones stay as they are.`;
-  };
-  $('#risk-dock').innerHTML = `<b>${pct}%</b><span>${riskLevel(risk)} risk of a long wait<br>Show the edits to try</span>`;
+  $('#risk-dock').innerHTML = touched ? `<b>${pct}%</b><span>${riskLevel(risk)} risk of a long wait<br>Show the edits to try</span>`
+    : '<span>Fill in the form to see the estimate</span>';
+  if (touched) $('#doc-live').textContent = `${pct}% chance of waiting 100+ days, ${riskLevel(risk).toLowerCase()} risk.${tips.length ? ` Top edit to try: ${tips[0].label}.` : ''}`;
   updateLayout();
 }
 
@@ -147,7 +241,7 @@ const CARD_GAP = 16;           // px kept free under the card
 
 /**
  * On a wide screen the result card stays beside the form. It is as tall as the room between its top edge and the
- * bottom of the window, so its two buttons are in view wherever the page is scrolled; the details scroll above them.
+ * bottom of the window, so its save button is in view wherever the page is scrolled; the details scroll above it.
  */
 function fitResultCard() {
   const card = $('#doc-out'), beside = getComputedStyle(card).position === 'sticky';
@@ -175,7 +269,9 @@ function updateDock() {
 /** Called by the photo picker with the starred cover photo ({risk, name}) or null; the estimate is recomputed. */
 export function setCover(photo) {
   cover = photo;
+  if (photo) touched = true;
   render();
+  changeListeners.forEach(fn => fn({fresh: false}));
 }
 
 export const getCover = () => cover;
@@ -187,10 +283,21 @@ export const getCover = () => cover;
 export function initDoctor(riskModel, baseRatePct) {
   model = riskModel;
   averageRisk = baseRatePct;
+  const card = $('#doc-out');
+  // The card is no longer a live region: read whole on every change it was far too long. One short line is announced instead.
+  card.removeAttribute('aria-live');
+  card.innerHTML = `<div class="result-body" id="doc-body"></div>
+    <div class="result-foot"><div class="actions"><button class="act" id="save-listing" type="button">Save to my shelter list</button></div>
+    <p class="note" id="save-msg" role="status"></p></div>`;
+  card.insertAdjacentHTML('afterend', '<p id="doc-live" class="sr-only" role="status"></p>');
+  $('#doctor h2 .pill').textContent = 'Free in this demo';
+  arrangeForm();
   fillBreeds();
   $('#pf').addEventListener('input', e => {
     if (e.target.name === 'Type') fillBreeds();   // the breed list depends on the species
-    render();
+    touched = true;
+    scheduleRender();
+    changeListeners.forEach(fn => fn({fresh: false}));
   });
   settleNumberFields($('#pf'));
   $('#examples').innerHTML = EXAMPLES.map((ex, i) => `<button type="button" class="ghost small" data-example="${i}">${esc(ex.label)}</button>`).join('');
@@ -198,11 +305,14 @@ export function initDoctor(riskModel, baseRatePct) {
     const button = e.target.closest('[data-example]');
     if (button) loadExample(EXAMPLES[button.dataset.example]);
   });
+  card.addEventListener('click', e => {
+    if (e.target.closest('#copy-btn')) copyDescription();
+  });
   addEventListener('scroll', updateLayout, {passive: true});
   addEventListener('resize', updateLayout);
   onTabShown(updateLayout);
   $('#risk-dock').addEventListener('click', () => {
-    scrollTo({top: $('#doc-out').getBoundingClientRect().top + scrollY - $('header').offsetHeight - 12});
+    scrollTo({top: card.getBoundingClientRect().top + scrollY - $('header').offsetHeight - 12});
   });
   render();
 }

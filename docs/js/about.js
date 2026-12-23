@@ -1,5 +1,5 @@
-/** How it works: the model's headline numbers, its calibration chart, the ladder from the form-only model to the full one, where it is weaker, and two checks on the score. */
-import {$, esc} from './dom.js';
+/** How it works: the model's headline numbers, its calibration chart and the tables of checks behind them, with a contents list to move between them. */
+import {$, $$, esc} from './dom.js';
 import {lineChart} from './charts.js';
 
 const auc = value => value.toFixed(3);
@@ -273,23 +273,71 @@ function renderOutside(o) {
     `and a one-in-five budget reaches ${pc(m.black.long_stayers_reached)} of their long-stayers against ${pc(m.other.long_stayers_reached)} for the rest. The fee figure here differs a little from the one in the table above only because the two regressions hold slightly different things fixed (this one has no terms for a name, a video, colour or "not sure" answers, and codes size and coat more coarsely); the checks under that table apply to both. These are comparisons, not experiments: a rescuer may waive the fee for a different kind of animal.`;
 }
 
-/** The two robustness files this screen loads by itself. A file that fails leaves its own table empty and says so. */
-function loadExtra(name, render, noteId) {
-  fetch(`model/${name}.json`).then(r => r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))).then(render)
-    .catch(() => { $(noteId).textContent = 'This check could not be loaded. Reload the page to see it.'; });
+/**
+ * Finishes a filled table: a caption (the name of its scroll region), a scope on every header cell, and on every
+ * cell the name of its column, which the stacked phone layout shows before the value.
+ */
+function finishTable(table) {
+  const columns = [...table.rows[0].cells].map(th => th.textContent);
+  table.insertAdjacentHTML('afterbegin', `<caption class="sr">${esc(table.closest('.scroll').getAttribute('aria-label').replace(/, table$/, ''))}</caption>`);
+  for (const th of $$('th', table)) th.scope ||= 'col';
+  for (const td of $$('td', table)) td.dataset.label = columns[td.cellIndex];
 }
 
-export function initAbout(model, ladder, leakage, audit, twins, tried, traffic, outside, coverSwap, baseRate, levers) {
-  renderCover(coverSwap, baseRate);
-  renderLevers(levers, coverSwap);
-  renderOutside(outside);
-  renderAudit(model, audit, twins);
-  renderTraffic(traffic);
-  renderTried(tried);
+/**
+ * Fills one part of the screen. When a file it needs did not load, the part says so in its note and the others still fill.
+ * @param {string} name the id shared by the part's table (#name) and note (#name-note)
+ * @param {Array<object|null>} files the parsed files the part reads  @param {() => void} render
+ * @param {string[]} [more] ids of further tables the same render fills
+ */
+function part(name, files, render, more = []) {
+  if (files.includes(null)) {
+    $(`#${name}-note`).textContent = 'This check could not be loaded. Reload the page to see it.';
+    return;
+  }
+  render();
+  [name, ...more].forEach(id => finishTable($(`#${id}`)));
+}
+
+/** The contents chips and the "Back to contents" links scroll inside the tab; the address stays on the tab, so Back and reload still work. */
+function initContents() {
+  $('#about').addEventListener('click', e => {
+    const link = e.target.closest('a[href^="#how-"]');
+    if (!link) return;
+    e.preventDefault();
+    const target = $(link.getAttribute('href')), fold = $('details.fold', target.nextElementSibling ?? target);
+    if (fold) fold.open = true;
+    target.tabIndex = -1;
+    target.focus({preventScroll: true});
+    target.scrollIntoView();
+  });
+}
+
+/** The longest sections are open on a wide screen and folded on a phone, where the page would otherwise run to dozens of screens. */
+function initFolds() {
+  const phone = matchMedia('(max-width: 640px)'), sync = () => $$('#about details.fold').forEach(fold => { fold.open = !phone.matches; });
+  phone.addEventListener('change', sync);
+  sync();
+}
+
+/**
+ * @param {object} model the loaded model  @param {Object<string, object|null>} checks the optional result files by name, null when one failed
+ * @param {object} coverSwap parsed model/cover_swap.json  @param {number} baseRate share of listings that wait 100+ days
+ */
+export function initAbout(model, checks, coverSwap, baseRate) {
+  const {ladder, leakage, audit, twins, tried, traffic, outside, levers, within, cover_check: coverCheck} = checks;
+  initContents();
+  initFolds();
   renderCalibration(model);
-  renderLadder(model, ladder);
-  renderSubgroups(model);
-  renderChecks(model, leakage);
-  loadExtra('within', renderWithin, '#within-note');
-  loadExtra('cover_check', renderCoverCheck, '#cover-check-note');
+  part('subgroups', [], () => renderSubgroups(model));
+  part('cover', [], () => renderCover(coverSwap, baseRate));
+  part('ladder', [ladder], () => renderLadder(model, ladder));
+  part('within', [within], () => renderWithin(within));
+  part('checks', [leakage], () => renderChecks(model, leakage));
+  part('audit', [audit, twins], () => renderAudit(model, audit, twins));
+  part('traffic', [traffic], () => renderTraffic(traffic), ['traffic-limits']);
+  part('cover-check', [coverCheck], () => renderCoverCheck(coverCheck));
+  part('levers', [levers], () => renderLevers(levers, coverSwap), ['fee-check']);
+  part('outside', [outside], () => renderOutside(outside));
+  part('tried', [tried], () => renderTried(tried));
 }

@@ -1,0 +1,215 @@
+"""Round 1 checks for Profile Doctor, the shelter list, the Overview tiles and the shared helpers in dom.js.
+
+Serve docs/ locally, then run:  NO_PROXY=localhost python3 tests/r1_doctor.py http://localhost:8765/
+Prints "ok name" or "FAIL name" for each check and exits non-zero when any check fails.
+"""
+import json, re, sys
+from playwright.sync_api import sync_playwright
+
+URL = sys.argv[1] if len(sys.argv) > 1 else 'http://localhost:8765/'
+OWN_FILES = ('doctor.js', 'shelter.js', 'home.js', 'dom.js')
+ESSENTIALS = ['Type', 'name', 'Age', 'photos', 'Fee', 'desc']
+results = []
+
+
+def check(name, ok, detail=''):
+    results.append(bool(ok))
+    print(('ok ' if ok else 'FAIL ') + name + (f'  [{detail}]' if detail and not ok else ''))
+
+
+def open_doctor(browser, width, height, touch, errors):
+    context = browser.new_context(viewport={'width': width, 'height': height}, has_touch=touch)
+    context.grant_permissions(['clipboard-read', 'clipboard-write'])
+    page = context.new_page()
+    page.on('pageerror', lambda e: errors.append(str(e)))
+    page.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
+    page.goto(URL)
+    page.wait_for_selector('#home-kpi .stat', state='attached')
+    page.click('nav button[data-tab=doctor]')
+    page.wait_for_selector('#doc-out .risk')
+    return page
+
+
+overflow = lambda page: page.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth')
+stored = lambda page: page.evaluate("JSON.parse(localStorage.getItem('fb_shelter') || '[]')")
+csv_of = lambda page: page.evaluate("decodeURIComponent(document.querySelector('#sl-csv').getAttribute('href'))")
+
+
+def phone(browser):
+    errors = []
+    page = open_doctor(browser, 360, 780, True, errors)
+
+    # First view: the essentials, the rest folded away, nothing wider than the screen.
+    check('360: the doctor tab has no sideways scroll on first view', overflow(page) <= 0, f'{overflow(page)}px')
+    shown = page.evaluate("[...document.querySelector('#pf').elements].filter(f => f.name && f.checkVisibility()).map(f => f.name)")
+    check('first view shows only species, name, age, photos, fee and description', sorted(shown) == sorted(ESSENTIALS), str(shown))
+    more = page.evaluate("(() => { const d = document.querySelector('#more-details'); return {open: d.open, summary: d.querySelector('summary').textContent.trim()}; })()")
+    check('the other fields sit in a closed "More details (optional)"', more == {'open': False, 'summary': 'More details (optional)'}, str(more))
+    form = page.evaluate('furBoost.readForm()')
+    defaults = {'Breed1': 307, 'Gender': 1, 'Color1': 1, 'MaturitySize': 2, 'FurLength': 1, 'Health': 1, 'Quantity': 1, 'State': 41326, 'videos': 0, 'rescuer_listings': 1, 'vacc_yes': 0}
+    check('folded fields keep their defaults', all(form[k] == v for k, v in defaults.items()), str({k: form[k] for k in defaults}))
+    words = page.evaluate("document.querySelector('#doctor').textContent")
+    check('"Listings by this shelter" reads "Your other listings on the site"', 'Your other listings on the site' in words and 'Listings by this shelter' not in words)
+    check('the pill says "Free in this demo", not "Premium for shelters"', 'Free in this demo' in page.inner_text('#doctor h2') and 'Premium for shelters' not in words)
+    check('the A/B button is gone', page.locator('#ab').count() == 0 and 'A/B' not in page.inner_text('#doc-out'))
+    check('the result card is not a live region; a one-line region stands beside it',
+          page.get_attribute('#doc-out', 'aria-live') is None and page.get_attribute('#doc-live', 'role') == 'status' and page.text_content('#doc-live') == '')
+
+    # The dock shows no number before the form was touched.
+    page.evaluate('window.scrollTo(0, 1)')
+    page.wait_for_function("document.querySelector('#risk-dock').classList.contains('on')")
+    dock = page.inner_text('#risk-dock')
+    check('the risk dock shows no number before anything is typed', dock.strip() == 'Fill in the form to see the estimate', dock)
+
+    # Typing: the redraw waits about 80 ms, then the dock and the short announcement follow.
+    before = page.inner_text('#doc-out .risk')
+    same_tick = page.evaluate("""(() => { const f = document.querySelector('[name=photos]'); f.value = 5;
+        f.dispatchEvent(new Event('input', {bubbles: true})); return document.querySelector('#doc-out .risk').textContent; })()""")
+    page.wait_for_function("b => document.querySelector('#doc-out .risk').textContent !== b", arg=before)
+    check('the result render is debounced', same_tick == before and page.inner_text('#doc-out .risk') != before, f'{before} {same_tick}')
+    check('the risk dock shows the estimate once the form is touched', re.match(r'\d+%', page.inner_text('#risk-dock').strip()) is not None, page.inner_text('#risk-dock'))
+    live = page.text_content('#doc-live')
+    check('the announced text is one short summary line', 0 < len(live) < 160 and re.match(r'\d+% chance of waiting 100\+ days', live) is not None, live)
+
+    # Jargon.
+    page.click('#examples button >> nth=0')
+    card = page.inner_text('#doc-out')
+    check('"pts" became "points", glossed once', not re.search(r'\bpts?\b', card) and 'points' in card
+          and card.count('Points are percentage points: 70% to 65% is 5 points.') == 1, card[:300])
+
+    # Copy improved description.
+    desc = page.input_value('[name=desc]')
+    copy = page.input_value('#copy-text')
+    tips = page.locator('#doc-out .rows:not(.drivers) .row > span:first-child').all_inner_texts()
+    check('the copy block starts with her own text and adds the litter prompt in brackets',
+          copy.startswith(desc) and '[Litter trained? Say so here.]' in copy and any('litter' in t.lower() for t in tips), copy)
+    added = [line for line in copy[len(desc):].splitlines() if line.strip()]
+    check('every added line is a bracketed prompt or a fact the form holds, one per description edit shown',
+          added and all(re.fullmatch(r'\[.+\]', line) for line in added) and len(added) == sum(any(k in t.lower() for k in ('words', 'litter', 'vaccination', 'children')) for t in tips), f'{added} {tips}')
+    page.fill('[name=desc]', 'Calm dog.'); page.wait_for_function("document.querySelector('#copy-text').value.startsWith('Calm dog.')")
+    unknown = page.input_value('#copy-text')
+    page.evaluate("document.querySelector('[name=vacc_yes]').click()"); page.wait_for_timeout(250)
+    known = page.input_value('#copy-text')
+    check('vaccination is a prompt while unknown and a plain sentence once the form says so',
+          ('[Vaccinated? Say so here.]' in unknown) == ('\nVaccinated.' in known) and '[Vaccinated?' not in known, f'{unknown} | {known}')
+    page.click('#copy-btn'); page.wait_for_function("document.querySelector('#copy-msg').textContent !== ''")
+    check('Copy puts the text on the clipboard and confirms it', page.evaluate('navigator.clipboard.readText()') == known
+          and 'Copied' in page.inner_text('#copy-msg') and page.is_visible('#copy-msg'), page.inner_text('#copy-msg'))
+    page.fill('[name=desc]', 'Calm dog indeed.'); page.wait_for_function("document.querySelector('#copy-text').value.startsWith('Calm dog indeed.')")
+    page.evaluate("navigator.clipboard.writeText = () => Promise.reject(new Error('blocked')); document.execCommand = () => false")
+    page.click('#copy-btn'); page.wait_for_function("document.querySelector('#copy-msg').textContent !== ''")
+    selected = page.evaluate("(() => { const a = document.querySelector('#copy-text'); return document.activeElement === a && a.selectionStart === 0 && a.selectionEnd === a.value.length; })()")
+    check('without a clipboard the text is selected and the message says so', selected and 'selected' in page.inner_text('#copy-msg'), page.inner_text('#copy-msg'))
+
+    # An example drops the score of an earlier cover photo.
+    page.evaluate("import('./js/doctor.js').then(m => m.setCover({risk: 0.9, name: 'old.jpg'}))")
+    page.wait_for_function("document.querySelector('#doc-out .reads').textContent.includes('the cover photo')")
+    page.click('#examples button >> nth=1')
+    check('loading an example clears the previous cover photo score', page.evaluate('furBoost.getCover()') is None
+          and 'no cover photo yet' in page.inner_text('#doc-out .reads').lower() and page.evaluate('furBoost.readForm().photo_score') == -1)
+
+    # Shelter list: date, follow-up, tally, no marker below five animals.
+    for i in (2, 0, 1):
+        page.click(f'#examples button >> nth={i}'); page.click('#save-listing')
+    rows = page.locator('#sl-out tr').all_inner_texts()
+    check('each saved animal shows its saved date', len(rows) == 4 and all(re.search(r'Saved \d{1,2} \w{3} \d{4}', r) for r in rows[1:]), ' | '.join(rows))
+    check('"Boost first" is hidden with fewer than 5 animals', 'boost first' not in page.inner_text('#sl-out table').lower() and 'With a 20% budget' not in page.text_content('#sl-out'))
+    check('nothing writes the dead key fb_ab', page.evaluate("localStorage.getItem('fb_ab')") is None)
+    page.click('#sl-out tr:has-text("Tompok") [data-adopted=yes]')
+    page.click('#sl-out tr:has-text("Mochi") [data-adopted=no]')
+    tally = page.inner_text('#sl-tally')
+    answers = {l['name']: l.get('adopted') for l in stored(page)}
+    check('"Adopted? Yes / Not yet" stores the answer and shows an honest tally', answers == {'Mochi': False, '': None, 'Tompok': True}
+          and '1 of 3 saved animals adopted so far' in tally and 'your own record, not a test of the model' in tally
+          and page.get_attribute('#sl-out tr:has-text("Tompok") [data-adopted=yes]', 'aria-pressed') == 'true', f'{answers} {tally}')
+    page.reload(); page.wait_for_selector('#home-kpi .stat', state='attached'); page.click('nav button[data-tab=doctor]')
+    check('the follow-up survives a reload', '1 of 3 saved animals adopted so far' in page.inner_text('#sl-tally'))
+
+    # Reopen and edit: the save updates the same animal.
+    kept = next(l for l in stored(page) if l['name'] == 'Tompok')
+    page.click('#sl-out [data-edit] >> text=Tompok')
+    reopened = page.evaluate("({name: document.querySelector('[name=name]').value, age: document.querySelector('[name=Age]').value, state: document.querySelector('[name=State]').value, desc: document.querySelector('[name=desc]').value})")
+    check('tapping a saved animal reopens it in the form', reopened == {'name': 'Tompok', 'age': '30', 'state': '41401', 'desc': kept['desc']}
+          and 'Update Tompok' in page.inner_text('#save-listing') and 'Editing Tompok' in page.inner_text('#save-msg'), str(reopened)[:200])
+    page.fill('[name=name]', 'Tompok Besar'); page.fill('[name=Age]', '31'); page.click('#save-listing')
+    after = stored(page)
+    edited = next((l for l in after if l['id'] == kept['id']), {})
+    check('saving a reopened animal updates it without a duplicate', len(after) == 3 and edited.get('name') == 'Tompok Besar' and edited.get('Age') == 31
+          and edited.get('savedAt') == kept['savedAt'] and edited.get('adopted') is True and page.locator('#sl-out [data-remove]').count() == 3
+          and 'Updated Tompok Besar' in page.inner_text('#save-listing'), json.dumps(after)[:300])
+    page.click('#examples button >> nth=0')
+    check('an example leaves edit mode', page.inner_text('#save-listing').strip() == 'Save to my shelter list')
+
+    # Five animals: the marker returns; the phone still has no sideways scroll.
+    for name in ('Satu', 'Dua'):
+        page.fill('[name=name]', name); page.click('#save-listing')
+    check('"Boost first" is shown from 5 animals on', page.locator('#sl-out tr').count() == 6 and page.inner_text('#sl-out table').lower().count('boost first') == 1)
+    page.evaluate('window.scrollTo(0, document.body.scrollHeight)')
+    check('360: no sideways scroll with a result and a list of five', overflow(page) <= 0, f'{overflow(page)}px')
+    page.screenshot(path='/tmp/r1_doctor_360.png', full_page=True)
+
+    # Hostile stored values: ids in attributes, formulas in the CSV.
+    base = stored(page)[0]
+    names = ['=HYPERLINK("http://x")', '+1', '-2', '@SUM(A1)', '\tTab', '\rCR', 'Plain "quoted"']
+    hostile = [dict(base, id=f'x{i}" onmouseover="alert(1)', name=name, adopted=(i == 0)) for i, name in enumerate(names)]
+    page.evaluate("list => localStorage.setItem('fb_shelter', JSON.stringify(list))", hostile)
+    page.reload(); page.wait_for_selector('#home-kpi .stat', state='attached'); page.click('nav button[data-tab=doctor]')
+    attrs = page.evaluate("({ids: [...document.querySelectorAll('#sl-out [data-remove]')].map(b => b.dataset.remove).sort(), handlers: document.querySelectorAll('#sl-out [onmouseover]').length})")
+    check('listing ids are escaped in attributes', attrs == {'ids': sorted(l['id'] for l in hostile), 'handlers': 0}, str(attrs)[:300])
+    csv = csv_of(page)
+    check('CSV cells starting with = + - @ tab or CR get an apostrophe', all(f'''"'{n.replace('"', '""')}"''' in csv for n in names[:4]) and '"Plain ""quoted"""' in csv
+          and not re.search(r'(^|,)"[=+\-@\t\r]', csv, re.M), csv[:400])
+    header, first = csv.split('\n')[0], next(line for line in csv.split('\n') if 'HYPERLINK' in line)
+    check('the CSV has columns for the saved date and the outcome', header.endswith('boost_first,saved_date,outcome') and re.search(r'"\d{4}-\d{2}-\d{2}","adopted"$', first) is not None, f'{header} | {first}')
+    page.click('#sl-out [data-remove] >> nth=0')
+    check('an animal with a hostile id can still be removed', len(stored(page)) == 6)
+
+    # Storage that refuses to save.
+    page.evaluate("void (Storage.prototype.setItem = () => { throw new DOMException('full', 'QuotaExceededError'); })")
+    page.click('#examples button >> nth=2'); page.click('#save-listing')
+    check('a failed save says so instead of "Saved"', 'Not saved' in page.inner_text('#save-listing') and 'storage is full or blocked' in page.inner_text('#save-msg')
+          and page.locator('#sl-out [data-remove]').count() == 6, page.inner_text('#save-listing') + ' | ' + page.inner_text('#save-msg'))
+    page.click('#sl-out [data-adopted=yes] >> nth=1')
+    check('a failed change in the list says so', 'Not saved' in page.inner_text('#sl-out .failed'))
+    check('store.set returns false when the browser refuses', page.evaluate("import('./js/dom.js').then(m => m.store.set('fb_x', 1))") is False)
+    page.context.close()
+
+    page = open_doctor(browser, 360, 780, True, errors)
+    check('store.set returns true when the value is stored', page.evaluate("import('./js/dom.js').then(m => m.store.set('fb_x', 1))") is True)
+    page.evaluate("localStorage.removeItem('fb_x')")
+
+    # Overview: ages and tiles.
+    phrases = page.evaluate("import('./js/dom.js').then(m => [8, 11, 216, 96, 132, 24, 12, 5, 18, 25].map(m.agedPhrase))")
+    check('ages take the right article and hyphens', phrases == ['an 8-month-old', 'an 11-month-old', 'an 18-year-old', 'an 8-year-old', 'an 11-year-old',
+          'a 2-year-old', 'a 1-year-old', 'a 5-month-old', 'a 1.5-year-old', 'a 2.1-year-old'], str(phrases))
+    page.click('nav button[data-tab=home]')
+    meet = page.inner_text('#home-meet')
+    check('the Overview writes "2-year-old", never "2 year-old"', re.search(r'\bAn? [\d.]+-(year|month)-old (dog|cat)\b', meet) is not None and not re.search(r'\d (year|month)-old', meet), meet)
+    kpi = page.inner_text('#home-kpi')
+    check('the AUC tile is glossed in plain words', 'ranking accuracy (AUC; 0.5 is chance, 1 is perfect)' in kpi and 'AUC of the long-stay model' not in kpi, kpi[:200])
+    check('360: the Overview has no sideways scroll', overflow(page) <= 0, f'{overflow(page)}px')
+    page.context.close()
+    return errors
+
+
+def laptop(browser):
+    errors = []
+    page = open_doctor(browser, 1366, 768, False, errors)
+    page.click('#examples button >> nth=0'); page.evaluate('window.scrollTo(0, 0)')
+    in_view = page.evaluate("(() => { const b = document.querySelector('#save-listing').getBoundingClientRect(); return b.top >= 0 && b.bottom <= innerHeight; })()")
+    check('1366: no sideways scroll and the save button is in view beside the form', overflow(page) <= 0 and in_view, f'{overflow(page)}px')
+    page.click('#more-details summary')
+    check('1366: opening "More details" shows the other fields', page.is_visible('[name=Breed1]') and page.is_visible('[name=rescuer_listings]') and overflow(page) <= 0)
+    page.screenshot(path='/tmp/r1_doctor_1366.png')
+    page.context.close()
+    return errors
+
+
+with sync_playwright() as p:
+    chrome = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
+    problems = [e for e in phone(chrome) + laptop(chrome) if any(name in e for name in OWN_FILES)]
+    check('no errors from doctor.js, shelter.js, home.js or dom.js', not problems, '; '.join(problems)[:400])
+    chrome.close()
+
+print(f'\n{sum(results)} of {len(results)} checks passed')
+sys.exit(0 if all(results) else 1)

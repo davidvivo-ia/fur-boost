@@ -2,33 +2,120 @@
  * Cover photo picker: a small vision transformer (DINO ViT-S/16 backbone with 8-bit weights, 23 MB, and two linear heads) scores photos on the
  * device. Photos are decoded and scored in the browser and are never uploaded.
  *
- * The backbone runs on ONNX Runtime Web. That runtime is 11 MB of WebAssembly, so it and the backbone are fetched
- * only when the first photo is added; the rest of the app never needs them. The backbone file takes pixels from 0
- * to 1 and normalises them itself.
+ * The backbone runs on ONNX Runtime Web. That runtime is 11 MB of WebAssembly (about 3 MB as sent), so it and the
+ * backbone are fetched only when the first photo is added; the rest of the app never needs them. The backbone is
+ * downloaded with visible progress and kept in the Cache API, so a later visit does not download it again. The
+ * backbone file takes pixels from 0 to 1 and normalises them itself.
  */
 import {$, esc, icon} from './dom.js';
 
 const SIDE = 224;                      // the model reads a 224 x 224 crop
 const MAX_PHOTOS = 6;
 
-let session, appealHead, riskHead, swap;
+const MODEL_URL = 'model/photo_backbone.onnx';
+const MODEL_BYTES = 23.2e6;            // size of the backbone: what the visitor is told before and during the download
+const MODEL_CACHE = 'fb-photo-model';  // Cache API store that keeps the backbone for the next visit
+const megabytes = bytes => Math.round(bytes / 1e6);
 
-/** Loads the runtime, the backbone and the two heads once. Exported so the tests can reuse the runtime. */
-export async function loadPhotoModel() {
-  if (session) return;
-  [appealHead, riskHead] = await Promise.all(['photo_head', 'photo_risk'].map(f => fetch(`model/${f}.json`).then(r => r.json())));
-  if (!window.ort) {
-    await new Promise((resolve, reject) => {
-      const script = document.createElement('script');
-      script.src = 'vendor/ort.min.js'; script.onload = resolve; script.onerror = reject;
-      document.head.append(script);
-    });
+let session, appealHead, riskHead, swap, loading;
+const watchers = new Set();            // progress callbacks of everyone waiting for the model
+const tell = text => { for (const watcher of watchers) watcher(text); };
+
+/** The model could not be fetched (`network`) or could not start on this device. */
+export class PhotoModelError extends Error {
+  constructor(network, cause) {
+    super(network ? 'photo model not downloaded' : 'photo model not started', {cause});
+    this.network = network;
   }
-  ort.env.wasm.wasmPaths = new URL('vendor/', location.href).href;
-  ort.env.wasm.numThreads = 1;
-  ort.env.logLevel = 'error';
-  session = await ort.InferenceSession.create('model/photo_backbone.onnx');
 }
+
+/** The Cache API store, or null where the browser has none (private windows, pages not served over https). */
+async function openCache() {
+  try { return await caches.open(MODEL_CACHE); } catch { return null; }
+}
+
+/** What tells one published model file from the next: the server's tag for it, or its date and size. */
+const stamp = response => response.headers.get('etag') ?? `${response.headers.get('last-modified')} ${response.headers.get('content-length')}`;
+
+/**
+ * The backbone file as bytes: from the Cache API when this device already has the published file, otherwise downloaded
+ * with progress and kept for next time. Offline, the kept copy is used as it is.
+ */
+async function modelBytes() {
+  const cache = await openCache(), kept = await cache?.match(MODEL_URL).catch(() => undefined);
+  if (kept) {
+    const head = await fetch(MODEL_URL, {method: 'HEAD'}).catch(() => null);
+    if (!head?.ok || stamp(head) === kept.headers.get('x-stamp')) return new Uint8Array(await kept.arrayBuffer());
+  }
+  const response = await fetch(MODEL_URL);
+  if (!response.ok) throw new Error(`${MODEL_URL}: HTTP ${response.status}`);
+  // A compressed transfer reports the compressed length, so the known size of the file is used instead.
+  const length = +response.headers.get('content-length'), total = length && !response.headers.get('content-encoding') ? length : MODEL_BYTES;
+  const reader = response.body.getReader(), chunks = [];
+  let received = 0, shown = -1;
+  for (;;) {
+    const {done, value} = await reader.read();
+    if (done) break;
+    chunks.push(value); received += value.length;
+    const now = megabytes(Math.min(received, total));
+    if (now !== shown) { shown = now; tell(`Downloading the photo model: ${now} of ${megabytes(total)} MB`); }
+  }
+  const bytes = new Uint8Array(received);
+  chunks.reduce((offset, chunk) => { bytes.set(chunk, offset); return offset + chunk.length; }, 0);
+  // A full or blocked store is not an error: the model still runs, and is downloaded again next time.
+  await cache?.put(MODEL_URL, new Response(bytes, {headers: {'content-type': 'application/octet-stream', 'x-stamp': stamp(response)}})).catch(() => {});
+  return bytes;
+}
+
+async function fetchModel() {
+  let bytes;
+  try {
+    [appealHead, riskHead] = await Promise.all(['photo_head', 'photo_risk'].map(async file => {
+      const response = await fetch(`model/${file}.json`);
+      if (!response.ok) throw new Error(`model/${file}.json: HTTP ${response.status}`);
+      return response.json();
+    }));
+    if (!window.ort) {
+      await new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = 'vendor/ort.min.js'; script.onload = resolve; script.onerror = () => { script.remove(); reject(new Error('vendor/ort.min.js not loaded')); };
+        document.head.append(script);
+      });
+    }
+    bytes = await modelBytes();
+  } catch (error) { throw new PhotoModelError(true, error); }
+  try {
+    tell('Starting the photo model');
+    ort.env.wasm.wasmPaths = new URL('vendor/', location.href).href;
+    ort.env.wasm.numThreads = 1;
+    ort.env.logLevel = 'error';
+    session = await ort.InferenceSession.create(bytes);
+  } catch (error) { throw new PhotoModelError(false, error); }
+}
+
+/**
+ * Loads the runtime, the backbone and the two heads once; calls made while it loads share the same download.
+ * Exported so the tests can reuse the runtime.
+ * @param {(text: string) => void} [onProgress] told what is happening, e.g. "Downloading the photo model: 9 of 23 MB"
+ */
+export async function loadPhotoModel(onProgress) {
+  if (session) return;
+  if (onProgress) watchers.add(onProgress);
+  loading ??= fetchModel().finally(() => { loading = null; });
+  try { await loading; } finally { watchers.delete(onProgress); }
+}
+
+/** One line on what the first photo costs in download, or that the model is already on this device. */
+export async function photoModelNote() {
+  const kept = session || await (await openCache())?.match(MODEL_URL).catch(() => undefined);
+  return kept ? 'The photo model is already on this device, so nothing more is downloaded.'
+    : `The first photo downloads the photo model once: ${megabytes(MODEL_BYTES)} MB, plus about 3 MB of runtime. It is then kept on this device.`;
+}
+
+/** What to tell the visitor when scoring failed, for the picker and the Second Look mission. Plain text. */
+export const failureText = error => (!(error instanceof PhotoModelError) ? 'These photos could not be scored on this device.'
+  : error.network ? `The photo model (${megabytes(MODEL_BYTES)} MB) could not be downloaded. Check the connection, then try again; your photos have not left this device.`
+  : 'The photo model was downloaded but could not start in this browser. Try again, or use a recent Chrome, Edge, Firefox or Safari.');
 
 /** Same preprocessing as training: shorter side to 256, centre crop of 224, pixels from 0 to 1. */
 function toTensor(image) {
@@ -102,17 +189,49 @@ function markRepeats(photos) {
 
 const decode = file => new Promise((resolve, reject) => {
   const image = new Image();
-  image.onload = () => resolve(image); image.onerror = reject;
+  image.onload = () => resolve(image);
+  image.onerror = () => { URL.revokeObjectURL(image.src); reject(new Error(`${file.name} is not a picture this browser can open`)); };
   image.src = URL.createObjectURL(file);
 });
 
-/** Decodes and scores image files on the device. Used by the photo picker and by the Second Look mission. */
-export async function scorePhotos(files) {
-  await loadPhotoModel();
-  const photos = [];
-  for (const file of files) {
-    const image = await decode(file);
-    photos.push({image, name: file.name, ...(await scorePhoto(image))});
+/** Lets the browser paint and answer input before the next photo is scored (a hidden tab does not paint, so a timer backs it up). */
+const breathe = () => new Promise(resolve => {
+  const timer = setTimeout(resolve, 100);
+  requestAnimationFrame(() => { clearTimeout(timer); setTimeout(resolve); });
+});
+
+/** A file the picker tries to open: an image, or a HEIC photo that some systems hand over without a type. */
+export const isPhotoFile = file => file.type.startsWith('image/') || /\.hei[cf]$/i.test(file.name);
+
+/** Frees the memory behind the thumbnails of scored photos once they are no longer on the page. */
+export function releasePhotos(photos) {
+  for (const photo of photos) URL.revokeObjectURL(photo.image.src);
+}
+
+/**
+ * Decodes and scores image files on the device. Used by the photo picker and by the Second Look mission. A file the
+ * browser cannot open (HEIC outside Safari, a damaged file) is left out and reported through `onSkip`. The caller
+ * owns the thumbnails of the photos it gets back: see releasePhotos.
+ * @param {File[]} files
+ * @param {{onProgress?: (text: string) => void, onSkip?: (name: string) => void, stale?: () => boolean}} [options]
+ *   `stale` says the result is no longer wanted, so the remaining photos are not scored
+ */
+export async function scorePhotos(files, {onProgress = () => {}, onSkip = () => {}, stale = () => false} = {}) {
+  await loadPhotoModel(onProgress);
+  const list = [...files], photos = [];
+  try {
+    for (const [i, file] of list.entries()) {
+      if (stale()) break;
+      onProgress(`Scoring photo ${i + 1} of ${list.length}`);
+      await breathe();
+      const image = await decode(file).catch(() => null);
+      if (!image) { onSkip(file.name); continue; }
+      photos.push({image, name: file.name});
+      Object.assign(photos.at(-1), await scorePhoto(image));
+    }
+  } catch (error) {
+    releasePhotos(photos);
+    throw error;
   }
   return photos;
 }
@@ -141,14 +260,32 @@ export function coverAdvice(photos) {
   return {lead, current, gap, points: gap * score.three_plus.cover_minus_second.points, clear: gap >= CLEAR_GAP};
 }
 
+/** How far behind the photo to lead with a photo is, in standard deviations of the cover score of real covers. */
+const behind = (photo, lead) => (photo.risk - lead.risk) / swap.long_stay_score.sd_of_cover_score;
+
+/**
+ * Where a photo stands as a cover next to the one to lead with, as a word for the screen to phrase.
+ * @returns {'lead' | 'unjudged' | 'close' | 'weaker' | 'much weaker'}
+ */
+export function coverStanding(photo, lead) {
+  if (photo === lead) return 'lead';
+  if (photo.warnings.length) return 'unjudged';
+  const gap = behind(photo, lead);
+  return gap < CLEAR_GAP ? 'close' : gap < 1 ? 'weaker' : 'much weaker';
+}
+
 /** One sentence on where the swap figure comes from, shared by the picker and the Second Look mission. */
 export const swapSource = () => `Measured on ${swap.long_stay_score.three_plus.listings.toLocaleString('en-US')} real listings by comparing each animal's cover with its own other photos. It is a comparison, not an experiment.`;
 
-/** What the picker left out, in words: files that are not images and photos beyond the first MAX_PHOTOS. Empty when nothing was. */
-function skippedNote(notImages, extra) {
+/**
+ * What the picker left out, in words: files that are not images, photos beyond the first MAX_PHOTOS, and files the
+ * browser could not open. Empty when nothing was.
+ */
+function skippedNote(notImages, extra, unread) {
   const parts = [];
   if (notImages) parts.push(`${notImages === 1 ? '1 file is not an image and was' : `${notImages} files are not images and were`} left out.`);
   if (extra) parts.push(`Only the first ${MAX_PHOTOS} photos are scored; ${extra === 1 ? '1 more was' : `${extra} more were`} left out.`);
+  if (unread.length) parts.push(`${unread.map(esc).join(', ')} could not be opened by this browser and ${unread.length === 1 ? 'was' : 'were'} left out. Save HEIC photos as JPEG or PNG first.`);
   return parts.length ? `<p class="wide skipped">${icon('alert')} ${parts.join(' ')}</p>` : '';
 }
 
@@ -166,25 +303,54 @@ function scoresDisagree(photos) {
   return odd;
 }
 
+const STANDING = {
+  lead: 'The best cover of these photos.',
+  unjudged: 'Cannot be judged as a cover.',
+  close: 'About as good a cover as the starred photo.',
+  weaker: 'A weaker cover than the starred photo.',
+  'much weaker': 'A much weaker cover than the starred photo.',
+};
+
 /**
  * @param {(cover: {risk: number, name: string} | null) => void} onCover told which photo the risk estimate should read
  * @param {object} coverSwap model/cover_swap.json: what the cover slot is worth, measured on the listings
  */
 export function initPhotoPicker(onCover, coverSwap) {
   swap = coverSwap;
-  const out = $('#ph-out'), drop = $('.drop');
+  const out = $('#ph-out'), drop = $('label[for=ph-in]');
+  let runs = 0, shown = [];   // only the latest selection renders; `shown` are the photos whose thumbnails are on the page
 
-  async function run(fileList) {
-    const images = [...fileList].filter(f => f.type.startsWith('image/')), files = images.slice(0, MAX_PHOTOS);
-    const skipped = skippedNote(fileList.length - images.length, images.length - files.length);
+  /** Replaces what the picker shows and frees the thumbnails that left the page. */
+  function show(html, photos = []) {
+    out.innerHTML = html;
+    releasePhotos(shown);
+    shown = photos;
+  }
+
+  drop.insertAdjacentHTML('afterend', '<p class="note" id="ph-size"></p>');
+  const sizeNote = async () => { $('#ph-size').textContent = await photoModelNote(); };
+  sizeNote();
+
+  async function run(selection) {
+    const token = ++runs, all = [...selection], images = all.filter(isPhotoFile), files = images.slice(0, MAX_PHOTOS), unread = [];
+    const skipped = () => skippedNote(all.length - images.length, images.length - files.length, unread);
     if (!files.length) {
-      out.innerHTML = skipped;
-      if (skipped) onCover(null);
+      show(skipped());
+      onCover(null);
       return;
     }
-    out.innerHTML = '<p class="wide"><span class="spinner" aria-hidden="true"></span> Scoring on your device…</p>';
+    const progress = text => { if (token === runs) show(`<p class="wide ph-progress"><span class="spinner" aria-hidden="true"></span> ${esc(text)}…</p>`); };
+    progress('Getting ready on your device');
     try {
-      const added = await scorePhotos(files), {lead, current, points, clear} = coverAdvice(added);
+      const added = await scorePhotos(files, {onProgress: progress, onSkip: name => unread.push(name), stale: () => token !== runs});
+      if (token !== runs) return releasePhotos(added);
+      sizeNote();
+      if (!added.length) {
+        show(`${skipped()}<p class="wide">Could not score any of these files, so the risk estimate does not use a cover photo.</p>`);
+        onCover(null);
+        return;
+      }
+      const {lead, current, points, clear} = coverAdvice(added);
       // Photos the model can judge first, then the one to lead with (lowest long-stay score) down to the weakest.
       const photos = [...added].sort((a, b) => (a.warnings.length > 0) - (b.warnings.length > 0) || a.risk - b.risk);
       markRepeats(photos);
@@ -194,23 +360,29 @@ export function initPhotoPicker(onCover, coverSwap) {
         : !current ? 'The photo you added first cannot be judged, so lead with the starred one.'
         : lead === current ? 'The photo you added first is already the one to lead with. Keep it as the cover.'
         : !clear ? 'The starred photo and the one you added first score almost the same, so either can lead.'
-        : `Leading with the starred photo instead of the one you added first is worth about <b>${points.toFixed(1)} points</b> off the chance of a 100-day wait. It costs nothing.`;
-      const twoScores = scoresDisagree(photos);
-      out.innerHTML = skipped + photos.map((p, i) => `<div class="card ph"><img src="${p.image.src}" alt="${esc(p.name)}">
+        : `Put the starred photo first instead of the one you added first: worth about <b>${points.toFixed(1)} points</b> off the chance of a 100-day wait, at no cost.`;
+      const twoScores = scoresDisagree(photos), measured = swap.long_stay_score;
+      show(skipped() + photos.map((p, i) => `<div class="card ph"><img src="${p.image.src}" alt="${esc(p.name)}">
         <span class="badge${p === lead ? ' best' : ''}">${p === lead ? `${icon('star')} ${photos.length > 1 ? 'Lead with this one' : 'Cover photo'}` : `#${i + 1}`}</span>
-        ${added.length > 1 ? `<p>${p === added[0] ? '<b>Added first.</b> ' : ''}${p === lead ? 'Best cover score of these photos.' : p.warnings.length ? 'No cover score.'
-          : `Cover score <b>${((p.risk - lead.risk) / swap.long_stay_score.sd_of_cover_score).toFixed(1)} SD</b> behind the starred photo.`}</p>` : ''}
+        ${added.length > 1 && lead ? `<p>${p === added[0] ? '<b>Added first.</b> ' : ''}${STANDING[coverStanding(p, lead)]}</p>` : ''}
         <p>Appeal score <b>${p.appeal.toFixed(0)}</b> · higher than ${p.percentile}% of listing photos</p>
-        ${twoScores.has(p) ? '<p class="note two-scores">Two different scores: appeal is how much people like a picture, the cover score is the long-stay score of leading with it. The order here follows the cover score.</p>' : ''}
+        ${twoScores.has(p) ? '<p class="note two-scores">Two different scores: appeal is how much people like a picture; the order here follows which photo goes with a shorter wait when it leads.</p>' : ''}
         <div class="meter${p.warnings.length ? ' ctx' : ''}" role="img" aria-label="Higher than ${p.percentile}% of listing photos" style="margin:0 .3rem .5rem"><i style="width:${p.percentile}%"></i></div>
         ${p.warnings.length ? `<p class="warn">${icon('alert')} ${p.warnings.join('; ')}. Score not reliable.</p>` : ''}
         ${p.sameAs ? `<p class="same">${icon('copy')} Almost the same picture as ${label(p.sameAs)}. A different angle or place tells adopters more.</p>` : ''}</div>`).join('') +
         `<p class="wide swap-advice">${advice}</p>
-        <p class="note wide">${lead ? 'The risk estimate above now reads the starred photo as the cover. ' : ''}${added.length > 1 && lead ? `Photos are ordered by the cover score: the long-stay score of a photo used as cover, in standard deviations (SD) of real covers. ${swapSource()} ` : ''}${esc(appealHead.note)}</p>`;
+        ${lead ? '<p class="note wide">The risk estimate above now reads the starred photo as the cover.</p>' : ''}
+        <details class="wide ph-how"><summary>How this is scored</summary>
+          <p class="note">Each photo gets a cover score: the long-stay score of a listing that leads with it. Photos are ordered by it, and gaps are counted in standard deviations (SD) of the cover scores of real listings. Under ${CLEAR_GAP} SD two photos are a tie. Moving a better photo to the front is worth ${measured.three_plus.cover_minus_second.points.toFixed(1)} points per SD, counted up to ${measured.short_quantiles_sd[90].toFixed(1)} SD. ${swapSource()}</p>
+          ${lead && added.length > 1 ? `<ul class="note">${photos.filter(p => p !== lead && !p.warnings.length).map(p => `<li>${esc(p.name)}: ${behind(p, lead).toFixed(1)} SD behind the starred photo</li>`).join('')}</ul>` : ''}
+          <p class="note">${esc(appealHead.note)}</p></details>`, added);
       onCover(lead ? {risk: lead.risk, name: lead.name} : null);
     } catch (error) {
-      out.innerHTML = `${skipped}<p class="wide">Could not score these photos on this device, so the risk estimate does not use a cover photo. Try smaller JPEG or PNG files.</p>`;
+      if (token !== runs) return;
       console.warn(error);
+      show(`${skipped()}<p class="wide ph-fail">${icon('alert')} ${failureText(error)} The risk estimate does not use a cover photo.</p>
+        <p class="wide"><button type="button" class="ghost" id="ph-retry">Retry</button></p>`);
+      $('#ph-retry').onclick = () => run(all);
       onCover(null);
     }
   }

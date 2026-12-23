@@ -23,6 +23,15 @@ def check(name, ok, detail=''):
     print(('PASS ' if ok else 'FAIL ') + name + (f'  [{detail}]' if detail and not ok else ''))
 
 
+async def record_adopted(page, target):
+    # The outcome is recorded by shelter staff in a dialog: choose, continue, confirm.
+    await target.click()
+    await page.check('[name=outcome][value=adopted]')
+    await page.click('#pay-go'); await page.click('#pay-go')
+    if await page.locator('#modal #pay-x').is_visible():
+        await page.click('#pay-x')
+
+
 async def run(browser, width, height, mobile):
     label = 'mobile' if mobile else 'desktop'
     page = await browser.new_page(viewport={'width': width, 'height': height}, has_touch=mobile)
@@ -31,7 +40,8 @@ async def run(browser, width, height, mobile):
     page.on('console', lambda m: errors.append(m.text) if m.type == 'error' and 'VerifyOutputSizes' not in m.text else None)
     await page.goto(URL)
     await page.wait_for_selector('#home-kpi .stat')
-    text = lambda sel: page.inner_text(sel)
+    text = lambda sel: page.locator(sel).first.text_content()   # also reads text folded inside a closed <details>
+
 
     # Overview: numbers are filled from the model files.
     # Expected values are worked out here from the same files, so a retrained model does not need a new test.
@@ -64,17 +74,16 @@ async def run(browser, width, height, mobile):
     check(f'{label}: an empty description is reported as not read', 'no description yet' in (await text('#doc-out .reads')).lower())
     before = await page.evaluate('furBoost.model.vector(furBoost.readForm()).at(-1)')
     await page.fill('[name=desc]', TEXTS[0]['desc'])
+    await page.wait_for_function("document.querySelector('#doc-out .reads').textContent.toLowerCase().includes('the description')")
     reads = (await text('#doc-out .reads')).lower()
     check(f'{label}: the estimate reads the description', 'the description' in reads and 'no cover photo yet' in reads
           and await page.evaluate('furBoost.model.vector(furBoost.readForm()).at(-1)') != before, reads)
-    await page.click('#ab')
-    check(f'{label}: A/B test plan is saved', 'saved' in await text('#ab-msg'))
     # My shelter list: saved listings are ranked, the riskiest gets the boost, and the list survives a reload of the card.
     for i in (2, 0, 1):
         await page.click(f'#examples button >> nth={i}'); await page.click('#save-listing')
     rows = await page.locator('#sl-out tr').all_inner_texts()
     csv = await page.evaluate("decodeURIComponent(document.querySelector('#sl-csv').href)")
-    check(f'{label}: the shelter list ranks saved listings and flags who to boost first', len(rows) == 4 and 'Unnamed dog' in rows[1] and 'boost first' in rows[1].lower()
+    check(f'{label}: the shelter list ranks saved listings and keeps the boost marker for lists of five or more', len(rows) == 4 and 'Unnamed dog' in rows[1] and 'boost first' not in rows[1].lower()
           and 'Mochi' in rows[3] and 'boost first' not in rows[2].lower() and '"1","Unnamed dog","dog","96"' in csv, ' | '.join(rows))
     await page.click('#sl-out [data-remove] >> nth=0')
     check(f'{label}: an animal can be removed from the shelter list', await page.locator('#sl-out tr').count() == 3 and 'Unnamed dog' not in await text('#sl-out'))
@@ -119,7 +128,7 @@ async def run(browser, width, height, mobile):
         await page.wait_for_function(ready, timeout=60000)
         advice = await text('#ph-out .swap-advice')
         check(f'{label}: photo picker says what leading with the better photo is worth, within what was measured', 'added first' in advice and measured(advice), advice)
-        check(f'{label}: photo picker marks the photo added first', (await text('#ph-out')).count('Added first') == 1 and 'SD behind the starred photo' in await text('#ph-out'))
+        check(f'{label}: photo picker marks the photo added first', (await text('#ph-out')).count('Added first') == 1 and 'cover than the starred photo' in await text('#ph-out'))
         await page.set_input_files('#ph-in', [OTHER, close])
         await page.wait_for_function(ready + " && document.querySelector('#ph-out img').alt !== 'cat_tail.jpg' && !document.querySelector('#ph-out').textContent.includes('cat_tail')", timeout=60000)
         advice = await text('#ph-out .swap-advice')
@@ -164,10 +173,12 @@ async def run(browser, width, height, mobile):
         check(f'{label}: the pledge keeps the shelter\'s screening of the adopter', 'screens the adopter exactly as before' in dialog, dialog[:300])
         await page.click('#pay-go'); await page.click('#pay-x')
         cards, ledger = await text('#sp-list'), await text('#sp-ledger')
-        check(f'{label}: a pledge makes the animal free to adopt and moves no money', 'Free to adopt' in cards and 'Not charged yet' in ledger and await raised() == before_raised, ledger[:200])
-        await page.locator('#sp-list article', has_text='Free to adopt').locator('[data-home]').click()
+        check(f'{label}: a pledge marks the fee as sponsored and moves no money', 'Fee sponsored (RM 150)' in cards and 'Not charged yet' in ledger and await raised() == before_raised, ledger[:200])
+        await record_adopted(page, page.locator('#sp-list article', has_text='Fee sponsored').locator('[data-home]'))
+        due = await text('#sp-ledger')
+        await page.click('#sp-later')
         ledger = await text('#sp-ledger')
-        check(f'{label}: the pledge is charged when the animal is adopted', 'charged because' in ledger and await raised() != before_raised, ledger[:200])
+        check(f'{label}: the pledge is charged only after the return window', 'Charged on' not in due and 'Charged on' in ledger and await raised() != before_raised, ledger[:200])
 
     await page.click('nav button[data-tab=about]')
     cover_note = await text('#cover-note')
@@ -204,7 +215,7 @@ async def run(browser, width, height, mobile):
     await page.click('#pay-x')
     check(f'{label}: the gift appears in the ledger and totals', 'RM 50' in await text('#sp-ledger') and total(await text('#sp-stats')) == raised_before + 50, await text('#sp-stats'))
     first = await text('#sp-list .pet b >> nth=0')
-    await page.click('#sp-list [data-home] >> nth=0')
+    await record_adopted(page, page.locator('#sp-list [data-home] >> nth=0'))
     check(f'{label}: when a pet goes home early its money moves to the next animal', f'Moved from {first}' in await text('#sp-ledger') and first != await text('#sp-list .pet b >> nth=0') and 'RM 50' in await text('#sp-list .pet >> nth=0'))
 
     # The plain JavaScript scorer must agree with ONNX Runtime on the original model file (the runtime is loaded by the photo picker).
@@ -222,10 +233,12 @@ async def run(browser, width, height, mobile):
 
     # Paw Quest: human clicks count, the cap holds, verification pays, a script is paused.
     await page.click('nav button[data-tab=quest]')
-    buttons = page.locator('#quests button')
     for i in range(6):
-        await buttons.nth(i % 4).evaluate("b => b.scrollIntoView({block: 'center', behavior: 'instant'})")
-        box = await buttons.nth(i % 4).bounding_box()
+        if i < 4:
+            await page.select_option('#q-share-pet', index=i)
+        button = page.locator('[data-mission=share]' if i < 4 else '[data-mission=photoday]').first
+        await button.evaluate("b => b.scrollIntoView({block: 'center', behavior: 'instant'})")
+        box = await button.bounding_box()
         x, y = box['x'] + 20 + 9 * i, box['y'] + 8 + 3 * i
         if mobile:
             await page.touchscreen.tap(x, y)
@@ -240,8 +253,8 @@ async def run(browser, width, height, mobile):
     await page.click('#q-verify')
     log = await text('#q-log')
     check(f'{label}: verification releases the matching pool', 'RM 10' in log and 'Verified' in log, log[:200])
-    await page.click('#q-bot')
-    check(f'{label}: a scripted burst is paused', 'Paused' in await text('#qmsg'))
+    await page.click('#q-judges summary'); await page.click('#q-bot')
+    check(f'{label}: a scripted burst is paused', 'Paused' in await text('#q-bot-out'))
 
     # Impact and funds calculators.
     await page.click('nav button[data-tab=impact]')
@@ -344,7 +357,7 @@ async def regressions(browser, width, height, mobile):
     await page.click('#pay-go'); await page.click('#pay-x')
     focus = await page.evaluate("({tag: document.activeElement.tagName, pet: document.activeElement.dataset.pet, scroll: getComputedStyle(document.documentElement).overflowY})")
     check(f'{label}: closing a paid checkout returns focus to the Sponsor button and frees the page', focus['pet'] == '0' and focus['scroll'] != 'hidden', str(focus))
-    await page.click('#sp-list [data-home] >> nth=0')
+    await record_adopted(page, page.locator('#sp-list [data-home] >> nth=0'))
     stats, ledger = await page.inner_text('#sp-stats'), await page.inner_text('#sp-ledger')
     check(f'{label}: money moved to the next animal is not counted as raised twice', total(stats) == 20 and f'Moved from {first}' in ledger, stats)
     hero = await page.evaluate("document.querySelector('#home-meet h3').textContent")
@@ -466,7 +479,7 @@ async def regressions(browser, width, height, mobile):
     if not mobile:
         await page.click('#examples button >> nth=0'); await page.evaluate('window.scrollTo(0, 0)')
         fits = await page.evaluate("(() => { const card = document.querySelector('#doc-out'); return card.scrollHeight <= card.clientHeight + 1; })()")
-        check('desktop: the result card shows both buttons without a scroll of its own', fits and await page.evaluate(in_view, '#ab') and await page.evaluate(in_view, '#save-listing'))
+        check('desktop: the result card shows both buttons without a scroll of its own', fits and await page.evaluate(in_view, '#save-listing'))
 
     # Cover photo picker: what it leaves out is said, an unreadable file clears the cover, and two scores are told apart.
     if PHOTOS and not mobile:

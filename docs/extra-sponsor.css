@@ -1,0 +1,36 @@
+/* sponsor: additions of this round, to be merged into style.css */
+.demo-line { margin: 0 0 .4rem; font-size: .8rem; font-weight: 700; color: var(--ink-2); text-transform: uppercase; letter-spacing: .04em; }
+.wait { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .5rem; }
+.wait small, .fee small { color: var(--ink-2); font-size: .78rem; }
+.fee small, .fee .pledged { display: block; }
+.fee .pledged { font-weight: 700; }
+.pet .staff { align-self: flex-start; min-height: 32px; font-size: .8rem; color: var(--ink-2); }
+#sp-mine:empty, #sp-staff:empty, #sp-news:empty { display: none; }
+#sp-mine h3, #sp-staff h3 { margin-top: 0; }
+#sp-staff { border-style: dashed; background: var(--surface-2); }
+#sp-news { font-weight: 600; margin: .4rem 0 .8rem; }
+.mine, .pending { list-style: none; margin: 0; padding: 0; }
+.mine li, .pending li { padding: .5rem 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.mine small { display: block; color: var(--ink-2); }
+.pending li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .2rem 1rem; }
+.pending { margin-bottom: .8rem; }
+#sp-ledger td { overflow-wrap: break-word; }
+#sp-ledger td:first-child { white-space: nowrap; }
+#sp-all { min-height: 32px; margin-top: .4rem; }
+.dialog .staff-only { font-weight: 600; }
+fieldset.sp-outcomes { border: 0; background: none; margin: 0 0 .8rem; padding: 0; min-width: 0; grid-template-columns: minmax(0, 1fr); gap: .4rem; }
+.sp-outcomes legend { padding: 0; margin-bottom: .4rem; font-weight: 700; }
+.sp-outcomes label { flex-direction: row; align-items: flex-start; gap: .6rem; border: 1px solid var(--field-line); border-radius: 9px; padding: .5rem .7rem; background: var(--field); color: var(--ink); cursor: pointer; }
+.sp-outcomes label:has(input:checked) { border-color: var(--brand-ink); background: var(--brand-tint); }
+.sp-outcomes label:has(input:disabled) { cursor: default; opacity: .6; }
+.sp-outcomes input { width: 1.15rem; height: 1.15rem; min-height: 0; margin: .15rem 0 0; padding: 0; flex: none; accent-color: var(--brand); }
+.sp-outcomes span { min-width: 0; }
+.sp-outcomes small { display: block; font-weight: 400; color: var(--ink-2); }
+.sp-outcomes label:has(input:checked) small { color: inherit; }
+.dialog .does { margin-top: .8rem; }
+.dialog .does .note { margin: .4rem 0 0; }
+.dialog .note.last { margin-bottom: 0; }
+.dialog .pledge li { overflow-wrap: anywhere; }
+/* The sticky bar sits on the dialog's lower edge, so no text shows in the padding under it. */
+.dialog > .actions, .dialog > .foot { bottom: -1.1rem; }
+@media (max-width: 480px) { .amounts.units .amt { flex: 1 1 5.5rem; padding: .4rem .6rem; } }

@@ -1,6 +1,8 @@
 /**
  * Reset demo: puts the demo back to its first state by clearing what this app stored in the browser (gifts, pledges,
- * animals that went home, paws, saved listings). The theme choice is kept. The question is asked inside the page.
+ * animals that left the list, the outcomes staff recorded for them, the simulated days, paws, saved listings).
+ * Every key the app stores starts with PREFIX, so a new one is cleared too. The theme choice is kept.
+ * The question is asked inside the page.
  */
 import {$, store} from './dom.js';
 
@@ -11,7 +13,7 @@ const KEPT = ['fb_theme'];
 export const resetControl = () => '<span class="reset"><button type="button" class="link" data-reset="ask">Reset demo</button></span>';
 
 function ask(holder) {
-  holder.innerHTML = `<span role="group" aria-label="Reset demo">Clear the gifts, paws and saved listings kept in this browser?
+  holder.innerHTML = `<span role="group" aria-label="Reset demo">Clear the gifts, pledges, recorded outcomes, paws and saved listings kept in this browser?
     <button type="button" class="link" data-reset="yes">Yes, reset</button> <button type="button" class="link" data-reset="no">Cancel</button></span>`;
   $('[data-reset=no]', holder).focus();
 }

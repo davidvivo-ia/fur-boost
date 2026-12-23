@@ -22,6 +22,13 @@ const getJson = async name => {
   return response.json();
 };
 
+// Files that only "How it works" reads. When one fails, its table says so and the rest of the app still starts.
+const OPTIONAL = ['ladder', 'leakage', 'audit', 'twins', 'tried', 'traffic', 'outside', 'levers', 'within', 'cover_check'];
+const getOptional = name => getJson(name).catch(error => {
+  console.warn(error);
+  return null;
+});
+
 /** Light or dark: follows the device unless the visitor has chosen with the header button. */
 function initTheme() {
   const button = $('#theme'), root = document.documentElement;
@@ -58,8 +65,9 @@ async function start() {
   initReset();
   onTabShown(hideToast);
 
-  const [model, bot, impact, funnel, ladder, leakage, audit, twins, tried, traffic, outside, coverSwap, levers] = await Promise.all([loadModel(getJson),
-    ...['botfilter', 'impact', 'funnel', 'ladder', 'leakage', 'audit', 'twins', 'tried', 'traffic', 'outside', 'cover_swap', 'levers'].map(getJson)]);
+  const [model, bot, impact, funnel, coverSwap, ...optional] = await Promise.all([loadModel(getJson),
+    ...['botfilter', 'impact', 'funnel', 'cover_swap'].map(getJson), ...OPTIONAL.map(getOptional)]);
+  const checks = Object.fromEntries(OPTIONAL.map((name, i) => [name, optional[i]]));
 
   onShelterChange(waiting => renderHomePreview(waiting, goalOf));
   onShelterChange(setSecondLookPets);
@@ -70,7 +78,7 @@ async function start() {
   startScreen('quest', () => initQuest(bot));
   startScreen('sponsor', () => initSponsor(model));
   startScreen('impact', () => initImpact(impact, funnel));
-  startScreen('about', () => initAbout(model, ladder, leakage, audit, twins, tried, traffic, outside, coverSwap, impact.base_rate, levers));
+  startScreen('about', () => initAbout(model, checks, coverSwap, impact.base_rate));
   startScreen('home', () => renderHomeNumbers(model, impact, funnel));
 
   // A handle for the tests (tests/smoke.py) and for curious visitors in the console.

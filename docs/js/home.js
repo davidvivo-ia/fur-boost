@@ -1,5 +1,5 @@
 /** Overview: headline numbers and a preview of the ranking. Everything is read from the model files, so it cannot drift. */
-import {$, ageText, avatar, chip, fmt, stat} from './dom.js';
+import {$, agedPhrase, ageText, avatar, chip, fmt, stat} from './dom.js';
 import {portrait} from './portrait.js';
 import {resetControl} from './reset.js';
 
@@ -7,7 +7,7 @@ export function renderHomeNumbers({meta}, impact, funnel) {
   const [low, median, high] = funnel.net_to_shelters_rm;
   $('#k-base').textContent = `${Math.round(impact.base_rate * 100)}%`;
   $('#home-kpi').innerHTML =
-    stat(meta.auc.toFixed(2), 'AUC of the long-stay model', 'validated by rescuer, reading form, text and cover photo') +
+    stat(meta.auc.toFixed(2), 'ranking accuracy (AUC; 0.5 is chance, 1 is perfect)', 'validated by rescuer, reading form, text and cover photo') +
     stat(`${impact.within_shelter_lift_20.toFixed(2)}×`, 'more long-stayers reached', 'same budget, inside the same shelter') +
     stat(`RM ${fmt(median)}`, 'to shelters per 1,000 monthly users', `median of the simulated months, range RM ${fmt(low)} to ${fmt(high)}`) +
     stat('RM 0', 'hosting and AI running cost', 'everything runs in the browser');
@@ -30,5 +30,5 @@ function meet(pet, goal) {
   return `${portrait(pet, 'banner')}<div class="meet-body">
     <span class="eyebrow">Top of this week's ranking</span>
     <h3>Meet ${pet.name}</h3>
-    <p>A ${ageText(pet.Age).replace(/s$/, '')}-old ${pet.Type === 1 ? 'dog' : 'cat'} with a <b>${Math.round(pet.risk * 100)}%</b> chance of still waiting after 100 days. RM ${fmt(goal)} covers the extra care and a boost.</p></div>`;
+    <p>${agedPhrase(pet.Age).replace(/^a/, 'A')} ${pet.Type === 1 ? 'dog' : 'cat'} with a <b>${Math.round(pet.risk * 100)}%</b> chance of still waiting after 100 days. RM ${fmt(goal)} covers the extra care and a boost.</p></div>`;
 }
