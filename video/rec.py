@@ -55,17 +55,16 @@ async def scene(p, s):
             await pg.evaluate("document.querySelector('#doc-out').scrollIntoView({block:'start'})")    # the estimate now reads the starred cover
             await pg.wait_for_timeout(3800)
         elif k == 'quest':
-            import random; random.seed(5)
-            await pg.click('nav button[data-tab=quest]'); await pg.wait_for_timeout(1500)
-            for i in (0, 1):
-                bb = await pg.locator('#quests button').nth(i).bounding_box()
-                x = bb['x'] + bb['width'] * (0.5 + random.gauss(0, .15)); y = bb['y'] + bb['height'] * (0.5 + random.gauss(0, .15))
-                await pg.mouse.move(x, y, steps=18); await pg.mouse.click(x, y); await pg.wait_for_timeout(1100)
+            await pg.click('nav button[data-tab=quest]'); await pg.wait_for_timeout(2000)
+            await pg.click('#second [data-second="2"]'); await pg.wait_for_timeout(2200)          # Mimi, a cat, to match the photos
+            for path, wait in (('photos/cat_dark.jpg', 2600), ('photos/cat_close.jpg', 5000), ('photos/cat_close.jpg', 2800)):
+                await pg.evaluate("document.querySelector('#second-out').innerHTML = ''")
+                await pg.set_input_files('#second-in', path); await pg.wait_for_selector('#second-out .second-result', timeout=60000)
+                await pg.evaluate("document.querySelector('#second-out').scrollIntoView({block:'center'})"); await pg.wait_for_timeout(wait)
             await pg.evaluate("document.querySelector('#q-log').scrollIntoView({block:'center'})"); await pg.wait_for_timeout(600)
-            await pg.click('#q-verify'); await pg.wait_for_timeout(3000)
-            await pg.click('#q-bot'); await pg.wait_for_timeout(2600)
+            await pg.click('#q-bot'); await pg.wait_for_timeout(2200)
             await pg.evaluate("document.querySelector('#q-test').scrollIntoView({block:'start'})")
-            await pg.wait_for_timeout(max(800, d - 11800))
+            await pg.wait_for_timeout(max(800, d - 21000))
         elif k == 'impact':
             await pg.click('nav button[data-tab=impact]'); await pg.wait_for_timeout(700)
             await pg.evaluate("document.querySelector('#alloc').closest('.card').previousElementSibling.scrollIntoView({block:'start'})"); await pg.wait_for_timeout(8500)

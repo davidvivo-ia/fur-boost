@@ -2,8 +2,8 @@
  {
   "id": "s1",
   "kind": "slide",
-  "text": "This is Coco. She is two years old, healthy, and friendly. And on the very day she is listed, there is already a fifty five percent chance that she will still be waiting after one hundred days. Nobody at her shelter knows that yet. What if they did?",
-  "dur": 15.044
+  "text": "This is Coco. She is two years old, healthy, and friendly. And on the very day she is listed, there is already a fifty four percent chance that she will still be waiting after one hundred days. Nobody at her shelter knows that yet. What if they did?",
+  "dur": 15.065333333333333
  },
  {
   "id": "s2",
@@ -24,28 +24,34 @@
   "dur": 9.902666666666667
  },
  {
+  "id": "sv",
+  "kind": "slide",
+  "text": "But what should a boost buy? Most would sell visibility. We checked. For sixteen hundred listings, we know the real page views. With the same rescuer and the same animal, more views do not shorten the wait. A better looking photo does. So here, a boost buys a better photo.",
+  "dur": 17.177333333333333
+ },
+ {
   "id": "s5",
   "kind": "sponsor",
-  "text": "Then, the funding. Sponsor a Long-Stayer ranks the shelter's animals, with Coco at the top. Her goal is priced from the animal, not from the listing, so a worse listing can never ask for more. A supporter gives fifty ringgit, and gets a receipt. Every ringgit shows in a public ledger. And if Coco goes home early, what is left moves to the next animal in line.",
-  "dur": 22.638666666666666
+  "text": "So the funding starts there. Sponsor a Long-Stayer ranks the shelter's animals, with Coco at the top, and each card says how much a better cover could help. Her goal is priced from the animal, not from the listing, so a worse listing can never ask for more. A supporter gives fifty ringgit, and gets a receipt in a public ledger. And if Coco goes home early, what is left moves to the next animal in line.",
+  "dur": 24.366666666666667
  },
  {
   "id": "s6",
   "kind": "quest",
-  "text": "Paw Quest turns attention into action. A sponsor's matching pool pays only for verified actions. We stress tested the bot filter, and we show where it fails. So a daily cap and verification protect the money.",
-  "dur": 14.126666666666667
+  "text": "And the community does the same. Second Look asks a volunteer to retake a cover photo, here for Mimi. The network on the phone checks it. Too dark: not counted. A good new photo: Mimi's risk drops, and the paws wait for the shelter. The same photo again: not counted. Clicking scripts are stopped by a behaviour check, a daily cap, and verification. And we show where that filter fails.",
+  "dur": 23.662666666666667
  },
  {
   "id": "s7",
   "kind": "slide",
-  "text": "Can you trust the numbers? We attacked our own. Keep rescuers who share photos together: zero point eight two barely moves. Shuffle the photos between listings: the gain disappears, as it should. Set one rescuer in five aside, and score them once: zero point eight oh. And one honest surprise. More photos do not help. A better cover photo does: four points less risk, even inside the same rescuer.",
-  "dur": 24.196
+  "text": "Can you trust the numbers? We attacked our own. Keep rescuers who share photos together: zero point eight two barely moves. Shuffle the photos between listings: the gain disappears, as it should. Set one rescuer in five aside, and score them once: zero point eight oh. And more photos do not help. A better cover does.",
+  "dur": 20.014666666666667
  },
  {
   "id": "s8",
   "kind": "impact",
-  "text": "What does it buy? Of every thousand ringgit in boosts, three hundred and twenty five reach a pet that really waited, against one hundred and seventy five at random. One thousand monthly users send about four hundred and ninety ringgit to shelters. And the running cost is zero, because everything runs in the visitor's browser.",
-  "dur": 19.609333333333332
+  "text": "What does it buy? Of every thousand ringgit in boosts, three hundred and thirty seven reach a pet that really waited, against one hundred and seventy five at random. One thousand monthly users send about four hundred and ninety ringgit to shelters. And the running cost is zero, because everything runs in the visitor's browser.",
+  "dur": 19.78
  },
  {
   "id": "s9",

@@ -24,7 +24,9 @@ let model, pet, offered = [];
 /** The animals with the most to gain from a new cover among those still waiting (see sponsor.js: pet.room); the first is proposed. */
 export function setSecondLookPets(pets) {
   const gone = store.get('fb_home', []);
-  offered = pets.filter(p => !gone.includes(p.name)).sort((a, b) => b.room - a.room).slice(0, OFFERED);
+  const byRoom = pets.filter(p => !gone.includes(p.name)).sort((a, b) => b.room - a.room);
+  // Two dogs and two cats, so a volunteer who can only reach one kind of animal still has a mission.
+  offered = [1, 2].flatMap(type => byRoom.filter(p => p.Type === type).slice(0, OFFERED / 2)).sort((a, b) => b.room - a.room);
   if (offered.length && !offered.includes(pet)) { pet = offered[0]; render(); }
 }
 
