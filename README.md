@@ -136,6 +136,16 @@ A replay on the held-out predictions (5,972 listings in 200 shelters with 10 or 
 | Most photos first | RM 172 |
 | Random choice | RM 175 |
 
+### Is it the page views or the picture?
+
+A boost can buy two things: more people seeing a listing, or a better listing. The data can tell them apart in one place. 1,663 adoption covers are also in the Pawpularity data, so for those listings we know the real Pawpularity score, which PetFinder.my derives from page views (`python train/traffic.py emb docs/model/traffic.json`).
+
+- Raw, popularity and waiting go together: 47% of the least popular fifth (Pawpularity 15) waited 100+ days, against 30% of the most popular fifth (Pawpularity 72).
+- Inside the same rescuer and with the animal held fixed (1,001 listings of 201 rescuers), ten more points of real popularity go with −0.6 points of long-stay risk (standard error 0.8): nothing measurable.
+- Add the look of the photo, scored by a head that never saw these pictures, and real popularity is worth +0.1 points (0.8), while ten points of predicted appeal go with −6.6 points (1.8).
+
+So what goes with a shorter wait is the picture, not the views it collected. This is not an experiment, and a long wait can itself add views, which would hide a real effect of visibility; the interval still rules out more than about 1.5 points per ten points of popularity. It is why a Fur Boost goal pays for care and a better listing, and why the photo picker and Profile Doctor come before any promotion.
+
 ### A better photo network that still fits in a browser
 
 Until 23 December 2026 the app read the cover photo with MobileNetV3-small (3.7 MB). `notebook/fur-boost-small-photo-networks.ipynb` (Kaggle GPU, one hour) compares eight networks of 1.5 to 39 million parameters on the same photos, exports each to ONNX with 8-bit weights and checks the exported file against PyTorch. The four best were then put inside the app model, everything else equal (`PHOTO_FEATURES=... python train/app_model_v2.py`).

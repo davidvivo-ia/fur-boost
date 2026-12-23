@@ -1,0 +1,28 @@
+{
+ "twins": 1663,
+ "listings": 1001,
+ "rescuers": 201,
+ "corr_real_predicted": 0.32089340854276854,
+ "lowest_fifth": {
+  "pawpularity": 15.441340782122905,
+  "long_stay": 0.4664804469273743
+ },
+ "highest_fifth": {
+  "pawpularity": 71.97826086956522,
+  "long_stay": 0.30124223602484473
+ },
+ "per_10_points": {
+  "animal_fixed": {
+   "points": -0.58,
+   "se": 0.76
+  },
+  "animal_and_photo_fixed": {
+   "points": 0.05,
+   "se": 0.76
+  },
+  "look_of_the_photo": {
+   "points": -6.619999999999999,
+   "se": 1.82
+  }
+ }
+}
