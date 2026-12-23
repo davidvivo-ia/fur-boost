@@ -25,7 +25,7 @@ function seededRandom(seed) {
   return () => (s = (s * 1664525 + 1013904223) % 4294967296) / 4294967296;
 }
 
-function makeShelter(model) {
+function makeShelter(model, goodCover) {
   const r = seededRandom(7), pick = list => list[Math.floor(r() * list.length)];
   const made = NAMES.map(name => {
     const Type = r() < 0.55 ? 1 : 2;
@@ -38,7 +38,11 @@ function makeShelter(model) {
       text_score: model.meta.text_score_mean,   // demo animals have no text or photo, so the text score is the average one
     };
   });
-  for (const pet of made) { pet.risk = model.risk(pet); pet.need = model.needRisk(pet); pet.days = model.curve(pet).days; }
+  for (const pet of made) {
+    pet.risk = model.risk(pet); pet.need = model.needRisk(pet); pet.days = model.curve(pet).days;
+    // What a better cover could take off the estimate: the same listing read with a cover as good as the best tenth of real covers.
+    pet.room = Math.max(0, pet.risk - model.risk({...pet, photo_score: goodCover}));
+  }
   return made.sort((a, b) => b.risk - a.risk);
 }
 
@@ -61,8 +65,8 @@ function rollOver(pet) {
   render();
 }
 const boostsFor = goal => {
-  const boosts = [goal >= 60 && 'photo session', goal >= 120 && 'featured week', goal >= 200 && 'vet check'].filter(Boolean);
-  return boosts.length ? boosts : ['featured week'];
+  const boosts = ['new cover photo', goal >= 120 && 'featured week', goal >= 200 && 'vet check'].filter(Boolean);
+  return boosts;
 };
 
 function render() {
@@ -75,6 +79,7 @@ function render() {
     const i = pets.indexOf(pet), got = funded[pet.name] || 0, goal = goalOf(pet), done = got >= goal;
     return `<article class="card pet">${portrait(pet, 'banner')}
       <div class="pet-head"><div><b>${pet.name}</b><small>${pet.Type === 1 ? 'Dog' : 'Cat'} · ${ageText(pet.Age)} · about ${Math.round(pet.days)} days expected</small></div>${chip(pet.risk, `${Math.round(pet.risk * 100)}% · ${riskLevel(pet.risk)}`)}</div>
+      <p class="room">${icon('camera')} A better cover photo could take up to <b>${Math.round(pet.room * 100)} points</b> off this estimate.</p>
       <div class="tags" aria-label="The goal covers extra care and">${boostsFor(goal).map(b => `<span>${b}</span>`).join('')}<span>extra care</span></div>
       <div><div class="goal"><span><b>RM ${fmt(got)}</b> raised</span><span>goal RM ${fmt(goal)}</span></div>
       <div class="meter" role="img" aria-label="RM ${got} of RM ${goal} raised"><i style="width:${Math.min(100, got / goal * 100)}%"></i></div></div>
@@ -146,8 +151,9 @@ function openCheckout(pet) {
   };
 }
 
-export function initSponsor(model) {
-  pets = makeShelter(model);
+/** @param {number} goodCover photo score of the best tenth of real covers (model/photo_risk.json) */
+export function initSponsor(model, goodCover) {
+  pets = makeShelter(model, goodCover);
   $('#sp-list').addEventListener('click', e => {
     const button = e.target.closest('[data-pet]'), home = e.target.closest('[data-home]');
     if (button) openCheckout(pets[button.dataset.pet]);

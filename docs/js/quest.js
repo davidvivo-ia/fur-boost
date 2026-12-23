@@ -72,6 +72,15 @@ function act(questIndex, click) {
   return `Thanks! +${paws} paws are waiting until ${verifiedWhen}.` + (score !== null ? ` Bot score ${score.toFixed(2)}.` : '');
 }
 
+/** An action checked elsewhere (the Second Look photo mission): it obeys the daily limit and waits for the shelter like the others. */
+export function addChecked(paws, text) {
+  if (state.today >= DAILY_CAP) { render(`Daily limit reached (${DAILY_CAP} actions per device). Come back tomorrow.`); return false; }
+  state.today++; state.pending += paws; state.pendingActions++;
+  store.set('fb_quest', state);
+  render(text);
+  return true;
+}
+
 function verify() {
   if (!state.pending) return 'Nothing is waiting for verification.';
   const released = MATCH_RM * (state.pendingActions || 1);

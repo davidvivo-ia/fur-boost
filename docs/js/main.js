@@ -10,6 +10,7 @@ import {initPhotoPicker, loadPhotoModel} from './photo.js';
 import {initShelterList} from './shelter.js';
 import {goalOf, initSponsor, onShelterChange} from './sponsor.js';
 import {hideToast, initQuest} from './quest.js';
+import {initSecondLook, setSecondLookPets} from './second.js';
 import {initImpact} from './impact.js';
 import {initAbout} from './about.js';
 import {renderHomeNumbers, renderHomePreview} from './home.js';
@@ -43,16 +44,18 @@ async function start() {
   initTabs();
   onTabShown(hideToast);
 
-  const [model, bot, impact, funnel, ladder, leakage, audit, twins, tried] = await Promise.all([loadModel(getJson), ...['botfilter', 'impact', 'funnel', 'ladder', 'leakage', 'audit', 'twins', 'tried'].map(getJson)]);
+  const [model, bot, impact, funnel, ladder, leakage, audit, twins, tried, traffic] = await Promise.all([loadModel(getJson), ...['botfilter', 'impact', 'funnel', 'ladder', 'leakage', 'audit', 'twins', 'tried', 'traffic'].map(getJson)]);
 
   initDoctor(model, Math.round(impact.base_rate * 100));
   initPhotoPicker(setCover);
   initShelterList(model);
   onShelterChange(pets => renderHomePreview(pets, goalOf));
-  initSponsor(model);
+  onShelterChange(setSecondLookPets);
+  initSecondLook(model);
   initQuest(bot);
+  initSponsor(model, model.meta.photo_good);
   initImpact(impact, funnel);
-  initAbout(model, ladder, leakage, audit, twins, tried);
+  initAbout(model, ladder, leakage, audit, twins, tried, traffic);
   renderHomeNumbers(model, impact, funnel);
 
   // A handle for the tests (tests/smoke.py) and for curious visitors in the console.

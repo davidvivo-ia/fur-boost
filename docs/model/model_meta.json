@@ -143,6 +143,7 @@
  "auc_form_only": 0.7639294237322429,
  "within_auc": 0.8140046054008793,
  "text_score_mean": 0.2917986445688006,
+ "photo_good": 0.10611307024955749,
  "calibration": {
   "pred": [
    0.028,

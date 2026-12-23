@@ -188,7 +188,7 @@ main * { scroll-margin-top: 7.2rem; }   /* keeps anything scrolled into view cle
 .drop:hover, .drop.over { border-color: var(--brand-ink); background: var(--brand-tint); }
 .drop span { font-size: .85rem; font-weight: 400; color: var(--ink-2); }
 .drop:has(:focus-visible) { outline: 3px solid var(--brand-ink); outline-offset: 2px; }
-#ph-in { position: absolute; opacity: 0; width: 1px; height: 1px; min-height: 0; }
+#ph-in, #second-in { position: absolute; opacity: 0; width: 1px; height: 1px; min-height: 0; }
 #ph-out { margin-top: 1rem; }
 .ph { padding: .6rem; position: relative; }
 .ph img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 10px; display: block; }
@@ -387,3 +387,16 @@ body { background:
 .curve span { display: block; font-size: .74rem; line-height: 1.25; color: var(--ink-2); }
 .curve .days { border-color: var(--brand); }
 @media (max-width: 520px) { .curve { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Second Look mission and the room-to-improve line on sponsor cards */
+.second { display: flex; flex-direction: column; gap: .9rem; margin-bottom: 1rem; }
+.second-head { display: grid; grid-template-columns: minmax(0, 11rem) 1fr; gap: 1rem; align-items: center; }
+.second-head h3 { margin: .2rem 0 .4rem; }
+.second-head p { margin: 0; }
+.second-result { display: grid; grid-template-columns: 7rem 1fr; gap: 1rem; align-items: start; }
+.second-result img { width: 7rem; height: 7rem; object-fit: cover; border-radius: 12px; }
+.second-tests { list-style: none; margin: 0 0 .5rem; padding: 0; display: grid; gap: .25rem; }
+.second-tests .no { color: var(--crit-ink); font-weight: 600; }
+.second-tests .skip { color: var(--ink-2); padding-left: 1.5rem; }
+.room { margin: 0; font-size: .85rem; color: var(--ink-2); }
+@media (max-width: 560px) { .second-head { grid-template-columns: 1fr; } }

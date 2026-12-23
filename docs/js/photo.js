@@ -106,6 +106,20 @@ const decode = file => new Promise((resolve, reject) => {
   image.src = URL.createObjectURL(file);
 });
 
+/** Decodes and scores image files on the device. Used by the photo picker and by the Second Look mission. */
+export async function scorePhotos(files) {
+  await loadPhotoModel();
+  const photos = [];
+  for (const file of files) {
+    const image = await decode(file);
+    photos.push({image, name: file.name, ...(await scorePhoto(image))});
+  }
+  return photos;
+}
+
+/** True when two embeddings are the same picture (the limit measured on real listings). */
+export const samePicture = (a, b) => similarity(a, b) >= riskHead.same;
+
 /**
  * @param {(cover: {risk: number, name: string} | null) => void} onCover told which photo the risk estimate should read
  */
@@ -117,12 +131,7 @@ export function initPhotoPicker(onCover) {
     if (!files.length) return;
     out.innerHTML = '<p class="wide"><span class="spinner" aria-hidden="true"></span> Scoring on your device…</p>';
     try {
-      await loadPhotoModel();
-      const photos = [];
-      for (const file of files) {
-        const image = await decode(file);
-        photos.push({image, name: file.name, ...(await scorePhoto(image))});
-      }
+      const photos = await scorePhotos(files);
       // Photos the model can judge first, then by appeal.
       photos.sort((a, b) => (a.warnings.length > 0) - (b.warnings.length > 0) || b.appeal - a.appeal);
       const lead = photos[0].warnings.length ? null : photos[0];   // none if every photo is unreliable

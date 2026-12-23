@@ -217,6 +217,8 @@ for sp in (1, 2):
 json.dump({'cols': COLS, 'kw': KW, 'levers': levers, 'typical': typical, 'auc': res['form + text + cover photo']['auc'], 'auc_no_photo': res['form + text, photo hidden']['auc'],
            'auc_form_only': res['form only (version 1)']['auc'], 'within_auc': res['form + text + cover photo']['within_auc'],
            'text_score_mean': float(S_all[:, 1].mean()),
+           # photo score of the best tenth of real covers, out of fold: what "a better cover" means on a sponsor card
+           'photo_good': float(np.quantile(S_all[ok, 0], 0.1)),
            'calibration': {k: [round(float(v), 3) for v in cal[k]] for k in ('pred', 'obs')}, 'results': res,
            'subgroups': subgroups, 'thirds': thirds, 'duplicates': duplicates, 'no_rescuer': no_rescuer, 'curve': curve}, open(f'{OUT}/model_meta.json', 'w'), indent=1)
 json.dump(impact, open(f'{OUT}/impact.json', 'w'))

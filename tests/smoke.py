@@ -105,7 +105,31 @@ async def run(browser, width, height, mobile):
         out = await text('#ph-out')
         check(f'{label}: photo picker points out a repeated picture', out.count('Almost the same picture as the starred photo') == 1, out[:300])
 
+    # Second Look: the photo mission in Paw Quest is checked on the device.
+    if PHOTOS:
+        close, dark = [p for p in PHOTOS if 'close' in p][0], [p for p in PHOTOS if 'dark' in p][0]
+        await page.click('nav button[data-tab=quest]')
+        await page.wait_for_selector('#second h3')
+        check(f'{label}: Second Look names the animal with the most to gain', 'Second Look: retake' in await text('#second') and 'points off that estimate' in await text('#second'))
+
+        async def hand_in(path, what, expect):
+            await page.evaluate("document.querySelector('#second-out').innerHTML = ''")
+            await page.set_input_files('#second-in', path)
+            await page.wait_for_selector('#second-out .second-result', timeout=60000)
+            out = await text('#second-out')
+            check(f'{label}: Second Look, {what}', expect in out, out[:200])
+        pending = "JSON.parse(localStorage.fb_quest || '{}').pending || 0"
+        before = await page.evaluate(pending)
+        await hand_in(dark, 'a dark photo is not counted', 'darker than 99%')
+        await hand_in(close, 'a good new photo is counted and shows the new estimate', 'Sent to the shelter')
+        await hand_in(close, 'the same photo again is not counted', 'almost the same picture as one handed in before')
+        after = await page.evaluate(pending)
+        check(f'{label}: Second Look adds its paws once, waiting for the shelter', after - before == 40, f'{before} -> {after}')
+        await page.click('nav button[data-tab=sponsor]')
+        check(f'{label}: sponsor cards say what a better cover could do', (await text('#sp-list')).count('A better cover photo could take up to') == 8)
+
     await page.click('nav button[data-tab=about]')
+    check(f'{label}: the views-or-picture table is shown', await page.locator('#traffic tr').count() == 4 and 'not an experiment' in await text('#traffic-note'))
     check(f'{label}: the audit table has the five reruns', await page.locator('#audit tr').count() == 6 and 'shuffled photos' in await text('#audit-note'))
     check(f'{label}: the log of rejected ideas has five rows', await page.locator('#tried tr').count() == 6 and 'twice its noise' in await text('#tried-note'))
     await page.click('nav button[data-tab=doctor]'); vals = [int(t.strip('%')) for t in await page.locator('#doc-out .curve b').all_inner_texts()]

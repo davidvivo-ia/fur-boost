@@ -113,8 +113,22 @@ function renderTried(tried) {
     `${tried.tried.filter(t => t.adopted).length} of ${tried.tried.length} passed, so the published model stays as it is and no number here was picked for looking best.`;
 }
 
-export function initAbout(model, ladder, leakage, audit, twins, tried) {
+/** Page views or the picture: the listings whose real Pawpularity is known, inside the same rescuer (train/traffic.py). */
+function renderTraffic(traffic) {
+  const signed = e => `${e.points < 0 ? '−' : '+'}${Math.abs(e.points).toFixed(1)} points (±${e.se.toFixed(1)})`, per = traffic.per_10_points;
+  $('#traffic').innerHTML = '<tr><th scope="col">Ten more points of</th><th scope="col">Held fixed</th><th scope="col">Chance of waiting 100+ days</th></tr>' +
+    `<tr><td>real popularity (page views)</td><td>the rescuer and the animal</td><td>${signed(per.animal_fixed)}</td></tr>` +
+    `<tr><td>real popularity (page views)</td><td>the rescuer, the animal and the look of the photo</td><td>${signed(per.animal_and_photo_fixed)}</td></tr>` +
+    `<tr><td>how good the photo looks to the model</td><td>the rescuer, the animal and the real popularity</td><td>${signed(per.look_of_the_photo)}</td></tr>`;
+  $('#traffic-note').textContent = `${traffic.twins.toLocaleString('en-US')} cover photos are also in the Pawpularity data, so their real popularity score, which PetFinder.my derives from page views, is known. ` +
+    `Raw, the least popular fifth waits 100+ days ${Math.round(100 * traffic.lowest_fifth.long_stay)}% of the time and the most popular fifth ${Math.round(100 * traffic.highest_fifth.long_stay)}%. ` +
+    `Compared inside the same rescuer (${traffic.listings.toLocaleString('en-US')} listings, ${traffic.rescuers} rescuers) the views stop mattering and the picture does not. ` +
+    'It is not an experiment, and a long wait can itself add views, which would hide part of an effect. It is why a boost here pays for a new cover photo before any promotion, and why the main Paw Quest mission is a photo.';
+}
+
+export function initAbout(model, ladder, leakage, audit, twins, tried, traffic) {
   renderAudit(model, audit, twins);
+  renderTraffic(traffic);
   renderTried(tried);
   renderCalibration(model);
   renderLadder(model, ladder);
