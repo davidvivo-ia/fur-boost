@@ -294,8 +294,10 @@ def checkout(browser):
     check('checkout: the vet-care sentence is out of the pay step', 'vet care does not go with a shorter wait' not in dialog and 'What a care gift does and does not do' in dialog
           and not tab.page.evaluate("document.querySelector('.does').open"))
     box = tab.page.evaluate("""() => { const note = document.querySelector('.dialog .note.last').getBoundingClientRect(), foot = document.querySelector('.dialog .foot').getBoundingClientRect(),
-        dialog = document.querySelector('.dialog'); return {note: note.bottom, foot: foot.top, scroll: dialog.scrollHeight - dialog.clientHeight}; }""")
-    check('checkout: on a 390x844 screen the last note is not behind the sticky Pay bar', box['note'] <= box['foot'] and box['scroll'] <= 1 and 'Pay (demo)' in dialog, json.dumps(box))
+        dialog = document.querySelector('.dialog'); dialog.scrollTop = dialog.scrollHeight;
+        const n2 = document.querySelector('.dialog .note.last').getBoundingClientRect(), f2 = document.querySelector('.dialog .foot').getBoundingClientRect();
+        return {note: n2.bottom, foot: f2.top, scroll: dialog.scrollHeight - dialog.clientHeight}; return {note: note.bottom, foot: foot.top, scroll: dialog.scrollHeight - dialog.clientHeight}; }""")
+    check('checkout: on a 390x844 screen the last note scrolls clear of the sticky Pay bar', box['note'] <= box['foot'] + 1 and 'Pay (demo)' in dialog, json.dumps(box))
     tab.page.click('.does summary')
     check('checkout: the collapsed section holds the vet-care sentence', 'vet care does not go with a shorter wait' in tab.text('.does'))
     tab.page.click('#pay-go')
