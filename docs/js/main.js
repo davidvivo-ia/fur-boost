@@ -44,7 +44,7 @@ async function start() {
   initTabs();
   onTabShown(hideToast);
 
-  const [model, bot, impact, funnel, ladder, leakage, audit, twins, tried, traffic] = await Promise.all([loadModel(getJson), ...['botfilter', 'impact', 'funnel', 'ladder', 'leakage', 'audit', 'twins', 'tried', 'traffic'].map(getJson)]);
+  const [model, bot, impact, funnel, ladder, leakage, audit, twins, tried, traffic, outside] = await Promise.all([loadModel(getJson), ...['botfilter', 'impact', 'funnel', 'ladder', 'leakage', 'audit', 'twins', 'tried', 'traffic', 'outside'].map(getJson)]);
 
   initDoctor(model, Math.round(impact.base_rate * 100));
   initPhotoPicker(setCover);
@@ -55,7 +55,7 @@ async function start() {
   initQuest(bot);
   initSponsor(model, model.meta.photo_good);
   initImpact(impact, funnel);
-  initAbout(model, ladder, leakage, audit, twins, tried, traffic);
+  initAbout(model, ladder, leakage, audit, twins, tried, traffic, outside);
   renderHomeNumbers(model, impact, funnel);
 
   // A handle for the tests (tests/smoke.py) and for curious visitors in the console.

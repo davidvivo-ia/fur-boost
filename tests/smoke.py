@@ -133,6 +133,8 @@ async def run(browser, width, height, mobile):
         check(f'{label}: sponsor cards say what a better cover could do', (await text('#sp-list')).count('A better cover photo could take up to') == 8)
 
     await page.click('nav button[data-tab=about]')
+    out_note = await text('#outside-note')
+    check(f'{label}: the outside-studies table is shown', await page.locator('#outside tr').count() == 6 and 'Holds here' in await text('#outside') and 'not experiments' in out_note, out_note[:80])
     check(f'{label}: the views-or-picture table is shown', await page.locator('#traffic tr').count() == 4 and 'not an experiment' in await text('#traffic-note'))
     check(f'{label}: the audit table has the five reruns', await page.locator('#audit tr').count() == 6 and 'shuffled photos' in await text('#audit-note'))
     check(f'{label}: the log of rejected ideas has five rows', await page.locator('#tried tr').count() == 6 and 'twice its noise' in await text('#tried-note'))
@@ -147,6 +149,9 @@ async def run(browser, width, height, mobile):
     await page.keyboard.press('Escape')
     check(f'{label}: Escape closes the checkout', not await page.is_visible('#modal'))
     await page.click('#sp-list button >> nth=0')
+    units = await text('.amounts')
+    check(f'{label}: the checkout asks for whole units with a price', 'A week of food' in units and 'RM 20' in units and await page.locator('.amt').count() >= 3, units[:80])
+    await page.click('.other summary')
     await page.fill('#amt-custom', '0'); await page.click('#pay-go')
     check(f'{label}: an invalid amount is refused', 'between RM 1' in await text('#pay-err'))
     await page.click('.amt >> nth=2'); await page.click('#pay-go')
@@ -211,6 +216,10 @@ async def run(browser, width, height, mobile):
     check(f'{label}: funds calculator shows the monthly total', 'RM 504' in await text('#fun-out'))
     await page.fill('#fun [name=g]', '40')
     check(f'{label}: funds calculator reacts to inputs', 'RM 824' in await text('#fun-out'), (await text('#fun-out'))[:80])
+    await page.select_option('#fun [name=r]', 'qr')
+    check(f'{label}: the QR rail loses half a percent of a gift', 'RM 837' in await text('#fun-out') and '0.5%' in await text('#fun-rail'), (await text('#fun-out'))[:80])
+    await page.select_option('#fun [name=r]', 'covered')
+    check(f'{label}: with a partner paying the fees every ringgit arrives', 'RM 840' in await text('#fun-out') and 'Every ringgit' in await text('#fun-rail'), (await text('#fun-out'))[:80])
 
     # How it works: the model ladder is filled from the results file of the full model.
     await page.click('nav button[data-tab=about]')

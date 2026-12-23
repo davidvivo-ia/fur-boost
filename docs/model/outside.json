@@ -1,0 +1,75 @@
+{
+ "long_stay_rate": 0.2799306342960048,
+ "listings": 14993,
+ "words": {
+  "listings": 9662,
+  "rescuers": 1589,
+  "families": {
+   "restriction": {
+    "share": 0.01110688474705211,
+    "raw_long_stay": 0.2465753424657534,
+    "points": -1.251132539444957,
+    "se": 4.636333343824393
+   },
+   "risk": {
+    "share": 0.07691137314568276,
+    "raw_long_stay": 0.32443125618199803,
+    "points": 2.4757852926692054,
+    "se": 1.7227112412194272
+   },
+   "compatibility": {
+    "share": 0.026778242677824266,
+    "raw_long_stay": 0.3039772727272727,
+    "points": 2.973336925691922,
+    "se": 2.380344041867486
+   },
+   "character": {
+    "share": 0.5635602890833017,
+    "raw_long_stay": 0.27996760259179265,
+    "points": 0.07500125783596673,
+    "se": 1.0809166791476972
+   }
+  }
+ },
+ "fee": {
+  "listings": 11210,
+  "rescuers": 1812,
+  "share_free": 0.8445941439338358,
+  "raw_long_stay": {
+   "free": 0.27450051330648345,
+   "paid": 0.3094420600858369
+  },
+  "free_points": -4.814570959921125,
+  "free_se": 1.9425951990614219,
+  "rescuers_with_both": 361,
+  "listings_with_both": 4707,
+  "per_doubling_points": 1.5317473924082978,
+  "per_doubling_se": 1.8754382616585394,
+  "paid_listings": 1564
+ },
+ "colour": {
+  "listings": 11210,
+  "rescuers": 1812,
+  "share_black": 0.4953645034349363,
+  "raw_long_stay": {
+   "black": 0.28100175037027064,
+   "other": 0.2788791964049696
+  },
+  "black_points": 1.6887534430878242,
+  "black_se": 0.7316869077549718,
+  "model": {
+   "black": {
+    "predicted": 0.2797578229781591,
+    "observed": 0.28100175037027064,
+    "share_boosted": 0.20304295139356401,
+    "long_stayers_reached": 0.4269286056540489
+   },
+   "other": {
+    "predicted": 0.27768384020945824,
+    "observed": 0.2788791964049696,
+    "share_boosted": 0.19706582077716098,
+    "long_stayers_reached": 0.44218009478672987
+   }
+  }
+ }
+}

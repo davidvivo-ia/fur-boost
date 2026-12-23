@@ -156,6 +156,7 @@
     <label>Average gift (RM) <input name="g" type="number" min="5" max="200" value="20"></label>
     <label><span>Users with one verified Paw Quest action: <b id="fun-v">10%</b></span> <input name="v" type="range" min="0" max="30" step="1" value="10"></label>
     <label>Sponsor match per verified action (RM) <input name="m" type="number" min="0" max="20" value="2"></label>
+    <label>Payment fee <select name="r"><option value="fpx">FPX online banking, RM 1 per gift</option><option value="qr">QR payment, 0.5% of the gift</option><option value="covered">A partner brand pays the fees</option></select></label>
   </form>
   <div id="fun-out" class="card" aria-live="polite"></div>
   <p class="note"><span class="tag m">Measured</span> who is reached. <span class="tag">Assumed</span> how well a boost works, days saved and daily cost. Change the assumptions to match your shelter. The built-in A/B test is how a shelter replaces assumptions with its own numbers.</p>
@@ -192,6 +193,9 @@
   <h3 class="section">Is it the page views or the picture?</h3>
   <div class="card"><div class="scroll" tabindex="0" role="region" aria-label="Is it the page views or the picture, table"><table id="traffic"></table></div>
   <p class="note" id="traffic-note"></p></div>
+  <h3 class="section">What other studies found, checked here</h3>
+  <div class="card"><div class="scroll" tabindex="0" role="region" aria-label="What other studies found, checked here, table"><table id="outside"></table></div>
+  <p class="note" id="outside-note"></p></div>
   <h3 class="section">What we tried and did not keep</h3>
   <div class="card"><div class="scroll" tabindex="0" role="region" aria-label="What we tried and did not keep, table"><table id="tried"></table></div>
   <p class="note" id="tried-note"></p></div>

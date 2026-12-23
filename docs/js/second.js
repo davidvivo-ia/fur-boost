@@ -39,6 +39,7 @@ function render(result = '') {
     <div class="second-pick" role="group" aria-label="Animals with the most to gain from a new cover">${offered.map((p, i) =>
       `<button class="ghost${p === pet ? ' on' : ''}" data-second="${i}" aria-pressed="${p === pet}">${esc(p.name)} · ${p.Type === 1 ? 'dog' : 'cat'}</button>`).join('')}</div></div></div>
     <label class="drop" for="second-in"><input type="file" id="second-in" accept="image/*"><b>${icon('camera')} Add your new photo of ${esc(pet.name)}</b><span>It is checked on this device and never uploaded.</span></label>
+    <p class="note second-tip">Any phone and any backdrop will do. In a test with 680 people the background of a shelter dog's photo did not change who clicked (Lamb and others, PLOS ONE 2021); what counts is the animal, close and well lit.</p>
     <div id="second-out" role="status">${result}</div>`;
   $('#second-in').addEventListener('change', e => check(e.target.files[0]));
   for (const button of $$('[data-second]', $('#second'))) button.onclick = () => { pet = offered[+button.dataset.second]; render(); };

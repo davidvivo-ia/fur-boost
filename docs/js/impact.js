@@ -8,7 +8,13 @@ import {$, fmt} from './dom.js';
 import {lineChart} from './charts.js';
 
 const BOOST_RM = 60;           // price of one boost in the funds calculator
-const FPX_FEE_RM = 1;          // payment fee per transfer
+// Payment rails: what the shelter loses on each gift. FPX is a flat RM 1; a QR payment is 0.5% of the gift
+// (Touch 'n Go eWallet merchant rate from 1 January 2027); with a partner brand paying the fees nothing is lost.
+const RAILS = {
+  fpx: {label: 'RM 1 per FPX transfer', fee: (gifts, donors) => donors},
+  qr: {label: '0.5% of each QR payment', fee: gifts => 0.005 * gifts},
+  covered: {label: 'paid by a partner brand', fee: () => 0},
+};
 const MATCH_CAP_RM = 300;      // monthly cap of the corporate matching pool
 
 let impact, funnel;
@@ -66,22 +72,26 @@ function renderFunds() {
   $('#fun-c').textContent = `${(sponsorRate * 100).toFixed(1)}%`;
   $('#fun-v').textContent = pct(questRate);
 
-  const donors = 1000 * sponsorRate, gifts = donors * gift, fees = donors * FPX_FEE_RM;
+  const donors = 1000 * sponsorRate, gifts = donors * gift, rail = RAILS[form.r.value], fees = rail.fee(gifts, donors);
   const matched = Math.min(MATCH_CAP_RM, 1000 * questRate * match), net = gifts - fees + matched;
-  const [low, median, high] = funnel.net_to_shelters_rm.map(Math.round);
+  const [low, median, high] = funnel.rails[form.r.value].net_to_shelters_rm.map(Math.round);
+  const lost = gift ? 100 * rail.fee(gift, 1) / gift : 0;
   const axisMax = Math.max(high * 1.15, net * 1.1), at = value => (100 * Math.min(value, axisMax) / axisMax).toFixed(1);
 
   $('#fun-out').innerHTML = `<span class="eyebrow">Reaches shelters each month</span>
     <div class="hero-num">RM ${fmt(net)}</div>
     <p>That funds about <b>${(net / BOOST_RM).toFixed(0)}</b> boosts of RM ${BOOST_RM}.</p>
     <table><tr><td>Sponsor gifts (${donors.toFixed(0)} donors)</td><td class="num">RM ${fmt(gifts)}</td></tr>
-    <tr><td>Payment fees (RM ${FPX_FEE_RM} per FPX transfer)</td><td class="num">− RM ${fmt(fees)}</td></tr>
+    <tr><td>Payment fees (${rail.label})</td><td class="num">− RM ${fmt(fees)}</td></tr>
     <tr><td>Corporate matching pool (capped at RM ${MATCH_CAP_RM})</td><td class="num">RM ${fmt(matched)}</td></tr>
     <tr><td>Hosting and AI inference (static site, model runs in the browser)</td><td class="num">RM 0</td></tr>
     <tr class="total"><td>Reaches shelters each month</td><td class="num">RM ${fmt(net)}</td></tr></table>
     <div class="range" role="img" aria-label="Simulated range: RM ${low} to RM ${high}, median RM ${median}. Your inputs give RM ${fmt(net)}."><i style="left:${at(low)}%;width:${at(high) - at(low)}%"></i><b style="left:${at(net)}%"></b>
       <span class="top" style="left:${at(net)}%">your inputs</span><span style="left:${at(low)}%">RM ${low}</span><span style="left:${at(median)}%">median RM ${median}</span><span style="left:${at(high)}%">RM ${high}</span></div>
-    <p class="note">The band is the range from 20,000 simulated months over the uncertainty in each input (5th to 95th percentile). The 1.6% default is the share of nonprofit website visitors who donate in the M+R Benchmarks study.</p>`;
+    <p class="note">The band is the range from 20,000 simulated months over the uncertainty in each input (5th to 95th percentile). The 1.6% default is the share of nonprofit website visitors who donate in the M+R Benchmarks study.</p>
+    <p class="note" id="fun-rail">${form.r.value === 'covered'
+      ? `<b>Every ringgit of a gift reaches the animal.</b> Covering the fees of these ${donors.toFixed(0)} gifts costs the partner about RM ${fmt(RAILS.fpx.fee(gifts, donors))} a month by FPX or RM ${fmt(RAILS.qr.fee(gifts))} by QR. In a field experiment with 40,000 letters, telling donors that the costs were already paid raised the share who gave from 3.4% to 8.6% (Gneezy, Keenan and Gneezy, Science 2014); that lift is not counted here.`
+      : `A gift of RM ${gift} loses <b>${lost.toFixed(1)}%</b> to this payment fee. ${form.r.value === 'fpx' ? 'Small gifts suffer most from a flat fee: try the QR rail.' : 'Approved NGOs and small merchants are often waived even this.'}`}</p>`;
 }
 
 /** A replay on held-out data: one animal in five gets a boost in every shelter, chosen by five different rules. */

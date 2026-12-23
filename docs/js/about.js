@@ -126,7 +126,29 @@ function renderTraffic(traffic) {
     'It is not an experiment, and a long wait can itself add views, which would hide part of an effect. It is why a boost here pays for a new cover photo before any promotion, and why the main Paw Quest mission is a photo.';
 }
 
-export function initAbout(model, ladder, leakage, audit, twins, tried, traffic) {
+/** Three findings from studies on other platforms, repeated on these listings inside the same rescuer (train/outside.py). */
+function renderOutside(o) {
+  const signed = (points, se) => `${points < 0 ? '−' : '+'}${Math.abs(points).toFixed(1)} points (±${se.toFixed(1)})`, w = o.words.families;
+  const verdict = (points, se) => Math.abs(points) > 2 * se ? 'Holds here' : 'Not seen here';
+  const rows = [
+    ['Words of restriction ("no kids", "only pet") go with a longer wait', signed(w.restriction.points, w.restriction.se), verdict(w.restriction.points, w.restriction.se)],
+    ['Words of risk ("protective", "shy", "aggressive") go with a longer wait', signed(w.risk.points, w.risk.se), verdict(w.risk.points, w.risk.se)],
+    ['Saying who the animal gets along with goes with a shorter wait', signed(w.compatibility.points, w.compatibility.se), verdict(w.compatibility.points, w.compatibility.se)],
+    ['A listing with no adoption fee waits less', signed(o.fee.free_points, o.fee.free_se), verdict(o.fee.free_points, o.fee.free_se)],
+    ['Black animals wait longer', signed(o.colour.black_points, o.colour.black_se), verdict(o.colour.black_points, o.colour.black_se)],
+  ];
+  $('#outside').innerHTML = '<tr><th scope="col">Reported elsewhere</th><th scope="col">Chance of waiting 100+ days, here</th><th scope="col">Verdict</th></tr>' +
+    rows.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join('');
+  const m = o.colour.model, pc = v => `${Math.round(100 * v)}%`;
+  $('#outside-note').textContent = `Studies of shelters in Australia and the United States report each of these; none is from Malaysia, so each was repeated on the PetFinder.my listings, ` +
+    `comparing animals of the same rescuer with the animal held fixed (${o.fee.listings.toLocaleString('en-US')} listings, ${o.fee.rescuers.toLocaleString('en-US')} rescuers; the word rows use the ${o.words.listings.toLocaleString('en-US')} with an English description). ` +
+    `The wording results do not carry over, so the Profile Doctor does not police those words. The fee does: ${o.fee.rescuers_with_both} rescuers list both free and paid animals, and their free ones wait 100+ days less often, ` +
+    `which is why a boost can cover the adoption fee of a paid listing. Black animals wait a little longer, and the model already sees it: it predicts ${(100 * m.black.predicted).toFixed(1)}% for them against ${(100 * m.black.observed).toFixed(1)}% observed, ` +
+    `and a one-in-five budget reaches ${pc(m.black.long_stayers_reached)} of their long-stayers against ${pc(m.other.long_stayers_reached)} for the rest. These are comparisons, not experiments: a rescuer may waive the fee for a different kind of animal.`;
+}
+
+export function initAbout(model, ladder, leakage, audit, twins, tried, traffic, outside) {
+  renderOutside(outside);
   renderAudit(model, audit, twins);
   renderTraffic(traffic);
   renderTried(tried);

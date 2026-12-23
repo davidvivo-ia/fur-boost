@@ -146,6 +146,53 @@ A boost can buy two things: more people seeing a listing, or a better listing. T
 
 So what goes with a shorter wait is the picture, not the views it collected. This is not an experiment, and a long wait can itself add views, which would hide a real effect of visibility; the interval still rules out more than about 1.5 points per ten points of popularity. It is why a boost here starts with a new cover photo, why the main Paw Quest mission is a photo checked on the device, and why the photo picker and Profile Doctor come before any promotion.
 
+### What other studies found, checked here
+
+Published work on shelter listings comes from Australia and the United States. Before borrowing any of it, each claim was
+repeated on the PetFinder.my listings, comparing animals of the same rescuer with the animal held fixed
+(`train/outside.py`, 11,210 listings of 1,812 rescuers; the word rows use the 9,662 with an English description).
+
+| Reported elsewhere | Chance of waiting 100+ days, here | Verdict |
+|---|---|---|
+| Words of restriction ("no kids", "only pet") go with a longer wait ([Nakamura et al. 2019](https://pmc.ncbi.nlm.nih.gov/articles/PMC6680599), 70,733 dogs) | −1.3 points (±4.6) | Not seen here |
+| Words of risk ("protective", "shy") go with a longer wait ([ACM ACI, 38,694 profiles](https://dl.acm.org/doi/full/10.1145/3859975.3859976)) | +2.5 points (±1.7) | Not seen here |
+| Saying who the animal gets along with goes with a shorter wait (same study) | +3.0 points (±2.4) | Not seen here |
+| A listing with no adoption fee waits less ([programmes summarised by Best Friends](https://bestfriends.org/network/resources-tools/reduced-fee-adoptions-why-they-work)) | −4.8 points (±1.9) | Holds here |
+| Black animals wait longer (mixed evidence) | +1.7 points (±0.7) | Holds here, small |
+
+What it changed in the product. The wording results do not carry over, so the Profile Doctor does not police those words.
+The fee result does (361 rescuers list both free and paid animals), so a boost for a paid listing can cover its adoption fee.
+Black animals wait a little longer and the app model already sees it: it predicts 28.0% for them against 28.1% observed, and a
+one-in-five budget reaches 43% of their long-stayers against 44% for the rest. These are comparisons, not experiments: a
+rescuer may waive the fee for a different kind of animal.
+
+### What a gift loses on the way, and how it is asked for
+
+The funds simulation (`train/funnel.py`) keeps FPX at RM 1 per gift as its headline because it is the dearest rail: a RM 10
+gift loses 10% and the median month loses 5% of its gifts. Two cheaper rails are reported on the same simulated months.
+
+| Payment fee | Lost from gifts (median month) | Reaches shelters per 1,000 users (5th, median, 95th percentile) |
+|---|---|---|
+| FPX, RM 1 per gift | 5.0% | RM 261, 485, 809 |
+| QR payment, 0.5% of the gift | 0.5% | RM 267, 499, 835 |
+| A partner brand pays the fees | 0% | RM 268, 500, 838 |
+
+The 0.5% is the merchant rate [Touch 'n Go eWallet announced from 1 January 2027](https://says.com/my/news/tng-ewallet-to-charge-merchants-fee-on-qr-payments),
+which waives approved NGOs; Bank Negara said in 2023 that the large banks keep waiving
+[DuitNow QR](https://www.bnm.gov.my/-/duitnow-qr-payments) for micro and small merchants. Covering every fee would cost a
+partner about RM 15 a month per 1,000 users by FPX and under RM 2 by QR, and it lets the page say that every ringgit reaches
+the animal. In a field experiment with 40,000 letters that message raised the share who gave from 3.4% to 8.6%
+([Gneezy, Keenan and Gneezy, Science 2014](https://rady.ucsd.edu/_files/faculty-research/uri-gneezy/Science-2014-Gneezy-632-5.pdf));
+the simulation does not count that lift, because it was measured on mail in the United States.
+
+The checkout asks for whole things (a deworming dose, a week of food, a vaccination; example prices) with the price underneath,
+and keeps a free amount behind a link. A study with 8,673 participants found that a whole monthly unit raised 57% more than
+asking for cash and that a small daily unit raised less
+([Epperson, reported by the Chronicle of Philanthropy](https://www.philanthropy.com/article/want-57-bigger-gifts-how-you-frame-the-ask-matters-research-shows)).
+When a goal is within RM 50, the card and the checkout offer to finish it; giving rises as a goal gets close
+([Cryder, Loewenstein and Seltman](https://www.cmu.edu/dietrich/sds/docs/loewenstein/GoalGradBeh.pdf)). The receipt says
+plainly that a gift is tax-deductible in Malaysia only through a shelter approved under subsection 44(6).
+
 ### A better photo network that still fits in a browser
 
 Until 23 December 2026 the app read the cover photo with MobileNetV3-small (3.7 MB). `notebook/fur-boost-small-photo-networks.ipynb` (Kaggle GPU, one hour) compares eight networks of 1.5 to 39 million parameters on the same photos, exports each to ONNX with 8-bit weights and checks the exported file against PyTorch. The four best were then put inside the app model, everything else equal (`PHOTO_FEATURES=... python train/app_model_v2.py`).
@@ -208,6 +255,7 @@ The full analysis, end to end: [notebook/fur-boost-analysis.ipynb](notebook/fur-
 3. `python train/baseline.py`, then `python train/export_app.py` (writes `app/longstay.onnx`; copy it to `docs/model/`).
    Then `python train/onnx_to_trees.py docs/model/longstay.onnx docs/model/longstay_trees.json` writes the trees the app scores in JavaScript and checks them against ONNX Runtime.
 4. `python train/botfilter.py` and `python train/funnel.py` rebuild the bot stress test and the funds simulation (no data needed).
+   `python train/outside.py docs/model/outside.json oof.npy` repeats the outside-studies checks (`OOF_OUT=oof.npy python train/app_model_v2.py ...` writes the held-out scores it reads).
    `python train/leakage.py docs/model/leakage.json` rebuilds the random-folds comparison (20 seconds).
    `python train/photo_twins.py emb docs/model/twins.json` rechecks the cover-photo finding without the photos shared with Pawpularity, and `python train/audit.py emb views/clipl_both.npy,views/swinl_both.npy docs/model/audit.json` reruns the full model five ways (it needs the photo views of the every-photo notebook).
 5. Photo models: run `notebook/fur-boost-photo-embeddings.ipynb` and `notebook/fur-boost-small-photo-networks.ipynb` on Kaggle with a GPU and download their outputs to `emb/` (the second gives `adopt_dinos16.npy`, `paw_dinos16.npy` and `dinos16_int8.onnx`, which is the app's `docs/model/photo_backbone.onnx`), then `python train/photo_model.py emb` and `python train/photo_head.py emb data/paw_train.csv docs/model/photo_head.json`.

@@ -64,10 +64,13 @@ function rollOver(pet) {
   }
   render();
 }
-const boostsFor = goal => {
-  const boosts = ['new cover photo', goal >= 120 && 'featured week', goal >= 200 && 'vet check'].filter(Boolean);
-  return boosts;
-};
+const boostsFor = (goal, pet) => ['new cover photo', pet?.Fee > 0 && 'adoption fee covered', goal >= 120 && 'featured week', goal >= 200 && 'vet check'].filter(Boolean);
+
+// A gift is asked for as one whole thing the animal gets, never as a bare amount: in a study with 8,673 people a whole
+// monthly unit raised 57% more than asking for cash, and a small daily unit raised less (Epperson, reported by the
+// Chronicle of Philanthropy). Example prices; each shelter sets its own.
+const UNITS = [[10, 'A deworming dose'], [20, 'A week of food'], [50, 'A vaccination']];
+const FINISH_UNDER = 50;   // a goal this close gets a one-tap "finish it" unit
 
 function render() {
   const funded = store.get('fb_fund', {}), ledger = store.get('fb_ledger', []);
@@ -80,9 +83,10 @@ function render() {
     return `<article class="card pet">${portrait(pet, 'banner')}
       <div class="pet-head"><div><b>${pet.name}</b><small>${pet.Type === 1 ? 'Dog' : 'Cat'} · ${ageText(pet.Age)} · about ${Math.round(pet.days)} days expected</small></div>${chip(pet.risk, `${Math.round(pet.risk * 100)}% · ${riskLevel(pet.risk)}`)}</div>
       <p class="room">${icon('camera')} A better cover photo could take up to <b>${Math.round(pet.room * 100)} points</b> off this estimate.</p>
-      <div class="tags" aria-label="The goal covers extra care and">${boostsFor(goal).map(b => `<span>${b}</span>`).join('')}<span>extra care</span></div>
+      <div class="tags" aria-label="The goal covers extra care and">${boostsFor(goal, pet).map(b => `<span>${b}</span>`).join('')}<span>extra care</span></div>
       <div><div class="goal"><span><b>RM ${fmt(got)}</b> raised</span><span>goal RM ${fmt(goal)}</span></div>
       <div class="meter" role="img" aria-label="RM ${got} of RM ${goal} raised"><i style="width:${Math.min(100, got / goal * 100)}%"></i></div></div>
+      ${got && !done && goal - got <= FINISH_UNDER ? `<p class="finish">${icon('check')} <b>RM ${goal - got}</b> completes ${pet.name}'s goal.</p>` : ''}
       <button class="act" data-pet="${i}" ${done ? 'disabled' : ''}>${done ? `${icon('check')} Fully funded` : `Sponsor ${pet.name}`}</button>
       ${got ? `<button class="ghost" data-home="${i}">${pet.name} went home early</button>` : ''}</article>`;
   }).join('');
@@ -99,9 +103,12 @@ function openCheckout(pet) {
   modal.classList.add('on');
   modal.innerHTML = `<div class="card dialog" role="dialog" aria-modal="true" aria-labelledby="pay-title">
     <h3 id="pay-title">Sponsor ${pet.name}</h3>
-    <p>${pet.name} has a <b>${Math.round(pet.risk * 100)}%</b> chance of waiting more than 100 days. RM ${left} is still needed for a ${boostsFor(goal).join(' + ')} and extra care.</p>
-    <div class="amounts">${[10, 20, 50].map(a => `<button class="amt${a === 20 ? ' on' : ''}" data-amount="${a}">RM ${a}</button>`).join('')}<input id="amt-custom" type="number" min="1" max="1000" placeholder="Other" aria-label="Other amount in RM"></div>
-    <label>Pay with <select id="pay-m"><option>FPX online banking</option><option>DuitNow QR</option><option>Card</option></select></label>
+    <p>${pet.name} has a <b>${Math.round(pet.risk * 100)}%</b> chance of waiting more than 100 days. RM ${left} is still needed for a ${boostsFor(goal, pet).join(' + ')} and extra care.</p>
+    <div class="amounts units">${UNITS.map(([a, unit]) => `<button class="amt${a === 20 ? ' on' : ''}" data-amount="${a}"><b>${unit}</b><small>RM ${a}</small></button>`).join('')}
+      ${left <= FINISH_UNDER && !UNITS.some(([a]) => a === left) ? `<button class="amt finish" data-amount="${left}"><b>Finish ${pet.name}'s goal</b><small>RM ${left}</small></button>` : ''}</div>
+    <details class="other"><summary>Give another amount</summary><input id="amt-custom" type="number" min="1" max="1000" placeholder="RM" aria-label="Other amount in RM"></details>
+    <p class="note">Example prices: each shelter sets what a unit costs.</p>
+    <label>Pay with <select id="pay-m"><option>DuitNow QR</option><option>FPX online banking</option><option>Card</option></select></label>
     <p class="note">If ${pet.name} goes home before the money is used, what is left moves to the next longest-waiting animal of the same shelter, and the ledger shows it.</p>
     <p class="note">${icon('lock')} Sandbox checkout: no real money moves. In production the payment goes straight to the shelter's own account; Fur Boost never holds funds.</p>
     <p id="pay-err" role="alert"></p>
@@ -143,6 +150,7 @@ function openCheckout(pet) {
     store.set('fb_fund', funded); store.set('fb_ledger', ledger);
     $('.dialog', modal).innerHTML = `<h3>Thank you!</h3><p>Receipt <b>${id}</b>: RM ${amount} for ${pet.name} (sandbox, no real charge).</p>
       <p>${funded[pet.name] >= goal ? `${pet.name} is now fully funded.` : `RM ${goal - funded[pet.name]} to go for ${pet.name}.`}</p>
+      <p class="note">This sandbox issues no tax receipt. In Malaysia a cash gift is deductible, up to 10% of the donor's aggregate income, only when the shelter that receives it is approved by LHDN under subsection 44(6) and issues an official receipt.</p>
       <p class="note">Share it: “I just sponsored ${pet.name}, a ${pet.Type === 1 ? 'dog' : 'cat'} who needs a little extra help to find a home. Join me on Fur Boost.”</p>
       <div class="actions"><button class="act" id="pay-x">Done</button></div>`;
     $('#pay-x').onclick = close;

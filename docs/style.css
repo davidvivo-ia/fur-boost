@@ -402,3 +402,13 @@ body { background:
 @media (max-width: 560px) { .second-head { grid-template-columns: 1fr; } }
 .second-pick { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .6rem; }
 .second-pick .on { border-color: var(--brand-ink); background: var(--brand-tint); }
+
+/* Sponsor checkout: gifts are asked for as whole units, with the price underneath */
+.amounts.units .amt { display: grid; gap: .1rem; text-align: left; flex: 1 1 9rem; }
+.amounts.units .amt small { font-weight: 400; color: var(--ink-2); }
+.amounts.units .amt.on small { color: inherit; }
+.other { margin: 0 0 .8rem; font-size: .9rem; }
+.other summary { cursor: pointer; color: var(--ink-2); min-height: 32px; }
+.other input { margin-top: .4rem; max-width: 9rem; }
+.finish { margin: 0; font-size: .9rem; }
+.second-tip { margin: .5rem 0 0; }
