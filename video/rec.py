@@ -19,7 +19,7 @@ async def scene(p, s):
     ct = asyncio.create_task(cap())
     k = s['kind']
     if k == 'slide':
-        await pg.goto(f"http://localhost:8767/slides.html#{s['id']}"); state['on'] = True; await pg.wait_for_timeout(d)
+        await pg.goto(f"http://localhost:8767/slides.html#{s['id']},{s['dur']:.1f}"); state['on'] = True; await pg.wait_for_timeout(d)
     else:
         await pg.goto('http://localhost:8765/' + ('' if k == 'sponsor' else '#doctor')); await pg.wait_for_selector('#home-kpi .stat', state='attached', timeout=20000)
         await pg.add_style_tag(content='html{scroll-behavior:smooth} body{zoom:1.3}'); await pg.wait_for_timeout(300); state['on'] = True
@@ -34,15 +34,20 @@ async def scene(p, s):
             await pg.evaluate("document.querySelector('#sp-ledger').scrollIntoView({block:'center'})")
             await pg.wait_for_timeout(max(800, d - 16200))
         elif k == 'doctor':
-            await pg.wait_for_timeout(2600)
-            await pg.click('#examples button >> nth=0'); await pg.wait_for_timeout(2400)          # an example fills the form
-            await pg.fill('[name=photos]', '5'); await pg.wait_for_timeout(700)
-            await pg.click('[name=desc]'); await pg.fill('[name=desc]', '')
-            await pg.type('[name=desc]', 'Gentle old boy who loves a slow walk. Toilet trained, great with kids.', delay=14)
-            await pg.wait_for_timeout(1300)                                    # the dock shows the new risk while typing
+            # Coco's listing as the demo shelter holds it, so the story follows one animal
+            await pg.evaluate("""() => { const F = document.querySelector('#pf'), f = {name:'Coco',Type:1,Age:24,Breed1:307,Gender:2,Color1:1,MaturitySize:2,FurLength:2,Health:1,Quantity:1,Fee:0,State:41326,photos:1,videos:0,rescuer_listings:12};
+                for (const [k, v] of Object.entries(f)) F.elements[k].value = v; F.elements.vacc_yes.checked = true;
+                F.elements.desc.value = 'Coco is a gentle two-year-old girl. She was found near a market and has lived at the shelter since.';
+                F.elements.desc.dispatchEvent(new Event('input', {bubbles: true})); F.dispatchEvent(new Event('input', {bubbles: true})); }""")
+            await pg.wait_for_timeout(3200)
+            await pg.evaluate("document.querySelector('[name=desc]').scrollIntoView({block:'center'})"); await pg.wait_for_timeout(900)
+            await pg.click('[name=desc]'); await pg.keyboard.press('Control+End')
+            await pg.keyboard.type(' House trained and great with kids. Vaccinated. Come and meet her any weekend.', delay=22)
+            await pg.wait_for_timeout(1200)                                    # the dock shows the new risk while typing
             await pg.click('#risk-dock')
-            await pg.wait_for_timeout(max(800, d - 9500))
+            await pg.wait_for_timeout(max(800, d - 8400))
         elif k == 'photo':
+            await pg.click('#examples button >> nth=1')                        # a cat, to match the photos
             await pg.evaluate("document.querySelector('#photo-tool').scrollIntoView({block:'start'})"); await pg.wait_for_timeout(1500)
             await pg.set_input_files('#ph-in', PHOTOS); await pg.wait_for_selector('.ph', timeout=60000); await pg.wait_for_timeout(300)
             await pg.evaluate("document.querySelector('#ph-out').scrollIntoView({block:'start'})")
@@ -63,10 +68,11 @@ async def scene(p, s):
             await pg.wait_for_timeout(max(800, d - 11800))
         elif k == 'impact':
             await pg.click('nav button[data-tab=impact]'); await pg.wait_for_timeout(700)
-            await pg.evaluate("document.querySelector('#fun').previousElementSibling.scrollIntoView({block:'start'})"); await pg.wait_for_timeout(6500)
+            await pg.evaluate("document.querySelector('#alloc').closest('.card').previousElementSibling.scrollIntoView({block:'start'})"); await pg.wait_for_timeout(8500)
+            await pg.evaluate("document.querySelector('#fun').previousElementSibling.scrollIntoView({block:'start'})"); await pg.wait_for_timeout(4500)
             for v in ('2.4', '1.6'):
                 await pg.evaluate("v => { const e = document.querySelector('#fun [name=c]'); e.value = v; e.dispatchEvent(new Event('input', {bubbles: true})); }", v); await pg.wait_for_timeout(2200)
-            await pg.wait_for_timeout(max(800, d - 11800))
+            await pg.wait_for_timeout(max(800, d - 18300))
     state['stop'] = True; await ct; await ctx.close()
     with open(fdir + '/list.txt', 'w') as f:
         for i in range(len(times)):

@@ -2,55 +2,55 @@
  {
   "id": "s1",
   "kind": "slide",
-  "text": "On PetFinder dot my, more than one in four listed pets is still waiting for a home after one hundred days. Shelters can't help every animal at once, and donors give more to one named animal with a clear goal. Fur Boost finds the long-stayers on day one, and turns that into funding.",
-  "dur": 17.966666666666665
+  "text": "This is Coco. She is two years old, healthy, and friendly. And on the very day she is listed, there is already a fifty five percent chance that she will still be waiting after one hundred days. Nobody at her shelter knows that yet. What if they did?",
+  "dur": 15.044
  },
  {
   "id": "s2",
   "kind": "slide",
-  "text": "We trained on fifteen thousand real adoption records, and validated by rescuer, so no shelter is ever in both training and test. The model reads the form, the description, and the cover photo, right in the browser, and it is well calibrated. And it pays off. With the same budget, inside the same shelter, it reaches almost one point nine times more true long-stayers than choosing at random. Offline, a larger model that looks at every photo reaches zero point eight two.",
-  "dur": 30.526
+  "text": "This is Fur Boost, built for PetFinder dot my. More than one in four listed pets waits over one hundred days. We trained on fifteen thousand real adoption records, and tested only on rescuers the model had never seen. The model inside the app scores zero point seven eight. A larger one, that looks at every photo, scores zero point eight two.",
+  "dur": 22.126666666666665
  },
  {
   "id": "s3",
-  "kind": "sponsor",
-  "text": "Here is the fundraising flow. Sponsor a Long-Stayer ranks a shelter's animals each week, and prices every goal from the model. A supporter picks an amount, pays by online banking, QR, or card, and gets a receipt. Every ringgit appears in a public ledger and goes straight to the shelter. Payments are sandboxed in this demo.",
-  "dur": 20.932
+  "kind": "doctor",
+  "text": "Coco's shelter opens Profile Doctor. It reads the form, the description, and the cover photo, right in the browser. The risk updates live. It shows what moves the estimate, and which edits to try.",
+  "dur": 13.166666666666666
  },
  {
   "id": "s4",
-  "kind": "doctor",
-  "text": "Profile Doctor is the premium tool for shelters. Pick an example, or type a listing. The risk updates live, reading the form and the words of the description. It shows what moves the estimate, and suggests edits to try.",
-  "dur": 14.788
+  "kind": "photo",
+  "text": "The cover photo picker scores several photos of the same pet, on the device. It flags dark or blurry shots, and suggests which one to lead with.",
+  "dur": 9.902666666666667
  },
  {
   "id": "s5",
-  "kind": "photo",
-  "text": "The cover photo picker scores several photos of the same pet, right on the device. It flags dark or blurry shots, suggests which one to lead with, and feeds that cover into the risk estimate.",
-  "dur": 12.633333333333333
+  "kind": "sponsor",
+  "text": "Then, the funding. Sponsor a Long-Stayer ranks the shelter's animals, with Coco at the top. Her goal is priced from the animal, not from the listing, so a worse listing can never ask for more. A supporter gives fifty ringgit, and gets a receipt. Every ringgit shows in a public ledger. And if Coco goes home early, what is left moves to the next animal in line.",
+  "dur": 22.638666666666666
  },
  {
   "id": "s6",
-  "kind": "slide",
-  "text": "Why edits to try, and not promises? Listings with more photos do wait less. But inside the same rescuer, that gap vanishes. What is in the cover photo is different. A more appealing cover goes with a four point lower risk, even inside the same rescuer. So Fur Boost builds in an A B test to measure it.",
-  "dur": 19.758666666666667
+  "kind": "quest",
+  "text": "Paw Quest turns attention into action. A sponsor's matching pool pays only for verified actions. We stress tested the bot filter, and we show where it fails. So a daily cap and verification protect the money.",
+  "dur": 14.126666666666667
  },
  {
   "id": "s7",
-  "kind": "quest",
-  "text": "Paw Quest turns attention into action. A sponsor's matching pool pays only for verified actions. We stress-tested the bot filter, and we show where it fails. Cheap scripts are stopped. Careful ones are not. So a daily cap and verification protect the money.",
-  "dur": 17.006666666666668
+  "kind": "slide",
+  "text": "Can you trust the numbers? We attacked our own. Keep rescuers who share photos together: zero point eight two barely moves. Shuffle the photos between listings: the gain disappears, as it should. Set one rescuer in five aside, and score them once: zero point eight oh. And one honest surprise. More photos do not help. A better cover photo does: four points less risk, even inside the same rescuer.",
+  "dur": 24.196
  },
  {
   "id": "s8",
   "kind": "impact",
-  "text": "What does it raise? At a typical donor rate, one thousand monthly users send about four hundred and ninety ringgit to shelters. The running cost is zero, because everything, including the A I, runs in the visitor's browser.",
-  "dur": 14.212
+  "text": "What does it buy? Of every thousand ringgit in boosts, three hundred and twenty five reach a pet that really waited, against one hundred and seventy five at random. One thousand monthly users send about four hundred and ninety ringgit to shelters. And the running cost is zero, because everything runs in the visitor's browser.",
+  "dur": 19.609333333333332
  },
  {
   "id": "s9",
   "kind": "slide",
-  "text": "Fur Boost is open source, with public code and notebooks that rebuild every number. Find the pets who will wait the longest, fund the help they need, and get them home sooner.",
-  "dur": 11.118666666666666
+  "text": "Fur Boost is open source, with public notebooks that rebuild every number. Find the pets like Coco on day one. Fund the help they need. And get them home sooner.",
+  "dur": 10.862666666666666
  }
 ]
