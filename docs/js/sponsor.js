@@ -133,6 +133,7 @@ function openPledge(pet) {
     <p>${pet.name}'s shelter asks <b>RM ${pet.Fee}</b> from the adopter. You can take that on, so ${pet.name} is listed as free to adopt.</p>
     <ul class="pledge"><li>${icon('check')} You pay <b>only on the day ${pet.name} is adopted</b>. No adoption, no charge.</li>
     <li>${icon('check')} The shelter still receives its fee, from you instead of the adopter.</li>
+    <li>${icon('check')} The shelter meets and screens the adopter exactly as before. Only who pays the fee changes.</li>
     <li>${icon('check')} Nothing is left over to move or refund.</li></ul>
     <p class="note">In PetFinder.my's past listings, animals of the same rescuer listed with no fee were still waiting after 100 days less often. That is a comparison, not an experiment; the table in How it works has the figures and their limits.</p>
     <p class="note">${icon('lock')} Sandbox: no real money moves and no card is stored.</p>

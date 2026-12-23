@@ -161,6 +161,7 @@ async def run(browser, width, height, mobile):
         await fee_button.click()
         dialog = await text('#modal')
         check(f'{label}: the pledge says it is charged only on adoption and is not an experiment', 'only on the day' in dialog and 'not an experiment' in dialog, dialog[:200])
+        check(f'{label}: the pledge keeps the shelter\'s screening of the adopter', 'screens the adopter exactly as before' in dialog, dialog[:300])
         await page.click('#pay-go'); await page.click('#pay-x')
         cards, ledger = await text('#sp-list'), await text('#sp-ledger')
         check(f'{label}: a pledge makes the animal free to adopt and moves no money', 'Free to adopt' in cards and 'Not charged yet' in ledger and await raised() == before_raised, ledger[:200])
