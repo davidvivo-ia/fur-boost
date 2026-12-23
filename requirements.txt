@@ -1,0 +1,19 @@
+# Versions installed on the machine that ran train/headline.py (Python 3.13.18), limited to what the train/ scripts import.
+# pip install -r requirements.txt
+numpy==2.5.3
+pandas==3.0.5
+scipy==1.18.1
+scikit-learn==1.10.0
+lightgbm==4.7.0
+catboost==1.2.10        # train/full_model.py
+joblib==1.6.0           # train/full_model.py
+onnx==1.23.2            # train/onnx_to_trees.py, train/export_app.py
+onnxruntime==1.29.0     # train/onnx_to_trees.py, train/export_app.py
+onnxmltools==1.17.0     # model export in train/app_model_v2.py, train/export_app.py
+skl2onnx==1.21.0        # needed by onnxmltools
+pillow==13.0.0.post1    # notebook cells written by train/make_nb*.py
+nbformat==5.11.1        # train/make_nb*.py
+matplotlib==3.11.2      # notebook cells written by train/make_nb*.py
+ipython==9.19.1         # notebook cells written by train/make_nb*.py
+# Not installed on this machine, so not pinned here: torch, torchvision and timm, imported only by the notebook cells that
+# train/make_nb_img.py, make_nb_views.py, make_nb_small.py and make_nb_cover.py write (photo embeddings, run on Kaggle with a GPU).

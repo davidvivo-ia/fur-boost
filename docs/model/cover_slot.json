@@ -1,0 +1,37 @@
+{
+ "source": "private Kaggle GPU run of notebook/fur-boost-cover-swap.ipynb, section 3 (version 2, 8,709 s, finished 23 Dec 2026); figures typed from its log",
+ "unit": "points of chance of waiting 100+ days per standard deviation of the photo's score, inside the same rescuer; standard errors in se",
+ "listings": 6518,
+ "heads": {
+  "covers": {
+   "cover": {"points": 5.81, "se": 1.03},
+   "second": {"points": 1.95, "se": 0.68},
+   "third": {"points": 1.77, "se": 0.73},
+   "cover_minus_second": {"points": 3.86, "se": 1.33},
+   "second_minus_third": {"points": 0.18, "se": 1.06}
+  },
+  "second photos": {
+   "cover": {"points": 5.61, "se": 0.97},
+   "second": {"points": 1.58, "se": 0.70},
+   "third": {"points": 1.61, "se": 0.73},
+   "cover_minus_second": {"points": 4.03, "se": 1.26},
+   "second_minus_third": {"points": -0.02, "se": 1.10}
+  },
+  "third photos": {
+   "cover": {"points": 5.09, "se": 0.96},
+   "second": {"points": 1.17, "se": 0.70},
+   "third": {"points": 3.03, "se": 0.79},
+   "cover_minus_second": {"points": 3.92, "se": 1.22},
+   "second_minus_third": {"points": -1.86, "se": 1.13}
+  }
+ },
+ "reliability": {
+  "against": "the mean score of the listing's photos 4 and later",
+  "listings": 4667,
+  "slots": {
+   "cover": {"r": 0.691, "low": 0.676, "high": 0.706},
+   "second": {"r": 0.674, "low": 0.658, "high": 0.690},
+   "third": {"r": 0.698, "low": 0.683, "high": 0.713}
+  }
+ }
+}

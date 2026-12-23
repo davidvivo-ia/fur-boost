@@ -166,7 +166,7 @@ function ratioInterval(r) {
   return A > 0 && root >= 0 ? [(-B - root) / (2 * A), (-B + root) / (2 * A)] : [0, Infinity];
 }
 
-/** Is the slot special or is the cover a cleaner measurement? The score fitted on covers and on the other photos (train/cover_check.py). */
+/** The earlier, weaker check of slot against measurement: the score fitted on covers and on the other photos (train/cover_check.py). */
 function renderCoverCheck(check) {
   const signed = e => `${e.points < 0 ? '−' : '+'}${Math.abs(e.points).toFixed(1)} (±${e.se.toFixed(1)})`, rows = [], all = [];
   for (const [network, heads] of Object.entries(check.networks)) {
@@ -178,10 +178,34 @@ function renderCoverCheck(check) {
   }
   $('#cover-check').innerHTML = '<tr><th scope="col">Photo score</th><th scope="col">Compared</th><th scope="col">Cover</th><th scope="col">Other photos</th><th scope="col">Cover minus others</th></tr>' + rows.join('');
   const clear = all.filter(e => Math.abs(e.points) > 2 * e.se).length;
-  $('#cover-check-note').textContent = 'A check with the features kept on a laptop: the embedding of each cover and the mean embedding of the listing\'s other photos. ' +
+  $('#cover-check-note').textContent = 'An earlier, weaker check with the features kept on a laptop: the embedding of each cover and the mean embedding of the listing\'s other photos. ' +
     'The long-stay photo score was fitted twice, on covers (as in the app) and on the other photos, and each version scored both. A special slot would favour the cover whichever photos trained the score. ' +
     'The result is mixed. Against the mean of the other photos the cover has no edge with either score. With exactly two photos, one against one, the cover is ahead when the score is fitted on covers, and less so or not at all when it is fitted on the other photos. ' +
-    `${clear ? `${clear} of these ${all.length} differences is` : `None of these ${all.length} differences is`} clear of its noise, so this fits a cleaner measurement as well as a special slot and settles neither. Points of long-stay risk per standard deviation, inside the same rescuer.`;
+    `${clear ? `${clear} of these ${all.length} differences is` : `None of these ${all.length} differences is`} clear of its noise, so on its own this check settles neither. The larger test in the next table rules out two explanations this one could not: the fit on covers and a cleaner measurement of the cover. Points of long-stay risk per standard deviation, inside the same rescuer.`;
+}
+
+/**
+ * The slot test (notebook/fur-boost-cover-swap.ipynb, section 3): the scoring head fitted on each of the first three slots in turn,
+ * and how well each slot's score agrees with the listing's later photos.
+ */
+function renderCoverSlot(slot) {
+  const signed = e => `${e.points < 0 ? '−' : '+'}${Math.abs(e.points).toFixed(2)} (±${e.se.toFixed(2)})`, count = n => n.toLocaleString('en-US');
+  const heads = Object.entries(slot.heads), {slots, listings, against} = slot.reliability, by = slot.heads;
+  const agreement = s => `${s.r.toFixed(3)} (${s.low.toFixed(3)} to ${s.high.toFixed(3)})`;
+  $('#cover-slot').innerHTML = '<tr><th scope="col">Scoring head fitted on</th><th scope="col">Cover</th><th scope="col">Second photo</th><th scope="col">Third photo</th><th scope="col">Cover minus second</th><th scope="col">Second minus third</th></tr>' +
+    heads.map(([name, v]) => `<tr><td>Head fitted on ${esc(name)}</td><td>${signed(v.cover)}</td><td>${signed(v.second)}</td><td>${signed(v.third)}</td><td><b>${signed(v.cover_minus_second)}</b></td><td>${signed(v.second_minus_third)}</td></tr>`).join('') +
+    `<tr class="group"><th colspan="6" scope="rowgroup">How well each slot is measured (${count(listings)} listings with four or more photos)</th></tr>` +
+    `<tr><td>Correlation of the slot's score with ${esc(against)} (95% interval)</td><td>${agreement(slots.cover)}</td><td>${agreement(slots.second)}</td><td>${agreement(slots.third)}</td><td colspan="2">not a weight, so no difference is taken</td></tr>`;
+  const gaps = heads.map(([, v]) => v.cover_minus_second.points.toFixed(2)), r = Object.values(slots).map(s => s.r.toFixed(2));
+  $('#cover-slot-note').textContent = `A larger test of the same question, on the ${count(slot.listings)} listings with three or more photos. The scoring head was fitted three times, on covers, on second photos and on third photos, and each version scored all three slots. ` +
+    `The cover-minus-second gap stays near ${Math.round(by['second photos'].cover_minus_second.points)} points whichever slot the head was fitted on (${gaps[0]}, ${gaps[1]} and ${gaps[2]}), so the gap does not come from fitting the head on covers. ` +
+    `The three slots are also measured about equally well: the scores of the cover, the second and the third photo correlate ${r[0]}, ${r[1]} and ${r[2]} with ${against}, so the gap does not come from a cleaner measurement of the cover. ` +
+    `One wrinkle: with the head fitted on third photos, the third photo's own weight rises to ${by['third photos'].third.points.toFixed(1)}, from ${by.covers.third.points.toFixed(1)} and ${by['second photos'].third.points.toFixed(1)} with the other two heads, ` +
+    `as expected when a head is tested on the photos it was fitted on. For the same reason the cover's weight with the head fitted on covers (${by.covers.cover.points.toFixed(2)}) is likely somewhat inflated too; ` +
+    `the gap measured with the head fitted on second photos (${gaps[1]}) is free of that for the cover. ` +
+    'This is still a comparison, not an experiment: rescuers choose their cover, so a cover may differ from the other photos in ways no score sees. ' +
+    'Only the proposed experiment, the best-scoring photo first on a random half of listings, can show whether moving a photo to the front shortens the wait. ' +
+    `Points of long-stay risk per standard deviation of the photo's score, inside the same rescuer, ± one standard error. Source: ${slot.source}.`;
 }
 
 /** The cover slot: each animal's cover against its own second and third photo (notebook/fur-boost-cover-swap.ipynb). */
@@ -203,9 +227,9 @@ function renderCover(c, baseRate) {
     `The cover's score is the stronger predictor: it differs from the second by ${r.cover_minus_second.points.toFixed(1)} points (±${r.cover_minus_second.se.toFixed(1)}), and the second counts like the third. ` +
     `How much stronger is uncertain: the ratio is ${(r.cover.points / r.second.points).toFixed(1)}, with a 95% interval from ${lowRatio.toFixed(1)} to ${Math.round(highRatio)}; with the appeal score the pattern is weaker; ` +
     `and over the ${risk.two_plus.listings.toLocaleString('en-US')} listings with two or more photos the cover (${risk.two_plus.cover.points.toFixed(1)}) counts the same as the average of the other photos (${risk.two_plus.others.points.toFixed(1)}). ` +
-    'So the data cannot tell a special first slot from a cover that is simply a cleaner measurement of the animal, because rescuers tend to lead with the photo that shows it best. The second table is a check of that. ' +
+    'On its own this table cannot tell a special first slot from a score that was fitted on covers or a cover that is simply a cleaner measurement of the animal. The two tables below test that. ' +
     `Only ${Math.round(100 * risk.cover_is_own_best_share)}% of listings lead with their best-scoring photo. If the slot is what matters, moving it to the front is worth at most the cover-minus-second figure times the gap between the two photos: ` +
-    `about ${typical.toFixed(1)} points for the median listing and ${mean.toFixed(1)} on average. That is small, it costs nothing, and it is an upper estimate twice over: the best of several noisy scores always looks further ahead than it is, and if the cover is only a cleaner measurement the gain is nothing. ` +
+    `about ${typical.toFixed(1)} points for the median listing and ${mean.toFixed(1)} on average. That is small, it costs nothing, and it is an upper estimate twice over: the best of several noisy scores always looks further ahead than it is, and if the gap reflects how rescuers choose their cover and not the slot, the gain is nothing. ` +
     `It is a comparison, not an experiment, and only an experiment can settle it. It is cheap for PetFinder.my to run: among listings whose cover is not their best-scoring photo, put that photo first on a random half and compare who is still waiting after 100 days. ` +
     `With ${Math.round(100 * baseRate)}% waiting that long, a gain of ${mean.toFixed(1)} points needs about ${perArm(mean).toLocaleString('en-US')} listings in each half to be seen four times out of five, and a gain of 1 point about ${perArm(1).toLocaleString('en-US')}.`;
 }
@@ -299,6 +323,22 @@ function part(name, files, render, more = []) {
   [name, ...more].forEach(id => finishTable($(`#${id}`)));
 }
 
+/**
+ * Adds the slot test after the earlier check and fills it from model/cover_slot.json, which only this screen reads.
+ * When the file fails, the table says so and the rest of the screen is untouched.
+ */
+function initCoverSlot() {
+  $('#cover-check-note').insertAdjacentHTML('afterend', '<div class="scroll" tabindex="0" role="region" aria-label="The cover slot with the score fitted on each slot, table">' +
+    '<table id="cover-slot" class="cards"></table></div><p class="note" id="cover-slot-note"></p>');
+  fetch('model/cover_slot.json')
+    .then(response => response.ok ? response.json() : Promise.reject(new Error(`model/cover_slot.json: HTTP ${response.status}`)))
+    .catch(error => {
+      console.warn(error);
+      return null;
+    })
+    .then(slot => part('cover-slot', [slot], () => renderCoverSlot(slot)));
+}
+
 /** The contents chips and the "Back to contents" links scroll inside the tab; the address stays on the tab, so Back and reload still work. */
 function initContents() {
   $('#about').addEventListener('click', e => {
@@ -337,6 +377,7 @@ export function initAbout(model, checks, coverSwap, baseRate) {
   part('audit', [audit, twins], () => renderAudit(model, audit, twins));
   part('traffic', [traffic], () => renderTraffic(traffic), ['traffic-limits']);
   part('cover-check', [coverCheck], () => renderCoverCheck(coverCheck));
+  initCoverSlot();
   part('levers', [levers], () => renderLevers(levers, coverSwap), ['fee-check']);
   part('outside', [outside], () => renderOutside(outside));
   part('tried', [tried], () => renderTried(tried));
