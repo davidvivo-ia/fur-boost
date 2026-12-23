@@ -100,6 +100,21 @@ The first row is this rerun on a laptop; the Kaggle run behind the published tab
 - **What the rescuer is worth.** Knowing nothing about the rescuer costs 0.025. The listing count is taken over the whole table, so for an early listing it includes animals posted later; a live platform would only know the count up to today. In the app model the same input is worth 0.019 (AUC 0.758 without it) and nothing inside a shelter, where every animal has the same count: the reach with a 20% budget stays at 1.86×.
 - **Shared photos.** 1,663 cover photos also appear among the 9,912 Pawpularity photos that train the appeal score. Retrained without them, one standard deviation of appeal still goes with −4.0 points of long-stay risk inside the same rescuer (se 0.5; −4.0 before), and −3.8 when those listings are left out as well. The app's risk model does not use Pawpularity.
 
+### What we tried and did not keep
+
+A model that is tuned until the score stops rising reports its luck as skill. So every idea below was run once on the published folds, compared with the same model without it, and kept only if the gain was more than twice its noise (resampling whole rescuers 300 times). `TRIED=1 python train/full_model.py emb docs/model/tried.json` reruns the log in about 6 minutes.
+
+| Idea | AUC | Gain | Noise (1 SE) | Kept |
+|---|---|---|---|---|
+| Baseline: one slow LightGBM on the published inputs | 0.818 | | | |
+| Five questions per view instead of three (also "same day" and "within a month") | 0.819 | +0.001 | 0.001 | No |
+| Plus a small neural net and nearest neighbours on the photos | 0.819 | +0.001 | 0.001 | No |
+| Three seeds averaged | 0.818 | +0.000 | 0.001 | No |
+| Extra-random trees, more of them | 0.818 | −0.000 | 0.003 | No |
+| Blend with a model of the full 0 to 4 speed scale | 0.817 | −0.001 | 0.003 | No |
+
+None passed, so the published model is unchanged. The only lever that moved the app model is the size of the photo network: with the same design, MobileNetV3-small on the cover gives 0.777, MobileNetV3-large 0.778, ConvNeXt-tiny 0.782 and CLIP ViT-L 0.793. A CLIP-type network small enough for a browser is the next step worth its cost.
+
 ### Where RM 1,000 of boosts lands
 
 A replay on the held-out predictions (5,972 listings in 200 shelters with 10 or more listings): each shelter boosts one animal in five, chosen by five rules.

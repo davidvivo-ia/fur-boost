@@ -1,5 +1,5 @@
 /** How it works: the model's headline numbers, its calibration chart, the ladder from the form-only model to the full one, where it is weaker, and two checks on the score. */
-import {$} from './dom.js';
+import {$, esc} from './dom.js';
 import {lineChart} from './charts.js';
 
 const auc = value => value.toFixed(3);
@@ -103,8 +103,19 @@ function renderAudit({meta}, audit, twins) {
     `${points(t[1])} of long-stay risk inside the same rescuer (${points(t[0])} before), and ${points(t[2])} when those listings are left out as well.`;
 }
 
-export function initAbout(model, ladder, leakage, audit, twins) {
+/** Ideas that were tried on the same folds and not adopted, each with its gain and the noise of that gain. */
+function renderTried(tried) {
+  const signed = v => (v < 0 ? '−' : '+') + Math.abs(v).toFixed(3);
+  $('#tried').innerHTML = '<tr><th scope="col">Idea</th><th scope="col">AUC</th><th scope="col">Gain</th><th scope="col">Noise (1 SE)</th><th scope="col">Kept</th></tr>' +
+    tried.tried.map(t => `<tr><td>${esc(t.change[0].toUpperCase() + t.change.slice(1))}</td><td>${t.auc.toFixed(3)}</td><td>${signed(t.gain)}</td><td>${t.se.toFixed(3)}</td><td>${t.adopted ? 'Yes' : 'No'}</td></tr>`).join('');
+  $('#tried-note').textContent = `Each idea was run once on the published folds and compared with the same model without it (AUC ${tried.base_auc.toFixed(3)} for one LightGBM). ` +
+    'The noise comes from resampling whole rescuers 300 times. The rule was set before looking: keep an idea only if it gains more than twice its noise. ' +
+    `${tried.tried.filter(t => t.adopted).length} of ${tried.tried.length} passed, so the published model stays as it is and no number here was picked for looking best.`;
+}
+
+export function initAbout(model, ladder, leakage, audit, twins, tried) {
   renderAudit(model, audit, twins);
+  renderTried(tried);
   renderCalibration(model);
   renderLadder(model, ladder);
   renderSubgroups(model);

@@ -45,6 +45,7 @@ FOLDS = SPLITS['GroupKFold']                       # the folds behind every numb
 #   HOLDOUT        .npy with a boolean per listing: train on the rest, score these listings once
 #   NO_RESCUER     leave out everything the model knows about the rescuer (listing count and shelter profile)
 #   SHUFFLE_PHOTOS give every listing the photos of another, random listing (the photo gain must disappear)
+#   TRIED          log of ideas that were tried and rejected: write each one's gain and its standard error and stop
 #   AUDIT          write the three main rungs for this setting to the output file and stop
 split_g = np.load(os.environ['SPLIT_GROUPS']) if os.environ.get('SPLIT_GROUPS') else g
 if os.environ.get('SPLIT_GROUPS'): FOLDS = list(GroupKFold(5).split(d, y, split_g))
@@ -128,11 +129,24 @@ if os.environ.get('SHUFFLE_PHOTOS'):
 TARGETS = {'long': y, 'fast': (spd <= 1).astype(int), 'slow': (spd >= 3).astype(int)}     # 100+ days, within a week, more than a month
 L1 = {f'text_{k}': (T, 0.5, t) for k, t in TARGETS.items()} | {f'photo_{k}': (emb[0], C_PHOTO, t) for k, t in TARGETS.items()}
 for i, e in enumerate(emb[1:], 2): L1[f'photo{i}_long'] = (e, C_PHOTO, y)
+if os.environ.get('TRIED'):                                  # extra level-1 scores, only for the log of rejected ideas
+    MORE = {'day': (spd == 0).astype(int), 'month': (spd <= 2).astype(int)}; PUBLISHED = list(L1)
+    L1 |= {f'text_{k}': (T, 0.5, t) for k, t in MORE.items()} | {f'photo_{k}': (emb[0], C_PHOTO, t) for k, t in MORE.items()}
+    for i, e in enumerate(emb[1:], 2): L1 |= {f'photo{i}_{k}': (e, C_PHOTO, t) for k, t in (TARGETS | MORE).items() if k != 'long'}
+    QUESTIONS = list(L1); L1 |= {'photo_mlp': (emb[0], None, y), 'photo_knn': (emb[0], None, y)}
 NAMES = list(L1); TEXT = [i for i, n in enumerate(NAMES) if n.startswith('text')]
 
 
 def fit_pred(name, tr, te):
-    M, C, t = L1[name]; return LogisticRegression(C=C, max_iter=400).fit(M[tr], t[tr]).predict_proba(M[te])[:, 1]
+    M, C, t = L1[name]
+    if C is not None: return LogisticRegression(C=C, max_iter=400).fit(M[tr], t[tr]).predict_proba(M[te])[:, 1]
+    # the two non-linear photo heads tried by TRIED: 64 principal components, then a small neural net or the 50 nearest photos
+    from sklearn.decomposition import PCA
+    from sklearn.neural_network import MLPClassifier
+    pc = PCA(64, random_state=0).fit(M[tr]); a, b = pc.transform(M[tr]), pc.transform(M[te])
+    if name.endswith('_mlp'): return MLPClassifier((64,), alpha=1.0, max_iter=60, random_state=0).fit(a, t[tr]).predict_proba(b)[:, 1]
+    a /= np.linalg.norm(a, axis=1, keepdims=True); b /= np.linalg.norm(b, axis=1, keepdims=True)
+    return t[tr][np.argpartition(-(b @ a.T), 50, axis=1)[:, :50]].mean(1)
 
 
 def level1(folds):
@@ -188,6 +202,28 @@ if os.environ.get('AUDIT'):
     full = out['full model: slower LightGBM + CatBoost, ranks averaged']
     json.dump({'rungs': rungs, 'n': int(len(te)), 'rescuers': int(pd.Series(g[te]).nunique()), 'groups': int(pd.Series(split_g).nunique())}, open(OUT, 'w'), indent=1)
     np.save(OUT.replace('.json', '_oof.npy'), np.where(np.isin(np.arange(len(y)), te), full, np.nan)); print('wrote', OUT, '(%d s)' % (time.time() - t0)); sys.exit()
+
+if os.environ.get('TRIED'):
+    # Ideas that were tried on the published folds and NOT adopted. Each is compared with the published level 2 (one slow LightGBM)
+    # on the same listings; the standard error comes from resampling whole rescuers 300 times. Rule: adopt only above two standard errors.
+    S = level1(FOLDS); col = lambda names: [NAMES.index(n) for n in names]; slow = lambda **k: lgb.LGBMClassifier(**{**SLOW, **k})
+    base = oof(slow, FOLDS, ZR, S, col(PUBLISHED), appeal); reg = np.zeros(len(y))
+    for fi, (tr, va) in enumerate(FOLDS):
+        A, B = S[fi][0][:, col(PUBLISHED)], S[fi][1][:, col(PUBLISHED)]
+        reg[va] = lgb.LGBMRegressor(**SLOW).fit(np.c_[ZR[tr], A, appeal[tr]], spd[tr]).predict(np.c_[ZR[va], B, appeal[va]])
+    runs = {'five questions per view instead of three': oof(slow, FOLDS, ZR, S, col(QUESTIONS), appeal),
+            'plus a small neural net and nearest neighbours on the photos': oof(slow, FOLDS, ZR, S, list(range(len(NAMES))), appeal),
+            'three seeds averaged': np.mean([rank(oof(lambda s=s: slow(random_state=s), FOLDS, ZR, S, col(PUBLISHED), appeal)) for s in (1, 2, 3)], 0),
+            'extra-random trees, more of them': oof(lambda: slow(extra_trees=True, n_estimators=1400), FOLDS, ZR, S, col(PUBLISHED), appeal),
+            'blend with a model of the full 0 to 4 speed scale': (rank(base) + rank(reg)) / 2}
+    rng = np.random.default_rng(0); codes = pd.factorize(g)[0]; rows = [np.flatnonzero(codes == k) for k in range(codes.max() + 1)]
+    draws = [np.concatenate([rows[k] for k in rng.integers(0, len(rows), len(rows))]) for _ in range(300)]
+    b0 = np.array([roc_auc_score(y[i], base[i]) for i in draws]); out = {'base_auc': float(roc_auc_score(y, base)), 'tried': []}
+    for name, p in runs.items():
+        se = float((np.array([roc_auc_score(y[i], p[i]) for i in draws]) - b0).std()); gain = float(roc_auc_score(y, p) - out['base_auc'])
+        out['tried'].append(dict(change=name, auc=float(roc_auc_score(y, p)), gain=gain, se=se, adopted=bool(gain > 2 * se)))
+        print('%-62s AUC %.4f  gain %+.4f  se %.4f' % (name, out['tried'][-1]['auc'], gain, se), flush=True)
+    json.dump(out, open(OUT, 'w'), indent=1); print('wrote', OUT, '(%d s)' % (time.time() - t0)); sys.exit()
 
 res = {'ladder': [], 'splits': {}, 'alone': {}, 'history': {}}
 S0 = level1(FOLDS); print('level-1 scores ready (%d s)' % (time.time() - t0), flush=True)

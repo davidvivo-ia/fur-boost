@@ -107,6 +107,7 @@ async def run(browser, width, height, mobile):
 
     await page.click('nav button[data-tab=about]')
     check(f'{label}: the audit table has the five reruns', await page.locator('#audit tr').count() == 6 and 'shuffled photos' in await text('#audit-note'))
+    check(f'{label}: the log of rejected ideas has five rows', await page.locator('#tried tr').count() == 6 and 'twice its noise' in await text('#tried-note'))
     await page.click('nav button[data-tab=impact]')
     check(f'{label}: the RM 1,000 replay shows five rules', await page.locator('#alloc .row').count() == 5 and 'RM 1,000' in await text('#alloc-note'))
     # Sponsor: validation, payment, receipt, ledger, keyboard.

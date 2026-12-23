@@ -1,0 +1,40 @@
+{
+ "base_auc": 0.8180411112473553,
+ "tried": [
+  {
+   "change": "five questions per view instead of three",
+   "auc": 0.8186897643767673,
+   "gain": 0.0006486531294119802,
+   "se": 0.0010021858975876004,
+   "adopted": false
+  },
+  {
+   "change": "plus a small neural net and nearest neighbours on the photos",
+   "auc": 0.8191306083854776,
+   "gain": 0.0010894971381222307,
+   "se": 0.0010268144773375994,
+   "adopted": false
+  },
+  {
+   "change": "three seeds averaged",
+   "auc": 0.8184229406438357,
+   "gain": 0.00038182939648034875,
+   "se": 0.0006059516697448891,
+   "adopted": false
+  },
+  {
+   "change": "extra-random trees, more of them",
+   "auc": 0.817606027453227,
+   "gain": -0.00043508379412837694,
+   "se": 0.002847839609931138,
+   "adopted": false
+  },
+  {
+   "change": "blend with a model of the full 0 to 4 speed scale",
+   "auc": 0.8166546430463439,
+   "gain": -0.0013864682010114038,
+   "se": 0.0028001999667660333,
+   "adopted": false
+  }
+ ]
+}
