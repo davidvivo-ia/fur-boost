@@ -1,5 +1,6 @@
 /** Small helpers shared by every screen: element lookup, formatting, storage and the repeated bits of markup. */
 import {ICONS} from './icons.js';
+import {portrait} from './portrait.js';
 
 export const $ = (selector, root = document) => root.querySelector(selector);
 export const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -32,8 +33,8 @@ export const chip = (r, text) => `<span class="chip ${riskClass(r)}">${text ?? `
 export const stat = (value, label, sub = '') =>
   `<div class="stat"><b>${value}</b><span>${label}</span>${sub ? `<small>${sub}</small>` : ''}</div>`;
 
-/** Round pet avatar. */
-export const avatar = pet => `<span class="avatar" aria-hidden="true">${icon(pet.Type === 1 ? 'dog' : 'cat')}</span>`;
+/** Round pet avatar: a drawn portrait built from the pet's species, coat colour and name. */
+export const avatar = pet => `<span class="avatar" aria-hidden="true">${portrait(pet)}</span>`;
 
 /** "8 months", "1 year", "2.5 years" */
 export const ageText = months => (months < 12 ? `${months} months` : `${months / 12} ${months === 12 ? 'year' : 'years'}`);

@@ -76,7 +76,35 @@ function renderChecks({meta}, leakage) {
     `so they can sit on both sides of a grouped split. Without them the app model's AUC is ${auc(dup.auc_without)}, against ${auc(dup.auc)} with every listing.`;
 }
 
-export function initAbout(model, ladder, leakage) {
+/**
+ * Five attacks on the full model's headline number (train/audit.py writes audit.json) and the cover-photo finding
+ * recomputed without the photos the two starter datasets share (train/photo_twins.py writes twins.json).
+ */
+function renderAudit({meta}, audit, twins) {
+  const FULL = 'full model: slower LightGBM + CatBoost, ranks averaged', TEXT = '+ description text';
+  const run = name => audit.runs[name].rungs[FULL], count = n => n.toLocaleString('en');
+  const rows = [
+    ['as published', '<b>As published</b>: 5 folds grouped by rescuer'],
+    ['linked rescuers', `Rescuers who share a cover photo or a copied description are kept together (${audit.links.rescuers_linked} rescuers, ${count(audit.links.listings_linked)} listings)`],
+    ['nothing on rescuer', 'The model is told nothing about the rescuer: no listing count, no shelter profile'],
+    ['photos shuffled', 'Control: every listing gets the photos of another, random listing'],
+    ['locked rescuers', `One rescuer in five, picked by a hash and set aside (${count(audit.holdout.listings)} listings), scored once`],
+  ];
+  $('#audit').innerHTML = '<tr><th>What was changed</th><th class="num">AUC</th><th class="num">Same-shelter AUC</th></tr>' +
+    rows.map(([key, label], i) => `<tr${i ? '' : ' class="here"'}><td>${label}</td><td class="num">${auc(run(key).auc)}</td><td class="num">${auc(run(key).within_auc)}</td></tr>`).join('');
+  const [low, high] = audit.interval_published, [lockLow, lockHigh] = audit.interval_locked, noPhoto = audit.runs['as published'].rungs[TEXT].auc;
+  const t = Object.values(twins.runs), points = r => `${r.points.toFixed(1).replace('-', '−')} points`;
+  $('#audit-note').textContent = 'A score above 0.80 on rescuers the model has never seen deserves suspicion, so the full model was rerun from scratch five ways. ' +
+    `Resampling whole rescuers 1,000 times puts the published AUC between ${auc(low)} and ${auc(high)}; on the locked rescuers it is between ${auc(lockLow)} and ${auc(lockHigh)}. ` +
+    `With shuffled photos the score falls back to ${auc(run('photos shuffled').auc)}, the level of the model with no photos (${auc(noPhoto)}), so the gain comes from what is in the pictures. ` +
+    `Knowing nothing about the rescuer costs ${(run('as published').auc - run('nothing on rescuer').auc).toFixed(3)}: the number of listings is counted over the whole table, which a live platform would only know up to today. ` +
+    `For the model in this app the same input is worth ${(meta.auc - meta.no_rescuer.auc).toFixed(3)} (AUC ${auc(meta.no_rescuer.auc)} without it) and nothing inside a shelter, where the reach stays at ${meta.no_rescuer.reach20.toFixed(2)}×. ` +
+    `Last, ${count(twins.covers_with_twin)} cover photos also appear among the Pawpularity photos that train the appeal score. Retrained without them, a more appealing cover still goes with ` +
+    `${points(t[1])} of long-stay risk inside the same rescuer (${points(t[0])} before), and ${points(t[2])} when those listings are left out as well.`;
+}
+
+export function initAbout(model, ladder, leakage, audit, twins) {
+  renderAudit(model, audit, twins);
   renderCalibration(model);
   renderLadder(model, ladder);
   renderSubgroups(model);

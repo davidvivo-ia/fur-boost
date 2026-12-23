@@ -11,7 +11,7 @@ Everything runs in the browser, with no server and no tracking. The first visit 
 
 ## Modules
 - **Profile Doctor** (premium for shelters): reads the form, the description and the cover photo, estimates the chance a listing is still waiting after 100 days, shows which parts of the listing move the estimate compared with a typical one, and ranks edits to try. One-click examples fill the form, and **My shelter list** ranks the listings a shelter saves, flags who to boost first with a 20% budget and exports the list as CSV (kept on the device). A built-in A/B plan measures whether an edit really helps. The **cover photo picker** scores a pet's photos on the device and suggests which one to lead with; the photo it stars feeds the risk estimate.
-- **Sponsor a Long-Stayer** (fundraising): ranks a shelter's animals by risk each week. Each goal is priced from the model (risk × expected extra days in care). The sandbox checkout issues a receipt and writes to a transparent ledger. No real money moves.
+- **Sponsor a Long-Stayer** (fundraising): ranks a shelter's animals by risk each week. Each goal is priced from the animal alone (age, breed, health, care: need × expected extra days in care), never from how the listing is written, so deleting photos or the description cannot raise the money a listing asks for. If a pet goes home before its money is used, what is left moves to the next longest-waiting animal of the same shelter and the ledger shows it. The sandbox checkout issues a receipt and writes to a transparent ledger. No real money moves. The animals are drawn portraits built from each listing, so the demo shows no real pet and no competition photo.
 - **Paw Quest** (community): missions that release a sponsor's matching pool only for verified actions. A behaviour model, a daily cap and verification keep scripts out; the tab shows the stress test, including the attacks the model misses.
 - **Impact**: a calculator built on the measured targeting gain (1.86× more long-stayers reached inside the same shelter), the measured curve at every budget against two simpler rules (with a 20% budget the ranking reaches 37% of a shelter's long-stayers, boosting the oldest first 29%, random choice 20%), and funds raised per 1,000 monthly users.
 - **How it works**: the model's validation, a calibration chart and the step-by-step table below, all drawn from the model files.
@@ -81,6 +81,37 @@ One rescuer often posts many animals. With random folds, 73% of the test listing
 
 Grouped folds keep a rescuer on one side of the split, but the same animal can be posted from two accounts. The MobileNetV3-small embedding the app already computes finds them: two covers with a cosine similarity of 0.95 or more are the same picture (95% of covers have no other cover above 0.90). 235 of 14,652 listings share a cover photo, in 122 pairs, and both listings of a pair end the same way in 90% of pairs (60% expected by chance). 103 of those listings were posted by two different rescuers. Without them the app model's AUC is 0.776, against 0.777 with every listing, so the published score does not lean on them. In the app the same check points out near-identical shots in the photo picker.
 
+### We attacked our own number
+
+A score above 0.80 on rescuers the model has never seen deserves suspicion, so `train/audit.py` reruns the full model from scratch five ways (about 20 minutes) and `train/photo_twins.py` rechecks the cover-photo finding. The "How it works" tab shows the same table from `docs/model/audit.json`.
+
+| What was changed | AUC | Same-shelter AUC |
+|---|---|---|
+| **As published**: 5 folds grouped by rescuer | **0.820** | **0.860** |
+| Rescuers who share a cover photo or a copied description are kept together (65 rescuers, 1,690 listings) | 0.817 | 0.859 |
+| The model is told nothing about the rescuer: no listing count, no shelter profile | 0.795 | 0.846 |
+| Control: every listing gets the photos of another, random listing | 0.779 | 0.792 |
+| One rescuer in five, picked by a hash of its id and set aside (2,603 listings), scored once | 0.798 | 0.798 |
+
+The first row is this rerun on a laptop; the Kaggle run behind the published table gives 0.819 / 0.861.
+
+- **Margin of error.** Resampling whole rescuers 1,000 times puts the published AUC between 0.801 and 0.841. On the locked rescuers it is between 0.771 and 0.823. The locked fifth was chosen by a hash, not by us, but it was set aside after the model had been designed, so it is a check and not a pre-registration.
+- **The photo gain is real.** With shuffled photos the score falls back to 0.779, the level of the model with no photos at all.
+- **What the rescuer is worth.** Knowing nothing about the rescuer costs 0.025. The listing count is taken over the whole table, so for an early listing it includes animals posted later; a live platform would only know the count up to today. In the app model the same input is worth 0.019 (AUC 0.758 without it) and nothing inside a shelter, where every animal has the same count: the reach with a 20% budget stays at 1.86×.
+- **Shared photos.** 1,663 cover photos also appear among the 9,912 Pawpularity photos that train the appeal score. Retrained without them, one standard deviation of appeal still goes with −4.0 points of long-stay risk inside the same rescuer (se 0.5; −4.0 before), and −3.8 when those listings are left out as well. The app's risk model does not use Pawpularity.
+
+### Where RM 1,000 of boosts lands
+
+A replay on the held-out predictions (5,972 listings in 200 shelters with 10 or more listings): each shelter boosts one animal in five, chosen by five rules.
+
+| Who gets the boosts | Of RM 1,000, reaches a pet that really waited 100+ days |
+|---|---|
+| **Fur Boost ranking** | **RM 325** |
+| Oldest animals first | RM 254 |
+| Fewest photos first | RM 183 |
+| Most photos first | RM 172 |
+| Random choice | RM 175 |
+
 ## Every photo, six image networks
 The same notebook compares six pretrained networks, each fed the cover photo, the mean over all the listing's photos, or both, inside the app-style model (form + description score + photo score):
 
@@ -123,6 +154,7 @@ The full analysis, end to end: [notebook/fur-boost-analysis.ipynb](notebook/fur-
    Then `python train/onnx_to_trees.py docs/model/longstay.onnx docs/model/longstay_trees.json` writes the trees the app scores in JavaScript and checks them against ONNX Runtime.
 4. `python train/botfilter.py` and `python train/funnel.py` rebuild the bot stress test and the funds simulation (no data needed).
    `python train/leakage.py docs/model/leakage.json` rebuilds the random-folds comparison (20 seconds).
+   `python train/photo_twins.py emb docs/model/twins.json` rechecks the cover-photo finding without the photos shared with Pawpularity, and `python train/audit.py emb views/clipl_both.npy,views/swinl_both.npy docs/model/audit.json` reruns the full model five ways (it needs the photo views of the every-photo notebook).
 5. Photo models: run `notebook/fur-boost-photo-embeddings.ipynb` on Kaggle with a GPU, download its outputs to `emb/`, then `python train/photo_model.py emb` and `python train/photo_head.py emb data/paw_train.csv docs/model/photo_head.json`.
    With `emb/` in place, `python train/app_model_v2.py emb docs/model tests/fixtures/text_scores.json` trains the app model that reads the form, the description and the cover photo, prints the table above and writes every model file the app loads (about 50 seconds on 4 cores).
    `pip install catboost`, then `python train/full_model.py emb ladder.json` rebuilds the step-by-step table, the three-split check and the history scenario (about 4 minutes) with the ConvNeXt-tiny cover features: 0.800 / 0.827.
@@ -138,6 +170,7 @@ The app is plain HTML, CSS and JavaScript modules with no build step and no fram
 | `js/doctor.js`, `js/shelter.js`, `js/photo.js` | Profile Doctor, the saved shelter list, and the cover photo picker (the only part that loads ONNX Runtime) |
 | `js/sponsor.js`, `js/quest.js` | Sponsorship demo with sandbox checkout; Paw Quest with the bot check |
 | `js/impact.js`, `js/about.js`, `js/home.js` | Calculators, model facts and the overview numbers, all read from `model/*.json` |
+| `js/portrait.js` | Drawn pet portraits built from species, coat colour and name |
 | `js/charts.js`, `js/icons.js`, `js/dom.js`, `js/tabs.js`, `js/main.js` | Line chart with hover and table view, icon set, helpers, navigation, start-up |
 | `style.css` | Design tokens for the light and dark themes, then components |
 

@@ -40,6 +40,15 @@ SPLITS = {'GroupKFold': list(GroupKFold(5).split(d, y, g)),
           'shuffled 1': list(StratifiedGroupKFold(5, shuffle=True, random_state=1).split(d, y, g)),
           'shuffled 2': list(StratifiedGroupKFold(5, shuffle=True, random_state=2).split(d, y, g))}
 FOLDS = SPLITS['GroupKFold']                       # the folds behind every number published so far
+# Switches used by train/audit.py to attack the numbers above (none is set in a normal run):
+#   SPLIT_GROUPS   .npy with one group id per listing: rescuers linked by a shared cover photo or a copied description are one group
+#   HOLDOUT        .npy with a boolean per listing: train on the rest, score these listings once
+#   NO_RESCUER     leave out everything the model knows about the rescuer (listing count and shelter profile)
+#   SHUFFLE_PHOTOS give every listing the photos of another, random listing (the photo gain must disappear)
+#   AUDIT          write the three main rungs for this setting to the output file and stop
+split_g = np.load(os.environ['SPLIT_GROUPS']) if os.environ.get('SPLIT_GROUPS') else g
+if os.environ.get('SPLIT_GROUPS'): FOLDS = list(GroupKFold(5).split(d, y, split_g))
+if os.environ.get('HOLDOUT'): held = np.load(os.environ['HOLDOUT']).astype(bool); FOLDS = [(np.flatnonzero(~held), np.flatnonzero(held))]
 
 
 def card(p):
@@ -91,6 +100,9 @@ def shelter(d, Z):
 
 
 X = feats(d).values; Zf = more(d); Rf = shelter(d, Zf); Z = Zf.values; ZR = np.c_[Z, Rf.values]
+if os.environ.get('NO_RESCUER'):
+    keep = [c != 'rescuer_listings' for c in FORM]; X = X[:, keep]; Z = Zf.drop(columns='rescuer_listings').values; ZR = Z
+    FORM = [c for c in FORM if c != 'rescuer_listings']
 
 # Text: words and word pairs, plus character pieces (they catch misspellings and Malay), all on the cleaned text.
 txt = texts(d); clean = [' '.join(tokens(s)) for s in txt]
@@ -109,6 +121,9 @@ PHOTO = 'photos (cover and all photos)' if os.environ.get('PHOTO_VIEWS') else 'c
 paw = pd.read_csv(os.environ.get('PAW_CSV', 'data/paw_train.csv')); assert (pd.read_csv(f'{E}/paw_ids.csv').Id.values == paw.Id.values).all(); Pw = np.load(f'{E}/paw_convnext_tiny.npy').astype(np.float32); sc = StandardScaler().fit(Pw)
 appeal = Ridge(alpha=3000).fit(sc.transform(Pw), paw.Pawpularity.values).predict(sc.transform(np.load(f'{E}/adopt_convnext_tiny.npy').astype(np.float32)))
 
+if os.environ.get('SHUFFLE_PHOTOS'):
+    perm = np.random.default_rng(int(os.environ['SHUFFLE_PHOTOS'])).permutation(len(y)); emb = [e[perm] for e in emb]; appeal = appeal[perm]
+
 # ---------------------------------------------------------------- level 1: one linear model per view and per question
 TARGETS = {'long': y, 'fast': (spd <= 1).astype(int), 'slow': (spd >= 3).astype(int)}     # 100+ days, within a week, more than a month
 L1 = {f'text_{k}': (T, 0.5, t) for k, t in TARGETS.items()} | {f'photo_{k}': (emb[0], C_PHOTO, t) for k, t in TARGETS.items()}
@@ -125,7 +140,7 @@ def level1(folds):
     jobs = []
     for fi, (tr, va) in enumerate(folds):
         for name in NAMES:
-            jobs += [(fi, name, 'in', tr[a], tr[b], b) for a, b in GroupKFold(4).split(tr, y[tr], g[tr])] + [(fi, name, 'out', tr, va, None)]
+            jobs += [(fi, name, 'in', tr[a], tr[b], b) for a, b in GroupKFold(4).split(tr, y[tr], split_g[tr])] + [(fi, name, 'out', tr, va, None)]
     preds = Parallel(n_jobs=4)(delayed(fit_pred)(name, a, b) for _, name, _, a, b, _ in jobs)
     S = {fi: (np.zeros((len(tr), len(NAMES))), np.zeros((len(va), len(NAMES)))) for fi, (tr, va) in enumerate(folds)}
     for (fi, name, kind, _, _, pos), p in zip(jobs, preds):
@@ -165,6 +180,14 @@ def models(folds, S, steps=False):
     out['full model: slower LightGBM + CatBoost, ranks averaged'] = (rank(a) + rank(b)) / 2
     return out, a
 
+
+if os.environ.get('AUDIT'):
+    out, _ = models(FOLDS, level1(FOLDS)); te = np.concatenate([va for _, va in FOLDS]); w_te, _ = scorecard(y[te], g[te])
+    rungs = {k: dict(auc=float(roc_auc_score(y[te], p[te])), within_auc=float(w_te(p[te])[0]), reach20=float(w_te(p[te])[1])) for k, p in out.items()}
+    for k, v in rungs.items(): print('%-58s AUC %.4f | within-shelter AUC %.4f | reach %.2fx' % (k, v['auc'], v['within_auc'], v['reach20']), flush=True)
+    full = out['full model: slower LightGBM + CatBoost, ranks averaged']
+    json.dump({'rungs': rungs, 'n': int(len(te)), 'rescuers': int(pd.Series(g[te]).nunique()), 'groups': int(pd.Series(split_g).nunique())}, open(OUT, 'w'), indent=1)
+    np.save(OUT.replace('.json', '_oof.npy'), np.where(np.isin(np.arange(len(y)), te), full, np.nan)); print('wrote', OUT, '(%d s)' % (time.time() - t0)); sys.exit()
 
 res = {'ladder': [], 'splits': {}, 'alone': {}, 'history': {}}
 S0 = level1(FOLDS); print('level-1 scores ready (%d s)' % (time.time() - t0), flush=True)

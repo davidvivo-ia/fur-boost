@@ -37,6 +37,13 @@ const GROUPS = [
   ['Listings by this shelter', ['rescuer_listings']],
 ];
 
+/**
+ * Everything a rescuer can change by editing the listing rather than by caring for the animal. A sponsorship goal must
+ * not depend on these: otherwise deleting the photos or the description would raise the money a listing can ask for.
+ */
+const LISTING_EFFORT = ['photos', 'videos', 'desc_words', 'kw_vacc', 'kw_train', 'kw_play', 'kw_gentle', 'kw_urgent', 'kw_kids',
+  'text_score', 'has_name', 'photo_score', 'rescuer_listings'];
+
 const sigmoid = z => 1 / (1 + Math.exp(-z));
 const wordCount = text => (text.trim() ? text.trim().split(/\s+/).length : 0);
 
@@ -134,7 +141,17 @@ export function createModel({meta, trees, text}) {
     return {typicalRisk: riskOfVector(meta.cols.map(name => typical[name])), parts};
   }
 
-  return {meta, textScore, vector, riskOfVector, risk, explain};
+  /**
+   * Long-wait risk read from the animal alone (species, age, breed, size, health, care, fee, state): how the listing
+   * is written is replaced by the typical listing of the species. Sponsorship goals are priced from this number.
+   */
+  function needRisk(listing) {
+    const typical = meta.typical[String(listing.Type)], row = vector(listing);
+    for (const name of LISTING_EFFORT) row[column.get(name)] = typical[name];
+    return riskOfVector(row);
+  }
+
+  return {meta, textScore, vector, riskOfVector, risk, needRisk, explain};
 }
 
 /**

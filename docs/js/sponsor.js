@@ -2,8 +2,9 @@
  * Sponsor a Long-Stayer: a demo shelter ranked by the model, with a sandbox checkout, receipts and a public ledger.
  * The animals are synthetic and no real money moves; gifts are kept in this browser's storage.
  */
-import {$, $$, ageText, avatar, chip, esc, fmt, icon, riskLevel, stat, store} from './dom.js';
+import {$, $$, ageText, chip, esc, fmt, icon, riskLevel, stat, store} from './dom.js';
 import {BREEDS} from './doctor.js';
+import {portrait} from './portrait.js';
 
 const NAMES = ['Mochi', 'Bobby', 'Coco', 'Lucky', 'Oreo', 'Milo', 'Kiki', 'Snowy', 'Brownie', 'Tiger', 'Lily', 'Max', 'Putih', 'Comel',
   'Ginger', 'Rocky', 'Bella', 'Tompok', 'Luna', 'Bujang', 'Choco', 'Leo', 'Mimi', 'Sandy'];
@@ -37,12 +38,28 @@ function makeShelter(model) {
       text_score: model.meta.text_score_mean,   // demo animals have no text or photo, so the text score is the average one
     };
   });
-  for (const pet of made) pet.risk = model.risk(pet);
+  for (const pet of made) { pet.risk = model.risk(pet); pet.need = model.needRisk(pet); }
   return made.sort((a, b) => b.risk - a.risk);
 }
 
-/** The goal is priced from the model: risk x expected extra days in care x daily cost, rounded to RM 10. */
-const goalOf = pet => Math.max(30, Math.round(pet.risk * EXTRA_DAYS * CARE_PER_DAY / 10) * 10);
+/**
+ * The goal is priced from the animal, not from how its listing is written: need x expected extra days in care x daily cost,
+ * rounded to RM 10. `need` ignores photos, description and name, so a worse listing can never ask for more money.
+ */
+export const goalOf = pet => Math.max(30, Math.round(pet.need * EXTRA_DAYS * CARE_PER_DAY / 10) * 10);
+
+/** Money still unused when a pet goes home moves to the animal with the highest risk that is not fully funded yet. */
+function rollOver(pet) {
+  const funded = store.get('fb_fund', {}), ledger = store.get('fb_ledger', []), gone = store.get('fb_home', []);
+  const amount = funded[pet.name] || 0, next = pets.find(p => p !== pet && !gone.includes(p.name) && (funded[p.name] || 0) < goalOf(p));
+  gone.push(pet.name); store.set('fb_home', gone);
+  if (amount && next) {
+    funded[next.name] = (funded[next.name] || 0) + amount; delete funded[pet.name];
+    ledger.push({id: `FB-R${Date.now().toString(36).toUpperCase().slice(-5)}`, pet: next.name, amount, method: `Moved from ${pet.name}, who went home`, t: Date.now()});
+    store.set('fb_fund', funded); store.set('fb_ledger', ledger);
+  }
+  render();
+}
 const boostsFor = goal => {
   const boosts = [goal >= 60 && 'photo session', goal >= 120 && 'featured week', goal >= 200 && 'vet check'].filter(Boolean);
   return boosts.length ? boosts : ['featured week'];
@@ -53,14 +70,16 @@ function render() {
   const expected = pets.reduce((sum, p) => sum + p.risk, 0), raised = ledger.reduce((sum, gift) => sum + gift.amount, 0);
   $('#sp-stats').innerHTML = stat(pets.length, 'animals in the shelter') + stat(expected.toFixed(1), 'expected to wait 100+ days') +
     stat(pets.filter(p => p.risk > FLAG_ABOVE).length, 'flagged for a boost') + stat(`RM ${fmt(raised)}`, 'raised so far', 'sandbox, no real money');
-  $('#sp-list').innerHTML = pets.slice(0, SHOWN).map((pet, i) => {
-    const got = funded[pet.name] || 0, goal = goalOf(pet), done = got >= goal;
-    return `<article class="card pet"><div class="pet-head">${avatar(pet)}<div><b>${pet.name}</b><small>${pet.Type === 1 ? 'Dog' : 'Cat'} · ${ageText(pet.Age)}</small></div></div>
-      <div class="goal"><span>Long-wait risk</span>${chip(pet.risk, `${Math.round(pet.risk * 100)}% · ${riskLevel(pet.risk)}`)}</div>
+  const gone = store.get('fb_home', []), waiting = pets.filter(p => !gone.includes(p.name));
+  $('#sp-list').innerHTML = waiting.slice(0, SHOWN).map(pet => {
+    const i = pets.indexOf(pet), got = funded[pet.name] || 0, goal = goalOf(pet), done = got >= goal;
+    return `<article class="card pet">${portrait(pet, 'banner')}
+      <div class="pet-head"><div><b>${pet.name}</b><small>${pet.Type === 1 ? 'Dog' : 'Cat'} · ${ageText(pet.Age)}</small></div>${chip(pet.risk, `${Math.round(pet.risk * 100)}% · ${riskLevel(pet.risk)}`)}</div>
       <div class="tags" aria-label="The goal covers extra care and">${boostsFor(goal).map(b => `<span>${b}</span>`).join('')}<span>extra care</span></div>
       <div><div class="goal"><span><b>RM ${fmt(got)}</b> raised</span><span>goal RM ${fmt(goal)}</span></div>
       <div class="meter" role="img" aria-label="RM ${got} of RM ${goal} raised"><i style="width:${Math.min(100, got / goal * 100)}%"></i></div></div>
-      <button class="act" data-pet="${i}" ${done ? 'disabled' : ''}>${done ? `${icon('check')} Fully funded` : `Sponsor ${pet.name}`}</button></article>`;
+      <button class="act" data-pet="${i}" ${done ? 'disabled' : ''}>${done ? `${icon('check')} Fully funded` : `Sponsor ${pet.name}`}</button>
+      ${got ? `<button class="ghost" data-home="${i}">${pet.name} went home early</button>` : ''}</article>`;
   }).join('');
   $('#sp-ledger').innerHTML = !ledger.length ? '' : `<h3>Transparent ledger</h3><table class="stack">
     <tr><th>Receipt</th><th>Pet</th><th class="num">Amount</th><th>Method</th><th>Goes to</th></tr>
@@ -78,6 +97,7 @@ function openCheckout(pet) {
     <p>${pet.name} has a <b>${Math.round(pet.risk * 100)}%</b> chance of waiting more than 100 days. RM ${left} is still needed for a ${boostsFor(goal).join(' + ')} and extra care.</p>
     <div class="amounts">${[10, 20, 50].map(a => `<button class="amt${a === 20 ? ' on' : ''}" data-amount="${a}">RM ${a}</button>`).join('')}<input id="amt-custom" type="number" min="1" max="1000" placeholder="Other" aria-label="Other amount in RM"></div>
     <label>Pay with <select id="pay-m"><option>FPX online banking</option><option>DuitNow QR</option><option>Card</option></select></label>
+    <p class="note">If ${pet.name} goes home before the money is used, what is left moves to the next longest-waiting animal of the same shelter, and the ledger shows it.</p>
     <p class="note">${icon('lock')} Sandbox checkout: no real money moves. In production the payment goes straight to the shelter's own account; Fur Boost never holds funds.</p>
     <p id="pay-err" role="alert"></p>
     <div class="actions"><button class="act" id="pay-go">Pay (sandbox)</button><button class="ghost" id="pay-x">Cancel</button></div></div>`;
@@ -129,8 +149,9 @@ function openCheckout(pet) {
 export function initSponsor(model) {
   pets = makeShelter(model);
   $('#sp-list').addEventListener('click', e => {
-    const button = e.target.closest('[data-pet]');
+    const button = e.target.closest('[data-pet]'), home = e.target.closest('[data-home]');
     if (button) openCheckout(pets[button.dataset.pet]);
+    if (home) rollOver(pets[home.dataset.home]);
   });
   render();
 }

@@ -37,7 +37,8 @@ async def run(browser, width, height, mobile):
     reach, frac = impact['within']['20']
     kpi = await text('#home-kpi')
     check(f'{label}: overview shows AUC, reach, funds and cost', all(s in kpi for s in ['%.2f' % meta['auc'], '%.2f×' % (reach / frac), 'RM 485', 'RM 0']), kpi)
-    check(f'{label}: overview preview lists 4 animals', await page.locator('#home-top .row').count() == 4)
+    check(f'{label}: overview introduces the top animal and lists 3 more', await page.locator('#home-top .row').count() == 3 and 'Meet ' in await text('#home-meet'))
+    check(f'{label}: every pet has a drawn portrait', await page.locator('#home-top svg.portrait').count() == 3)
 
     # Tabs: click, deep link, no sideways scroll on any tab.
     for tab in ['home', 'doctor', 'sponsor', 'quest', 'impact', 'about']:
@@ -104,6 +105,10 @@ async def run(browser, width, height, mobile):
         out = await text('#ph-out')
         check(f'{label}: photo picker points out a repeated picture', out.count('Almost the same picture as the starred photo') == 1, out[:300])
 
+    await page.click('nav button[data-tab=about]')
+    check(f'{label}: the audit table has the five reruns', await page.locator('#audit tr').count() == 6 and 'shuffled photos' in await text('#audit-note'))
+    await page.click('nav button[data-tab=impact]')
+    check(f'{label}: the RM 1,000 replay shows five rules', await page.locator('#alloc .row').count() == 5 and 'RM 1,000' in await text('#alloc-note'))
     # Sponsor: validation, payment, receipt, ledger, keyboard.
     await page.click('nav button[data-tab=sponsor]')
     await page.click('#sp-list button >> nth=0')
@@ -117,6 +122,9 @@ async def run(browser, width, height, mobile):
     check(f'{label}: a receipt is shown', 'Receipt' in await text('#modal'))
     await page.click('#pay-x')
     check(f'{label}: the gift appears in the ledger and totals', 'RM 50' in await text('#sp-ledger') and 'RM 50' in await text('#sp-stats'))
+    first = await text('#sp-list .pet b >> nth=0')
+    await page.click('#sp-list [data-home] >> nth=0')
+    check(f'{label}: when a pet goes home early its money moves to the next animal', f'Moved from {first}' in await text('#sp-ledger') and first != await text('#sp-list .pet b >> nth=0') and 'RM 50' in await text('#sp-list .pet >> nth=0'))
 
     # The plain JavaScript scorer must agree with ONNX Runtime on the original model file (the runtime is loaded by the photo picker).
     gap = await page.evaluate("""async () => {

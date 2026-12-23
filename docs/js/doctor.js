@@ -2,6 +2,7 @@
  * Profile Doctor: a shelter types a listing and sees the long-stay risk update live, what moves the estimate,
  * and which edits to try. Nothing typed here leaves the page.
  */
+import {portrait} from './portrait.js';
 import {$, chip, esc, icon, riskLevel, store} from './dom.js';
 import {NO_PHOTO} from './model.js';
 import {currentTab, onTabShown} from './tabs.js';
@@ -109,7 +110,7 @@ function render() {
 
   $('#doc-out').innerHTML = `
     <div class="result-head"><span class="eyebrow">Chance of waiting 100+ days</span>${chip(risk)}</div>
-    <div class="risk">${pct}%</div>
+    <div class="risk-row"><div class="risk">${pct}%</div><span class="risk-pet">${portrait({name: listing.name || 'this pet', Type: listing.Type, Color1: listing.Color1})}</span></div>
     <div class="meter" role="img" aria-label="${pct}% for this listing, ${averageRisk}% for the average listing"><i style="width:${risk * 100}%"></i><span class="ref" style="left:${averageRisk}%"></span></div>
     <div class="meter-key"><span style="left:${averageRisk}%">average listing ${averageRisk}%</span></div>
     <p class="reads">The estimate reads <span class="tag m">the form</span> <span class="tag${hasText ? ' m' : ''}">${hasText ? 'the description' : 'no description yet'}</span> <span class="tag${cover ? ' m' : ''}">${coverTag}</span></p>

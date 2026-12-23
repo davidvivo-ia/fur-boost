@@ -1,0 +1,136 @@
+{
+ "links": {
+  "rescuers": 5595,
+  "groups": 5559,
+  "merged_by_photo": 34,
+  "merged_by_text": 2,
+  "rescuers_linked": 65,
+  "listings_linked": 1690,
+  "largest_group": 8
+ },
+ "holdout": {
+  "listings": 2603,
+  "groups": 1090,
+  "long_stay_rate": 0.3088743757203227
+ },
+ "runs": {
+  "as published": {
+   "rungs": {
+    "form only: 29 inputs, monotone (the first app model)": {
+     "auc": 0.7639294237322429,
+     "within_auc": 0.7370839438978438,
+     "reach20": 1.736820393742378
+    },
+    "+ description text": {
+     "auc": 0.7785206431524555,
+     "within_auc": 0.7887586351266486,
+     "reach20": 1.7894513147648743
+    },
+    "full model: slower LightGBM + CatBoost, ranks averaged": {
+     "auc": 0.8202477589675506,
+     "within_auc": 0.8598597446095876,
+     "reach20": 2.0334674031419024
+    }
+   },
+   "n": 14993,
+   "rescuers": 5595,
+   "groups": 5595
+  },
+  "linked rescuers": {
+   "rungs": {
+    "form only: 29 inputs, monotone (the first app model)": {
+     "auc": 0.7549750377459579,
+     "within_auc": 0.7413020724303957,
+     "reach20": 1.7081126186391982
+    },
+    "+ description text": {
+     "auc": 0.7730394348262839,
+     "within_auc": 0.8109482939083107,
+     "reach20": 1.8277283482357807
+    },
+    "full model: slower LightGBM + CatBoost, ranks averaged": {
+     "auc": 0.8169310450671243,
+     "within_auc": 0.8591166003768055,
+     "reach20": 2.052605919877356
+    }
+   },
+   "n": 14993,
+   "rescuers": 5595,
+   "groups": 5559
+  },
+  "nothing on rescuer": {
+   "rungs": {
+    "form only: 29 inputs, monotone (the first app model)": {
+     "auc": 0.7438814603454911,
+     "within_auc": 0.7315051287418882,
+     "reach20": 1.7272511353746514
+    },
+    "+ description text": {
+     "auc": 0.7552421814908107,
+     "within_auc": 0.7735398785848859,
+     "reach20": 1.7798820563971476
+    },
+    "full model: slower LightGBM + CatBoost, ranks averaged": {
+     "auc": 0.7948650534004996,
+     "within_auc": 0.8458342055683483,
+     "reach20": 2.009544257222586
+    }
+   },
+   "n": 14993,
+   "rescuers": 5595,
+   "groups": 5595
+  },
+  "photos shuffled": {
+   "rungs": {
+    "form only: 29 inputs, monotone (the first app model)": {
+     "auc": 0.7639294237322429,
+     "within_auc": 0.7370839438978438,
+     "reach20": 1.736820393742378
+    },
+    "+ description text": {
+     "auc": 0.7785206431524555,
+     "within_auc": 0.7887586351266486,
+     "reach20": 1.7894513147648743
+    },
+    "full model: slower LightGBM + CatBoost, ranks averaged": {
+     "auc": 0.7790562989689966,
+     "within_auc": 0.792474356290559,
+     "reach20": 1.799020573132601
+    }
+   },
+   "n": 14993,
+   "rescuers": 5595,
+   "groups": 5595
+  },
+  "locked rescuers": {
+   "rungs": {
+    "form only: 29 inputs, monotone (the first app model)": {
+     "auc": 0.7513257088653453,
+     "within_auc": 0.6733634311512415,
+     "reach20": 1.4540218454163347
+    },
+    "+ description text": {
+     "auc": 0.76370579011557,
+     "within_auc": 0.6979683972911964,
+     "reach20": 1.553159698512903
+    },
+    "full model: slower LightGBM + CatBoost, ranks averaged": {
+     "auc": 0.7976961357747118,
+     "within_auc": 0.7975169300225734,
+     "reach20": 1.850573257802608
+    }
+   },
+   "n": 2603,
+   "rescuers": 1096,
+   "groups": 5559
+  }
+ },
+ "interval_published": [
+  0.8013416731358214,
+  0.8407719862378531
+ ],
+ "interval_locked": [
+  0.7713121241570862,
+  0.8234057358612416
+ ]
+}

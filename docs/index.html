@@ -41,10 +41,10 @@
       <p><b id="k-base">28%</b> of listed pets are still waiting after 100 days. Fur Boost spots them on day one and turns that ranking into sponsorship, better listings and community action.</p>
       <div class="cta"><button class="act" data-go="doctor">Check a listing</button><button class="ghost" data-go="sponsor">Sponsor a long-stayer</button></div>
     </div>
-    <div class="card preview" aria-label="Preview of this week's ranking">
-      <span class="eyebrow">This week's ranking · demo shelter</span>
+    <div class="card preview" aria-label="Preview of this week's ranking in a demo shelter">
+      <div id="home-meet" class="meet"></div>
       <div id="home-top" class="rows"></div>
-      <p class="note">Synthetic animals. The ranking comes from the same model a shelter would use.</p>
+      <p class="note">Drawn, made-up animals. The ranking comes from the same model a shelter would use.</p>
     </div>
   </div>
   <div id="home-kpi" class="stats"></div>
@@ -114,7 +114,7 @@
 
 <section id="sponsor" class="tab" role="tabpanel">
   <h2>Sponsor a Long-Stayer</h2>
-  <p class="lede">Each week the model ranks a shelter's animals by risk of a long wait. Sponsors fund a boost (photo session, featured week, vet check) for the ones who need it most. Each goal is priced from the model: risk × expected extra days in care. <i>Demo uses synthetic animals. Payments are sandboxed.</i></p>
+  <p class="lede">Each week the model ranks a shelter's animals by risk of a long wait. Sponsors fund a boost (photo session, featured week, vet check) for the ones who need it most. Each goal is priced from the animal itself (age, breed, health), never from how its listing is written, so a worse listing cannot ask for more. If a pet goes home early, what is left moves to the next one. <i>Demo uses synthetic animals. Payments are sandboxed.</i></p>
   <div id="sp-stats" class="stats"></div>
   <div id="sp-list" class="grid"></div>
   <div id="sp-ledger" class="card"></div>
@@ -146,6 +146,9 @@
     <p>The curve behind the calculator, measured on the same held-out data, inside the same shelter.</p>
     <p class="note">Boosting the oldest animals first is the rule of thumb a shelter could use without a model. It beats random choice, and the ranking beats it at every budget.</p></div>
   </div>
+  <h3 class="section">Where RM 1,000 of boosts lands</h3>
+  <div class="card"><div id="alloc" class="compare"></div>
+  <p class="note" id="alloc-note"></p></div>
   <h3 class="section">Funds raised per 1,000 monthly users</h3>
   <form id="fun" class="inputs">
     <label><span>Visitors who sponsor: <b id="fun-c">1.6%</b></span> <input name="c" type="range" min="0.4" max="4" step="0.2" value="1.6"></label>
@@ -182,6 +185,9 @@
   <h3 class="section">Could the score be flattering?</h3>
   <div class="card"><div class="scroll"><table id="checks"></table></div>
   <p class="note" id="checks-note"></p></div>
+  <h3 class="section">We attacked our own number</h3>
+  <div class="card"><div class="scroll"><table id="audit"></table></div>
+  <p class="note" id="audit-note"></p></div>
   <p class="note">Want the detail? Read the <a href="https://www.kaggle.com/code/davidvib/fur-boost-who-will-wait-longest-and-what-helps" target="_blank" rel="noopener">main analysis notebook</a>, the <a href="https://www.kaggle.com/code/davidvib/fur-boost-photo-embeddings" target="_blank" rel="noopener">cover photo notebook</a>, the <a href="https://www.kaggle.com/code/davidvib/fur-boost-every-photo-six-image-networks" target="_blank" rel="noopener">every-photo notebook</a> or the <a href="https://github.com/davidvivo-ia/fur-boost" target="_blank" rel="noopener">source code</a>.</p>
 </section>
 </main>

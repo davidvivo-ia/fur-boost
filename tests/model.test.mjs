@@ -53,3 +53,11 @@ test('the explanation compares with the typical listing of the same species', ()
   assert.ok(old.parts.find(part => part.label === 'Age').delta > 0, 'an old dog is riskier than a typical one');
   assert.ok(!old.parts.some(part => part.label === 'Cover photo'), 'no cover photo, so no cover photo bar');
 });
+
+test('a worse listing cannot raise the sponsorship goal', () => {
+  const full = {...listing, photos: 5, videos: 1, desc: 'Gentle, playful boy. Toilet trained, great with kids. Vaccinated.', photo_score: 0.2};
+  const stripped = {...listing, name: '', has_name: 0, photos: 0, videos: 0, desc: ''};
+  assert.ok(model.risk(stripped) > model.risk(full), 'the listing risk does react to a stripped listing');
+  assert.equal(model.needRisk(stripped), model.needRisk(full), 'the need behind the goal does not');
+  assert.ok(model.needRisk({...listing, Age: 120}) > model.needRisk({...listing, Age: 2}), 'the need still follows the animal');
+});

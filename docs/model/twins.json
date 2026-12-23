@@ -1,0 +1,28 @@
+{
+ "threshold": 0.95,
+ "covers": 14652,
+ "covers_with_twin": 1663,
+ "paw_photos": 9912,
+ "paw_photos_with_twin": 1648,
+ "scores_agree": 0.9905004051942898,
+ "runs": {
+  "as published: head trained on every Pawpularity photo": {
+   "points": -4.018810045302066,
+   "se": 0.5130967849811198,
+   "listings": 11034,
+   "rescuers": 1767
+  },
+  "head retrained without the shared photos": {
+   "points": -4.00467743587264,
+   "se": 0.5166210598650592,
+   "listings": 11034,
+   "rescuers": 1767
+  },
+  "retrained head, only listings whose cover is not shared": {
+   "points": -3.7737725894639604,
+   "se": 0.49706060576616357,
+   "listings": 9699,
+   "rescuers": 1591
+  }
+ }
+}

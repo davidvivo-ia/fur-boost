@@ -84,6 +84,19 @@ function renderFunds() {
     <p class="note">The band is the range from 20,000 simulated months over the uncertainty in each input (5th to 95th percentile). The 1.6% default is the share of nonprofit website visitors who donate in the M+R Benchmarks study.</p>`;
 }
 
+/** A replay on held-out data: one animal in five gets a boost in every shelter, chosen by five different rules. */
+function renderAllocation() {
+  const rules = Object.entries(impact.allocation), top = Math.max(...rules.map(([, share]) => share));
+  $('#alloc').setAttribute('role', 'img');
+  $('#alloc').setAttribute('aria-label', rules.map(([name, share]) => `${name}: RM ${Math.round(1000 * share)}`).join(', '));
+  $('#alloc').innerHTML = rules.map(([name, share], i) =>
+    `<div class="row"><span>${name}</span><div class="meter${i ? ' ctx' : ''}"><i style="width:${share / top * 100}%"></i></div><span class="val">RM ${Math.round(1000 * share)}</span></div>`).join('');
+  const [[, model], , , , [, random]] = rules;
+  $('#alloc-note').textContent = `Replayed on ${fmt(impact.pets)} held-out listings in ${fmt(impact.shelters)} shelters: each shelter boosts one animal in five. ` +
+    `Of every RM 1,000, RM ${Math.round(1000 * model)} reach an animal that really waited more than 100 days when the ranking chooses, against RM ${Math.round(1000 * random)} at random. ` +
+    'The rest is not lost, it helps an animal that would have found a home anyway.';
+}
+
 /** @param {object} impactData parsed model/impact.json  @param {object} funnelData parsed model/funnel.json */
 export function initImpact(impactData, funnelData) {
   impact = impactData;
@@ -94,4 +107,5 @@ export function initImpact(impactData, funnelData) {
   $('#fun').addEventListener('input', renderFunds);
   renderImpact();
   renderFunds();
+  renderAllocation();
 }

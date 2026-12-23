@@ -79,6 +79,26 @@ res = {}
 for name, p in [('form only (version 1)', oof_form), ('form + text, photo hidden', oof_hidden), ('form + text + cover photo', oof)]:
     wa, lift, _, _ = within(p); res[name] = dict(auc=float(roc_auc_score(y, p)), brier=float(brier_score_loss(y, p)), within_auc=float(wa), reach20=float(lift))
     print('%-28s AUC %.4f  Brier %.4f  within-shelter AUC %.4f  reach with 20%% budget %.2fx' % (name, res[name]['auc'], res[name]['brier'], wa, lift))
+# ---- the same model without the one input that describes the rescuer (how many listings it has posted). The count is taken over
+# the whole table, so for an early listing it includes animals posted later; the gap below is everything that input is worth.
+keep = [c != 'rescuer_listings' for c in FORM]; Xn = X[:, keep]; oof_nr = np.zeros(len(y))
+Pn = {**P, 'monotone_constraints': [MONO.get(c, 0) for c in COLS if c != 'rescuer_listings']}
+for tr, va in folds:
+    S = oof_scores(tr, 4); m = lgb.LGBMClassifier(**Pn).fit(np.r_[np.c_[Xn[tr], S], np.c_[Xn[tr], hide(S)]], np.r_[y[tr], y[tr]])
+    oof_nr[va] = m.predict_proba(np.c_[Xn[va], level1(tr, va)])[:, 1]
+wa, lift, _, _ = within(oof_nr); no_rescuer = dict(auc=float(roc_auc_score(y, oof_nr)), within_auc=float(wa), reach20=float(lift))
+print('%-28s AUC %.4f  within-shelter AUC %.4f  reach with 20%% budget %.2fx' % ('without the rescuer count', no_rescuer['auc'], wa, lift))
+
+# ---- where RM 1,000 of boosts lands: inside every shelter with 10+ listings, one animal in five gets a boost, picked by five rules
+def landed(score):
+    df = pd.DataFrame({'r': g[big], 's': np.asarray(score)[big], 'y': y[big]}); hit = n = 0
+    for _, grp in df.groupby('r'): k = max(1, int(round(.2 * len(grp)))); hit += grp.nlargest(k, 's').y.sum(); n += k
+    return float(hit / n)
+rng_a = np.random.default_rng(1); tie = rng_a.random(len(y)) * 1e-3
+allocation = {'Fur Boost ranking': landed(oof), 'Oldest animals first': landed(d.Age.values + tie), 'Fewest photos first': landed(-d.PhotoAmt.values + tie),
+              'Most photos first': landed(d.PhotoAmt.values + tie), 'Random choice': float(y[big].mean())}
+for k, v in allocation.items(): print('of RM 1,000 in boosts, RM %4.0f reach a pet that really waited 100+ days: %s' % (1000 * v, k))
+
 cal = pd.DataFrame({'pred': oof, 'obs': y, 'b': pd.qcut(oof, 10, labels=False)}).groupby('b').mean()
 print('calibration by decile (with photo):'); print(cal.round(3).T.to_string())
 
@@ -121,7 +141,7 @@ age_rank = d.Age.values + rng.random(len(d)) * 1e-3                       # the 
 ws, ws_old = ({b: [float(v) for v in within(s, b, False)[2:]] for b in range(0, 55, 5)} for s in (oof, age_rank))
 impact = {'gain': gain, 'base_rate': float(y.mean()), 'within_shelter_lift_20': res['form + text + cover photo']['reach20'], 'within': ws, 'within_oldest_first': ws_old,
           'within_base_rate': float(y[big].mean()), 'within_shelter_lift_20_no_photo': res['form + text, photo hidden']['reach20'],
-          'within_shelter_lift_20_form_only': res['form only (version 1)']['reach20'], 'shelters': int(pd.Series(g[big]).nunique()), 'pets': int(big.sum())}
+          'within_shelter_lift_20_form_only': res['form only (version 1)']['reach20'], 'allocation': allocation, 'shelters': int(pd.Series(g[big]).nunique()), 'pets': int(big.sum())}
 
 # ---- final models on all listings
 S_all = oof_scores(np.arange(len(y)), 5); final = fit_level2(X, S_all, y)
@@ -160,7 +180,7 @@ json.dump({'cols': COLS, 'kw': KW, 'levers': levers, 'typical': typical, 'auc': 
            'auc_form_only': res['form only (version 1)']['auc'], 'within_auc': res['form + text + cover photo']['within_auc'],
            'text_score_mean': float(S_all[:, 1].mean()),
            'calibration': {k: [round(float(v), 3) for v in cal[k]] for k in ('pred', 'obs')}, 'results': res,
-           'subgroups': subgroups, 'thirds': thirds, 'duplicates': duplicates}, open(f'{OUT}/model_meta.json', 'w'), indent=1)
+           'subgroups': subgroups, 'thirds': thirds, 'duplicates': duplicates, 'no_rescuer': no_rescuer}, open(f'{OUT}/model_meta.json', 'w'), indent=1)
 json.dump(impact, open(f'{OUT}/impact.json', 'w'))
 
 # Fixture for the browser test: made-up texts (no competition data) with the score the Python model gives them
