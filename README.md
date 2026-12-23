@@ -7,13 +7,13 @@ It was built for the Kaggle **PetFinder.my AI Fur Good** hackathon.
 
 Demo video: https://youtu.be/rlUAKN8oXdU
 
-Everything runs in the browser, with no server and no tracking. The first visit downloads about 0.6 MB: the risk model and the description model are scored by plain JavaScript, and the ONNX runtime is fetched only when someone uses the photo picker. Hosting on GitHub Pages costs $0.
+Everything runs in the browser, with no server and no tracking. The first visit downloads about 0.6 MB: the risk model and the description model are scored by plain JavaScript, and the ONNX runtime and the photo network (23 MB, kept by the browser afterwards) are fetched only when someone uses the photo picker. Hosting on GitHub Pages costs $0.
 
 ## Modules
 - **Profile Doctor** (premium for shelters): reads the form, the description and the cover photo, estimates the chance a listing is still waiting after 100 days, shows which parts of the listing move the estimate compared with a typical one, and ranks edits to try. One-click examples fill the form, and **My shelter list** ranks the listings a shelter saves, flags who to boost first with a 20% budget and exports the list as CSV (kept on the device). A built-in A/B plan measures whether an edit really helps. The **cover photo picker** scores a pet's photos on the device and suggests which one to lead with; the photo it stars feeds the risk estimate.
 - **Sponsor a Long-Stayer** (fundraising): ranks a shelter's animals by risk each week. Each goal is priced from the animal alone (age, breed, health, care: need × expected extra days in care), never from how the listing is written, so deleting photos or the description cannot raise the money a listing asks for. If a pet goes home before its money is used, what is left moves to the next longest-waiting animal of the same shelter and the ledger shows it. The sandbox checkout issues a receipt and writes to a transparent ledger. No real money moves. The animals are drawn portraits built from each listing, so the demo shows no real pet and no competition photo.
 - **Paw Quest** (community): missions that release a sponsor's matching pool only for verified actions. A behaviour model, a daily cap and verification keep scripts out; the tab shows the stress test, including the attacks the model misses.
-- **Impact**: a calculator built on the measured targeting gain (1.86× more long-stayers reached inside the same shelter), the measured curve at every budget against two simpler rules (with a 20% budget the ranking reaches 37% of a shelter's long-stayers, boosting the oldest first 29%, random choice 20%), and funds raised per 1,000 monthly users.
+- **Impact**: a calculator built on the measured targeting gain (1.92× more long-stayers reached inside the same shelter), the measured curve at every budget against two simpler rules (with a 20% budget the ranking reaches 38% of a shelter's long-stayers, boosting the oldest first 29%, random choice 20%), and funds raised per 1,000 monthly users.
 - **How it works**: the model's validation, a calibration chart and the step-by-step table below, all drawn from the model files.
 
 The interface works on phones, follows the device's light or dark theme (with a switch in the header) and passes an automated WCAG 2 A/AA scan in both themes.
@@ -23,15 +23,15 @@ The interface works on phones, follows the device's light or dark theme (with a 
 |---|---|---|
 | Adoption speed (LightGBM + TF-IDF→SVD text) | QWK | 0.379 |
 | Long stay (AdoptionSpeed = 4), form only (29 inputs, monotone) | AUC / within-shelter AUC / Brier | 0.764 / 0.737 / 0.165 |
-| Long stay, app model: form + description score, no photo | AUC / within-shelter AUC / Brier | 0.766 / 0.777 / 0.165 |
-| Long stay, app model: form + description score + cover photo score | AUC / within-shelter AUC / Brier | 0.777 / 0.802 / 0.162 |
+| Long stay, app model: form + description score, no photo | AUC / within-shelter AUC / Brier | 0.765 / 0.777 / 0.165 |
+| Long stay, app model: form + description score + cover photo score | AUC / within-shelter AUC / Brier | 0.784 / 0.814 / 0.160 |
 | Long stay, full offline model (35 more listing features, shelter profile, text scores, CLIP ViT-L and Swin-L features of the cover and of all the photos, LightGBM + CatBoost) | AUC / within-shelter AUC | 0.819 / 0.861 (three splits: 0.817 / 0.862) |
 | Scenario: the platform also knows how each rescuer's other listings ended | AUC | 0.85 to 0.87 |
 
-Validation uses 5-fold cross-validation grouped by `RescuerID`, so no shelter appears in both train and test. The description score (a logistic model on 2,000 words and word pairs; words that give away the outcome, such as "adopted", are removed, and a term must be used by at least 20 different rescuers) and the cover photo score (a logistic model on a MobileNetV3-small embedding) are fitted inside each training fold, so the final model never sees a score that knew the answer.
+Validation uses 5-fold cross-validation grouped by `RescuerID`, so no shelter appears in both train and test. The description score (a logistic model on 2,000 words and word pairs; words that give away the outcome, such as "adopted", are removed, and a term must be used by at least 20 different rescuers) and the cover photo score (a logistic model on the embedding of a DINO ViT-S/16 network) are fitted inside each training fold, so the final model never sees a score that knew the answer.
 Within-shelter AUC compares animals of the same shelter only (shelters with 10 or more listings), which is what a shelter's own ranking needs. The Brier score of always predicting the base rate is 0.202.
 Calibration by decile (app model with cover photo): predicted 0.20 → observed 0.20, predicted 0.42 → observed 0.43, predicted 0.71 → observed 0.69.
-With a 20% budget inside each shelter, the ranking reaches 1.86× more long-stayers than random choice (1.77× with no photos, 1.74× from the form alone). The full offline model reaches 2.05× (2.05× averaged over three splits).
+With a 20% budget inside each shelter, the ranking reaches 1.92× more long-stayers than random choice (1.81× with no photos, 1.74× from the form alone). The full offline model reaches 2.05× (2.05× averaged over three splits).
 
 What each step adds, on the same folds (`train/full_model.py`):
 
@@ -53,19 +53,19 @@ The app model's held-out predictions, split four ways (`train/app_model_v2.py` w
 
 | Group | Listings | Waited 100+ days | Predicted | AUC |
 |---|---|---|---|---|
-| Species: dogs | 8,132 | 29.7% | 29.6% | 0.777 |
-| Species: cats | 6,861 | 26.0% | 25.7% | 0.776 |
-| Age: under 3 months | 5,986 | 16.7% | 16.8% | 0.773 |
-| Age: 3 to 11 months | 5,258 | 31.6% | 31.7% | 0.737 |
-| Age: 1 to 2 years | 2,374 | 43.2% | 42.5% | 0.716 |
-| Age: 3 years or older | 1,375 | 37.0% | 35.4% | 0.772 |
-| Listings by the same rescuer: 1 to 3 | 6,353 | 38.9% | 38.6% | 0.745 |
-| Listings by the same rescuer: 4 to 20 | 4,281 | 22.3% | 22.4% | 0.765 |
-| Listings by the same rescuer: 21 or more | 4,359 | 17.7% | 17.3% | 0.756 |
-| Cover photo: has one | 14,652 | 27.2% | 27.0% | 0.773 |
-| Cover photo: none | 341 | 62.5% | 59.7% | 0.712 |
+| Species: dogs | 8,132 | 29.7% | 29.7% | 0.784 |
+| Species: cats | 6,861 | 26.0% | 25.7% | 0.782 |
+| Age: under 3 months | 5,986 | 16.7% | 16.6% | 0.777 |
+| Age: 3 to 11 months | 5,258 | 31.6% | 31.9% | 0.743 |
+| Age: 1 to 2 years | 2,374 | 43.2% | 42.9% | 0.733 |
+| Age: 3 years or older | 1,375 | 37.0% | 35.5% | 0.780 |
+| Listings by the same rescuer: 1 to 3 | 6,353 | 38.9% | 38.6% | 0.750 |
+| Listings by the same rescuer: 4 to 20 | 4,281 | 22.3% | 22.5% | 0.774 |
+| Listings by the same rescuer: 21 or more | 4,359 | 17.7% | 17.6% | 0.767 |
+| Cover photo: has one | 14,652 | 27.2% | 27.1% | 0.780 |
+| Cover photo: none | 341 | 62.5% | 59.9% | 0.717 |
 
-The estimate stays within 2.8 points of reality in every group. The ordering is weakest for listings with no cover photo and for pets aged 1 to 2 years. It is a ranking, not a verdict: of the listings placed in the lowest third, 8% still waited 100+ days, against 52% in the highest third.
+The estimate stays within 2.6 points of reality in every group. The ordering is weakest for listings with no cover photo and for pets aged 1 to 2 years. It is a ranking, not a verdict: of the listings placed in the lowest third, 8% still waited 100+ days, against 53% in the highest third.
 
 ### Could the score be flattering?
 
@@ -79,7 +79,7 @@ Two checks (`train/leakage.py` and `train/app_model_v2.py`; the "How it works" t
 
 One rescuer often posts many animals. With random folds, 73% of the test listings come from a rescuer that is also in the training part, so the model can learn who posted, and the same model looks 0.05 better than it will be for a shelter it has never seen.
 
-Grouped folds keep a rescuer on one side of the split, but the same animal can be posted from two accounts. The MobileNetV3-small embedding the app already computes finds them: two covers with a cosine similarity of 0.95 or more are the same picture (95% of covers have no other cover above 0.90). 235 of 14,652 listings share a cover photo, in 122 pairs, and both listings of a pair end the same way in 90% of pairs (60% expected by chance). 103 of those listings were posted by two different rescuers. Without them the app model's AUC is 0.776, against 0.777 with every listing, so the published score does not lean on them. In the app the same check points out near-identical shots in the photo picker.
+Grouped folds keep a rescuer on one side of the split, but the same animal can be posted from two accounts. The photo embedding the app already computes finds them: two covers with a cosine similarity of 0.95 or more are the same picture (95% of covers have no other cover above 0.89). 237 of 14,652 listings share a cover photo, in 123 pairs, and both listings of a pair end the same way in 90% of pairs (60% expected by chance). 99 of those listings were posted by two different rescuers. Without them the app model's AUC is 0.783, against 0.784 with every listing, so the published score does not lean on them. In the app the same check points out near-identical shots in the photo picker.
 
 ### We attacked our own number
 
@@ -97,17 +97,17 @@ The first row is this rerun on a laptop; the Kaggle run behind the published tab
 
 - **Margin of error.** Resampling whole rescuers 1,000 times puts the published AUC between 0.801 and 0.841. On the locked rescuers it is between 0.771 and 0.823. The locked fifth was chosen by a hash, not by us, but it was set aside after the model had been designed, so it is a check and not a pre-registration.
 - **The photo gain is real.** With shuffled photos the score falls back to 0.779, the level of the model with no photos at all.
-- **What the rescuer is worth.** Knowing nothing about the rescuer costs 0.025. The listing count is taken over the whole table, so for an early listing it includes animals posted later; a live platform would only know the count up to today. In the app model the same input is worth 0.019 (AUC 0.758 without it) and nothing inside a shelter, where every animal has the same count: the reach with a 20% budget stays at 1.86×.
+- **What the rescuer is worth.** Knowing nothing about the rescuer costs 0.025. The listing count is taken over the whole table, so for an early listing it includes animals posted later; a live platform would only know the count up to today. In the app model the same input is worth 0.018 (AUC 0.766 without it) and little inside a shelter, where every animal has the same count: the reach with a 20% budget is 1.89× without it.
 - **Shared photos.** 1,663 cover photos also appear among the 9,912 Pawpularity photos that train the appeal score. Retrained without them, one standard deviation of appeal still goes with −4.0 points of long-stay risk inside the same rescuer (se 0.5; −4.0 before), and −3.8 when those listings are left out as well. The app's risk model does not use Pawpularity.
 
 ### How long, not only whether
 
-Two more models with the same inputs answer "home within a week?" (AUC 0.694) and "home within a month?" (AUC 0.708). With the 100-day risk they give each animal a waiting curve (chance of being home by day 7, 30 and 90) and the expected days of waiting, counted up to day 100 because the data stops there. Profile Doctor shows the curve and each sponsor card shows the days.
+Two more models with the same inputs answer "home within a week?" (AUC 0.700) and "home within a month?" (AUC 0.715). With the 100-day risk they give each animal a waiting curve (chance of being home by day 7, 30 and 90) and the expected days of waiting, counted up to day 100 because the data stops there. Profile Doctor shows the curve and each sponsor card shows the days.
 
-- Out of fold, grouped by rescuer, the expected days are off by 29.9 days on average, against 35.3 when everyone gets the same number. Reading the days off the 100-day risk alone is just as close (29.9), so the curve does not shrink the error.
-- What it adds is order among the pets who do get adopted: rank agreement with the real wait is 0.43, against 0.38 for the risk alone.
-- Split in ten groups by expected days, predicted and observed means differ by at most 1.6 days.
-- Two ways of giving each animal its own margin were tried and dropped. A Venn-Abers band, calibrated on half of the rescuers and checked on the other half, is valid but less than one point wide on average, so it says nothing. The disagreement between eight models trained on resampled rescuers is wider (11 points between the 10th and 90th percentile), but the model is no less accurate where they disagree (AUC 0.771 where they agree most, 0.771 where they disagree most), so showing it as a per-animal warning would be decoration. `python train/margin.py emb` reruns both.
+- Out of fold, grouped by rescuer, the expected days are off by 29.6 days on average, against 35.3 when everyone gets the same number. Reading the days off the 100-day risk alone is just as close (29.6), so the curve does not shrink the error.
+- What it adds is order among the pets who do get adopted: rank agreement with the real wait is 0.44, against 0.39 for the risk alone.
+- Split in ten groups by expected days, predicted and observed means differ by at most 1.2 days.
+- Two ways of giving each animal its own margin were tried and dropped. A Venn-Abers band, calibrated on half of the rescuers and checked on the other half, is valid but less than one point wide on average, so it says nothing. The disagreement between eight models trained on resampled rescuers is wider (11 points between the 10th and 90th percentile), but the model is no less accurate where they disagree (AUC 0.771 where they agree most, 0.771 where they disagree most, measured with the earlier photo network), so showing it as a per-animal warning would be decoration. `python train/margin.py emb` reruns both.
 
 ### What we tried and did not keep
 
@@ -122,7 +122,7 @@ A model that is tuned until the score stops rising reports its luck as skill. So
 | Extra-random trees, more of them | 0.818 | −0.000 | 0.003 | No |
 | Blend with a model of the full 0 to 4 speed scale | 0.817 | −0.001 | 0.003 | No |
 
-None passed, so the published model is unchanged. The only lever that moved the app model is the size of the photo network: with the same design, MobileNetV3-small on the cover gives 0.777, MobileNetV3-large 0.778, ConvNeXt-tiny 0.782 and CLIP ViT-L 0.793. A CLIP-type network small enough for a browser is the next step worth its cost.
+None passed, so the full offline model is unchanged. The only lever that moved the app model is the photo network, and that one did pass the same rule: see "A better photo network that still fits in a browser" below.
 
 ### Where RM 1,000 of boosts lands
 
@@ -130,11 +130,32 @@ A replay on the held-out predictions (5,972 listings in 200 shelters with 10 or 
 
 | Who gets the boosts | Of RM 1,000, reaches a pet that really waited 100+ days |
 |---|---|
-| **Fur Boost ranking** | **RM 325** |
+| **Fur Boost ranking** | **RM 337** |
 | Oldest animals first | RM 254 |
 | Fewest photos first | RM 183 |
 | Most photos first | RM 172 |
 | Random choice | RM 175 |
+
+### A better photo network that still fits in a browser
+
+Until 23 December 2026 the app read the cover photo with MobileNetV3-small (3.7 MB). `notebook/fur-boost-small-photo-networks.ipynb` (Kaggle GPU, one hour) compares eight networks of 1.5 to 39 million parameters on the same photos, exports each to ONNX with 8-bit weights and checks the exported file against PyTorch. The four best were then put inside the app model, everything else equal (`PHOTO_FEATURES=... python train/app_model_v2.py`).
+
+| Network | Parameters | File, 8-bit weights | Long stay from the cover alone (AUC) | Appeal head (R²) | App model (AUC) | App model without the rescuer count |
+|---|---|---|---|---|---|---|
+| MobileNetV3-small (before) | 1.5 M | 3.7 MB | 0.671 | 0.166 | 0.777 | 0.758 |
+| TinyCLIP ViT-8M | 8.1 M | 9.2 MB | 0.666 | 0.158 | | |
+| EfficientNet-B0 | 4.0 M | 16.0 MB | 0.692 | 0.202 | | |
+| MobileCLIP-S0 image tower | 10.9 M | 37.5 MB | 0.700 | 0.211 | | |
+| MobileCLIP-S1 image tower | 21.0 M | 71.9 MB | 0.710 | 0.241 | 0.783 | 0.766 |
+| **DINO ViT-S/16 (the app now)** | 21.7 M | **23.2 MB** | 0.706 | 0.234 | **0.784** | **0.766** |
+| DINOv2 ViT-S/14 | 21.6 M | 23.1 MB | 0.714 | 0.255 | 0.784 | 0.766 |
+| TinyCLIP ViT-39M | 39.4 M | 44.7 MB | 0.710 | 0.216 | 0.786 | 0.769 |
+
+- The gain of DINO ViT-S/16 over the old network is +0.007 with the rescuer count (standard error 0.002 over 300 resamples of whole rescuers) and +0.008 without it (0.001), so it passes the rule that rejected the five ideas above. Inside a shelter the AUC goes from 0.802 to 0.814 and the reach with a 20% budget from 1.86× to 1.92×.
+- DINO ViT-S/16 and DINOv2 ViT-S/14 tie in the app model. The first was kept because its 8-bit file stays closer to the original (cosine similarity with the PyTorch embedding 0.997 against 0.981; a head trained on PyTorch embeddings scores 0.701 on the 8-bit ones against 0.703, where DINOv2 drops from 0.715 to 0.711) and it is faster (59 ms against 77 ms per photo on the notebook's CPU).
+- TinyCLIP ViT-39M is 0.002 better at twice the download, which is inside the noise.
+- The photo picker gains more than the risk model: its appeal head now explains 23% of the variance of the Pawpularity score out of sample, against 16% before, and orders two clearly different photos correctly 75% of the time, against 70%.
+- The cost is the download: 23 MB instead of 3.7 MB, fetched only when someone adds a photo and kept by the browser afterwards. The rest of the app is unchanged in size. The network now also calls a darkened copy of a photo the same picture, which the old one did not.
 
 ## Every photo, six image networks
 The same notebook compares six pretrained networks, each fed the cover photo, the mean over all the listing's photos, or both, inside the app-style model (form + description score + photo score):
@@ -153,12 +174,12 @@ Is it the number of photos or the size of the network? The size. The app model r
 
 | Photo score of the app model built on | AUC | Within-shelter AUC | Reach, 20% budget |
 |---|---|---|---|
-| MobileNetV3-small, cover photo (the app) | 0.777 | 0.802 | 1.86× |
+| MobileNetV3-small, cover photo (the app until 23 December 2026) | 0.777 | 0.802 | 1.86× |
 | MobileNetV3-small, mean of all photos | 0.778 | 0.801 | 1.85× |
 | CLIP ViT-L, cover photo | 0.793 | 0.837 | 2.01× |
 | CLIP ViT-L, mean of all photos | 0.796 | 0.837 | 1.95× |
 
-Averaging every photo adds nothing measurable over the cover alone, with the small network or the large one, so the app keeps reading the cover. A larger network does help, but CLIP ViT-L is about 300 MB of weights and the app's network is 3.7 MB.
+Averaging every photo adds nothing measurable over the cover alone, with the small network or the large one, so the app keeps reading the cover. A larger network does help, but CLIP ViT-L is about 300 MB of weights; the app's network was 3.7 MB when this table was made.
 
 Is CLIP reading the answer? It was trained on images with captions and can read, and some rescuers write on their photos. We wrote "ADOPTED", "RESERVED" and neutral words on 3,000 real photos and trained a detector on the CLIP features. On photos it had not seen it finds 100% of the written ones and flags 0.1% of the untouched ones. Run over the data, it finds words on 95 of 58,311 photos (73 listings). It does find real cases (photos stamped "ADOPTED" or "BOOKED!"), but they are rare. Without those listings the gain from CLIP is the same: +0.037 AUC and +0.074 within-shelter AUC, against +0.037 and +0.075 on all listings. With the 64 directions that writing moves the most removed from the features, a detector can no longer tell written photos apart (AUC 0.53) and the model keeps 0.801 / 0.855. So the gain comes from what the photos show.
 
@@ -179,7 +200,7 @@ The full analysis, end to end: [notebook/fur-boost-analysis.ipynb](notebook/fur-
 4. `python train/botfilter.py` and `python train/funnel.py` rebuild the bot stress test and the funds simulation (no data needed).
    `python train/leakage.py docs/model/leakage.json` rebuilds the random-folds comparison (20 seconds).
    `python train/photo_twins.py emb docs/model/twins.json` rechecks the cover-photo finding without the photos shared with Pawpularity, and `python train/audit.py emb views/clipl_both.npy,views/swinl_both.npy docs/model/audit.json` reruns the full model five ways (it needs the photo views of the every-photo notebook).
-5. Photo models: run `notebook/fur-boost-photo-embeddings.ipynb` on Kaggle with a GPU, download its outputs to `emb/`, then `python train/photo_model.py emb` and `python train/photo_head.py emb data/paw_train.csv docs/model/photo_head.json`.
+5. Photo models: run `notebook/fur-boost-photo-embeddings.ipynb` and `notebook/fur-boost-small-photo-networks.ipynb` on Kaggle with a GPU and download their outputs to `emb/` (the second gives `adopt_dinos16.npy`, `paw_dinos16.npy` and `dinos16_int8.onnx`, which is the app's `docs/model/photo_backbone.onnx`), then `python train/photo_model.py emb` and `python train/photo_head.py emb data/paw_train.csv docs/model/photo_head.json`.
    With `emb/` in place, `python train/app_model_v2.py emb docs/model tests/fixtures/text_scores.json` trains the app model that reads the form, the description and the cover photo, prints the table above and writes every model file the app loads (about 50 seconds on 4 cores).
    `pip install catboost`, then `python train/full_model.py emb ladder.json` rebuilds the step-by-step table, the three-split check and the history scenario (about 4 minutes) with the ConvNeXt-tiny cover features: 0.800 / 0.827.
    For the published table, run `notebook/fur-boost-photo-views.ipynb` on Kaggle (GPU and internet, about an hour). It embeds every photo with six networks, runs the words-on-photo check and calls `full_model.py` with `PHOTO_VIEWS` set to its two best feature files.

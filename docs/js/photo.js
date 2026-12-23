@@ -1,14 +1,14 @@
 /**
- * Cover photo picker: a small vision model (MobileNetV3-small backbone and two linear heads) scores photos on the
+ * Cover photo picker: a small vision transformer (DINO ViT-S/16 backbone with 8-bit weights, 23 MB, and two linear heads) scores photos on the
  * device. Photos are decoded and scored in the browser and are never uploaded.
  *
- * The backbone runs on ONNX Runtime Web. That runtime is 11 MB of WebAssembly, so it is fetched only when the
- * first photo is added; the rest of the app never needs it.
+ * The backbone runs on ONNX Runtime Web. That runtime is 11 MB of WebAssembly, so it and the backbone are fetched
+ * only when the first photo is added; the rest of the app never needs them. The backbone file takes pixels from 0
+ * to 1 and normalises them itself.
  */
 import {$, esc, icon} from './dom.js';
 
 const SIDE = 224;                      // the model reads a 224 x 224 crop
-const MEAN = [0.485, 0.456, 0.406], STD = [0.229, 0.224, 0.225];   // ImageNet normalisation
 const MAX_PHOTOS = 6;
 
 let session, appealHead, riskHead;
@@ -30,7 +30,7 @@ export async function loadPhotoModel() {
   session = await ort.InferenceSession.create('model/photo_backbone.onnx');
 }
 
-/** Same preprocessing as training: shorter side to 256, centre crop of 224, ImageNet normalisation. */
+/** Same preprocessing as training: shorter side to 256, centre crop of 224, pixels from 0 to 1. */
 function toTensor(image) {
   const width = image.naturalWidth || image.width, height = image.naturalHeight || image.height;
   const crop = Math.min(width, height) * SIDE / 256;
@@ -42,7 +42,7 @@ function toTensor(image) {
   const rgba = ctx.getImageData(0, 0, SIDE, SIDE).data, pixels = SIDE * SIDE;
   const input = new Float32Array(3 * pixels);
   for (let i = 0; i < pixels; i++) {
-    for (let c = 0; c < 3; c++) input[c * pixels + i] = (rgba[i * 4 + c] / 255 - MEAN[c]) / STD[c];
+    for (let c = 0; c < 3; c++) input[c * pixels + i] = rgba[i * 4 + c] / 255;
   }
   return {tensor: new ort.Tensor('float32', input, [1, 3, SIDE, SIDE]), warnings: qualityWarnings(rgba, Math.min(width, height))};
 }

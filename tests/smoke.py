@@ -98,8 +98,8 @@ async def run(browser, width, height, mobile):
         await page.wait_for_function("document.querySelector('#doc-out .reads').textContent.includes('the cover photo')")
         cov = await page.evaluate('({...furBoost.getCover(), fed: furBoost.model.vector(furBoost.readForm()).at(-2)})')
         check(f'{label}: the estimate reads the starred cover photo', cov['name'] == 'cat_close.jpg' and 0 < cov['risk'] < 1 and cov['fed'] == cov['risk'], str(cov))
-        # The same picture saved again (smaller, more compressed) is pointed out; three different shots are not.
-        check(f'{label}: photo picker does not call different shots the same picture', 'Almost the same picture' not in out, out[:200])
+        # The same picture saved again (darker here; smaller and more compressed below) is pointed out; a different shot is not.
+        check(f'{label}: photo picker points out the darkened copy and not the other shot', out.count('Almost the same picture') == 1, out[:200])
         await page.set_input_files('#ph-in', [p for p in PHOTOS if 'close' in p] + [RESAVED])
         await page.wait_for_function("document.querySelectorAll('#ph-out .ph').length === 2", timeout=60000)
         out = await text('#ph-out')

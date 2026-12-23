@@ -1,6 +1,6 @@
 """Browser model, version 2: the 29 form inputs plus two scores the browser can compute itself.
 
-  photo_score  logistic head on the MobileNetV3-small embedding of the cover photo (the backbone the photo picker already ships)
+  photo_score  logistic head on the DINO ViT-S/16 embedding of the cover photo (the backbone the photo picker already ships)
   text_score   logistic model on a 2,000-term TF-IDF of the pet's name and description. Two label-free filters keep it honest:
                words rescuers add once the outcome is known ("adopted", "rehomed"...) are removed, and a term must be used
                by at least 20 different rescuers, so no contact name or shelter signature gets into the vocabulary
@@ -39,7 +39,7 @@ T = vec.fit_transform(txt)                        # vocabulary and idf are label
 print(f'text vocabulary: {len(terms)} of {n_all} words and word pairs, each used by at least {MIN_RESCUERS} different rescuers')
 
 X = feats(d).values; y = (d.AdoptionSpeed.values == 4).astype(int); g = d.RescuerID.values
-ok = np.load(f'{E}/adopt_ok.npy').astype(bool); A = np.load(os.environ.get('PHOTO_FEATURES', f'{E}/adopt_mobilenet_v3_small.npy')).astype(np.float32)
+ok = np.load(f'{E}/adopt_ok.npy').astype(bool); A = np.load(os.environ.get('PHOTO_FEATURES', f'{E}/adopt_dinos16.npy')).astype(np.float32)
 assert (pd.read_csv(f'{E}/adopt_ids.csv').PetID.values == d.PetID.values).all()
 C_PHOTO, C_TEXT = 0.001, 0.5
 
@@ -110,6 +110,8 @@ for tr, va in folds:
     oof_nr[va] = m.predict_proba(np.c_[Xn[va], level1(tr, va)])[:, 1]
 wa, lift, _, _ = within(oof_nr); no_rescuer = dict(auc=float(roc_auc_score(y, oof_nr)), within_auc=float(wa), reach20=float(lift))
 print('%-28s AUC %.4f  within-shelter AUC %.4f  reach with 20%% budget %.2fx' % ('without the rescuer count', no_rescuer['auc'], wa, lift))
+if os.environ.get('OOF_OUT'):   # only the held-out scores, to compare two photo networks listing by listing
+    np.save(os.environ['OOF_OUT'], np.c_[oof, oof_nr]); sys.exit()
 
 # ---- where RM 1,000 of boosts lands: inside every shelter with 10+ listings, one animal in five gets a boost, picked by five rules
 def landed(score):

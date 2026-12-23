@@ -1,10 +1,10 @@
-"""Browser photo head: ridge regression from MobileNetV3-small embeddings to Pawpularity.
+"""Browser photo head: ridge regression from DINO ViT-S/16 embeddings to Pawpularity.
 
-Reads the embeddings produced by notebook/fur-boost-photo-embeddings.ipynb and writes
+Reads the embeddings produced by notebook/fur-boost-small-photo-networks.ipynb and writes
 docs/model/photo_head.json: one weight per embedding dimension, an intercept, and the
 1st-99th percentiles of the score over adoption-listing cover photos (for "higher than X%").
 """
-import json, sys
+import json, os, sys
 import numpy as np, pandas as pd
 from sklearn.linear_model import Ridge
 from sklearn.model_selection import KFold
@@ -12,7 +12,8 @@ from sklearn.preprocessing import StandardScaler
 from sklearn.metrics import r2_score
 
 E, paw_csv, out = sys.argv[1:4]
-name = 'mobilenet_v3_small'
+name = 'dinos16'
+old = json.load(open(out)) if os.path.exists(out) else {}   # the out-of-range limits are pixel statistics of the listing photos: kept
 P = np.load(f'{E}/paw_{name}.npy').astype(np.float32); A = np.load(f'{E}/adopt_{name}.npy').astype(np.float32)
 ok = np.load(f'{E}/adopt_ok.npy').astype(bool); y = pd.read_csv(paw_csv).Pawpularity.values.astype(float)
 best = None
@@ -33,6 +34,6 @@ w = r.coef_ / sc.scale_; b = float(r.intercept_ - (w * sc.mean_).sum())
 ref = A[ok] @ w + b
 json.dump({'w': [round(float(v), 5) for v in w], 'b': round(b, 4), 'pct': [round(float(v), 2) for v in np.percentile(ref, range(1, 100))],
            'r2': round(r2, 3), 'rmse': round(rmse, 2), 'pair_acc': round(pair, 3),
-           'note': f'Trained on 9,912 PetFinder.my photos with Pawpularity scores. Out of sample it explains {100 * r2:.0f}% of the variance and orders two clearly different photos correctly {100 * pair:.0f}% of the time, so treat it as a second opinion for choosing between photos of the same pet, not as a verdict on the animal.'},
-          open(out, 'w'))
+           'note': f'The appeal score comes from a small vision model trained on 9,912 PetFinder.my photos with Pawpularity scores. Out of sample it explains {100 * r2:.0f}% of the variance and orders two clearly different photos correctly {100 * pair:.0f}% of the time. Use it as a second opinion for choosing between photos of the same pet, not as a verdict on the animal. Photos darker, softer or smaller than 99% of real listing photos are outside what the model knows, so they are ranked last.',
+           **({'thr': old['thr']} if 'thr' in old else {})}, open(out, 'w'))
 print('wrote', out)
