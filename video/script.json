@@ -20,26 +20,26 @@
  {
   "id": "s4",
   "kind": "photo",
-  "text": "The cover photo picker scores several photos of the same pet, on the device. It flags dark or blurry shots, and suggests which one to lead with.",
-  "dur": 9.902666666666667
+  "text": "The cover photo picker scores a pet's photos on the device. It flags dark or blurry shots, stars the one to lead with, and says what moving it to the front is worth.",
+  "dur": 10.884
  },
  {
   "id": "sv",
   "kind": "slide",
-  "text": "But what should a boost buy? Most would sell visibility. We checked. For sixteen hundred listings, we know the real page views. With the same rescuer and the same animal, more views do not shorten the wait. A better looking photo does. So here, a boost buys a better photo.",
-  "dur": 17.177333333333333
+  "text": "But what should a boost buy? Most would sell visibility. We checked. For sixteen hundred listings, we know the real page views. With the same rescuer and the same animal, more views do not shorten the wait. A better looking photo does. And the cover counts three times as much as any other photo.",
+  "dur": 18.137333333333334
  },
  {
   "id": "s5",
   "kind": "sponsor",
-  "text": "So the funding starts there. Sponsor a Long-Stayer ranks the shelter's animals, with Coco at the top, and each card says how much a better cover could help. Her goal is priced from the animal, not from the listing, so a worse listing can never ask for more. A supporter gives fifty ringgit, and gets a receipt in a public ledger. And if Coco goes home early, what is left moves to the next animal in line.",
-  "dur": 24.366666666666667
+  "text": "So the funding starts there. Sponsor a Long-Stayer ranks the shelter's animals, with Coco at the top. Her goal is priced from the animal, not from the listing, so a worse listing can never ask for more. A supporter pays for a vaccination, fifty ringgit, and gets a receipt in a public ledger. And if Coco goes home early, what is left moves to the next animal in line.",
+  "dur": 23.001333333333335
  },
  {
   "id": "s6",
   "kind": "quest",
-  "text": "And the community does the same. Second Look asks a volunteer to retake a cover photo, here for Mimi. The network on the phone checks it. Too dark: not counted. A good new photo: Mimi's risk drops, and the paws wait for the shelter. The same photo again: not counted. Clicking scripts are stopped by a behaviour check, a daily cap, and verification. And we show where that filter fails.",
-  "dur": 23.662666666666667
+  "text": "And the community helps for free. Only one listing in three leads with its best photo. Second Look asks a volunteer to go through a long-stayer's photos, here Bobby's. The network on the phone checks them. One too dark: not counted. Two good shots: it names the cover, and the gain we measured, about two points. The same photos again: not counted. Clicking scripts are stopped by a behaviour check, a daily cap, and verification.",
+  "dur": 24.793333333333333
  },
  {
   "id": "s7",

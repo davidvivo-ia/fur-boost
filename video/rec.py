@@ -2,7 +2,7 @@ import asyncio, json, os, shutil, sys
 from playwright.async_api import async_playwright
 S = json.load(open('script.json'))
 only = sys.argv[1:]
-PHOTOS = ['photos/cat_close.jpg', 'photos/cat_dark.jpg', 'photos/cat_blurry.jpg']
+PHOTOS = ['../tests/fixtures/cat_tail.jpg', 'photos/cat_close.jpg', 'photos/cat_dark.jpg']   # the weaker crop first: it stands for the current cover
 async def scene(p, s):
     ctx = await p.new_context(viewport={'width':1280,'height':720})
     pg = await ctx.new_page(); d = s['dur']*1000
@@ -51,20 +51,20 @@ async def scene(p, s):
             await pg.evaluate("document.querySelector('#photo-tool').scrollIntoView({block:'start'})"); await pg.wait_for_timeout(1500)
             await pg.set_input_files('#ph-in', PHOTOS); await pg.wait_for_selector('.ph', timeout=60000); await pg.wait_for_timeout(300)
             await pg.evaluate("document.querySelector('#ph-out').scrollIntoView({block:'start'})")
-            await pg.wait_for_timeout(max(800, d - 7000))
-            await pg.evaluate("document.querySelector('#doc-out').scrollIntoView({block:'start'})")    # the estimate now reads the starred cover
-            await pg.wait_for_timeout(3800)
+            await pg.wait_for_timeout(max(800, d - 8600))
+            await pg.evaluate("document.querySelector('#ph-out .swap-advice').scrollIntoView({block:'center'})")    # what leading with the starred photo is worth
+            await pg.wait_for_timeout(5400)
         elif k == 'quest':
             await pg.click('nav button[data-tab=quest]'); await pg.wait_for_timeout(2000)
-            await pg.click('#second [data-second="2"]'); await pg.wait_for_timeout(2200)          # Mimi, a cat, to match the photos
-            for path, wait in (('photos/cat_dark.jpg', 2600), ('photos/cat_close.jpg', 5000), ('photos/cat_close.jpg', 2800)):
+            await pg.click('#second [data-second="2"]'); await pg.wait_for_timeout(5200)          # Bobby, a cat, to match the photos
+            for paths, wait in ((['photos/cat_close.jpg', 'photos/cat_dark.jpg'], 2800), (['../tests/fixtures/cat_tail.jpg', 'photos/cat_close.jpg'], 5600), (['../tests/fixtures/cat_tail.jpg', 'photos/cat_close.jpg'], 2800)):
                 await pg.evaluate("document.querySelector('#second-out').innerHTML = ''")
-                await pg.set_input_files('#second-in', path); await pg.wait_for_selector('#second-out .second-result', timeout=60000)
+                await pg.set_input_files('#second-in', paths); await pg.wait_for_selector('#second-out .second-result', timeout=60000)
                 await pg.evaluate("document.querySelector('#second-out').scrollIntoView({block:'center'})"); await pg.wait_for_timeout(wait)
             await pg.evaluate("document.querySelector('#q-log').scrollIntoView({block:'center'})"); await pg.wait_for_timeout(600)
             await pg.click('#q-bot'); await pg.wait_for_timeout(2200)
             await pg.evaluate("document.querySelector('#q-test').scrollIntoView({block:'start'})")
-            await pg.wait_for_timeout(max(800, d - 21000))
+            await pg.wait_for_timeout(max(800, d - 25000))
         elif k == 'impact':
             await pg.click('nav button[data-tab=impact]'); await pg.wait_for_timeout(700)
             await pg.evaluate("document.querySelector('#alloc').closest('.card').previousElementSibling.scrollIntoView({block:'start'})"); await pg.wait_for_timeout(8500)
