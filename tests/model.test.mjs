@@ -6,7 +6,8 @@ import {readFileSync} from 'node:fs';
 import {createModel, NO_PHOTO} from '../docs/js/model.js';
 
 const json = path => JSON.parse(readFileSync(new URL(path, import.meta.url)));
-const model = createModel({meta: json('../docs/model/model_meta.json'), trees: json('../docs/model/longstay_trees.json'), text: json('../docs/model/text_model.json')});
+const model = createModel({meta: json('../docs/model/model_meta.json'), trees: json('../docs/model/longstay_trees.json'), text: json('../docs/model/text_model.json'),
+  week: json('../docs/model/home_week_trees.json'), month: json('../docs/model/home_month_trees.json')});
 const listing = {Type: 1, name: 'Coco', Age: 24, Breed1: 307, Gender: 1, Color1: 1, MaturitySize: 2, FurLength: 1, Health: 1, Quantity: 1, Fee: 0,
   State: 41326, vacc_yes: 0, deworm_yes: 0, steril_yes: 0, photos: 1, videos: 0, rescuer_listings: 1, has_name: 1, desc: ''};
 
@@ -60,4 +61,18 @@ test('a worse listing cannot raise the sponsorship goal', () => {
   assert.ok(model.risk(stripped) > model.risk(full), 'the listing risk does react to a stripped listing');
   assert.equal(model.needRisk(stripped), model.needRisk(full), 'the need behind the goal does not');
   assert.ok(model.needRisk({...listing, Age: 120}) > model.needRisk({...listing, Age: 2}), 'the need still follows the animal');
+});
+
+test('the waiting curve matches LightGBM, rises with time and gives days between 0 and 100', () => {
+  const {rows, week, month, days} = json('./fixtures/risk_scores.json');
+  rows.forEach((row, i) => {
+    const c = model.curveOfVector(row);
+    assert.ok(Math.abs(c.week - week[i]) < 1e-5 && Math.abs(c.month - Math.max(week[i], month[i])) < 1e-5, `row ${i}`);
+    assert.ok(Math.abs(c.days - days[i]) < 1e-3, `row ${i}: ${c.days} vs ${days[i]}`);
+    assert.ok(c.week <= c.month && c.month <= c.by90 && c.days >= 0 && c.days <= 100);
+  });
+});
+
+test('an older dog is expected to wait longer than a puppy', () => {
+  assert.ok(model.curve({...listing, Age: 96}).days > model.curve({...listing, Age: 2}).days);
 });

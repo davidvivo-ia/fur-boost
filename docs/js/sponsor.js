@@ -38,7 +38,7 @@ function makeShelter(model) {
       text_score: model.meta.text_score_mean,   // demo animals have no text or photo, so the text score is the average one
     };
   });
-  for (const pet of made) { pet.risk = model.risk(pet); pet.need = model.needRisk(pet); }
+  for (const pet of made) { pet.risk = model.risk(pet); pet.need = model.needRisk(pet); pet.days = model.curve(pet).days; }
   return made.sort((a, b) => b.risk - a.risk);
 }
 
@@ -74,7 +74,7 @@ function render() {
   $('#sp-list').innerHTML = waiting.slice(0, SHOWN).map(pet => {
     const i = pets.indexOf(pet), got = funded[pet.name] || 0, goal = goalOf(pet), done = got >= goal;
     return `<article class="card pet">${portrait(pet, 'banner')}
-      <div class="pet-head"><div><b>${pet.name}</b><small>${pet.Type === 1 ? 'Dog' : 'Cat'} · ${ageText(pet.Age)}</small></div>${chip(pet.risk, `${Math.round(pet.risk * 100)}% · ${riskLevel(pet.risk)}`)}</div>
+      <div class="pet-head"><div><b>${pet.name}</b><small>${pet.Type === 1 ? 'Dog' : 'Cat'} · ${ageText(pet.Age)} · about ${Math.round(pet.days)} days expected</small></div>${chip(pet.risk, `${Math.round(pet.risk * 100)}% · ${riskLevel(pet.risk)}`)}</div>
       <div class="tags" aria-label="The goal covers extra care and">${boostsFor(goal).map(b => `<span>${b}</span>`).join('')}<span>extra care</span></div>
       <div><div class="goal"><span><b>RM ${fmt(got)}</b> raised</span><span>goal RM ${fmt(goal)}</span></div>
       <div class="meter" role="img" aria-label="RM ${got} of RM ${goal} raised"><i style="width:${Math.min(100, got / goal * 100)}%"></i></div></div>

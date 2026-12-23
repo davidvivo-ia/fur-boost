@@ -7,7 +7,7 @@ It was built for the Kaggle **PetFinder.my AI Fur Good** hackathon.
 
 Demo video: https://youtu.be/rlUAKN8oXdU
 
-Everything runs in the browser, with no server and no tracking. The first visit downloads about 0.4 MB: the risk model and the description model are scored by plain JavaScript, and the ONNX runtime is fetched only when someone uses the photo picker. Hosting on GitHub Pages costs $0.
+Everything runs in the browser, with no server and no tracking. The first visit downloads about 0.6 MB: the risk model and the description model are scored by plain JavaScript, and the ONNX runtime is fetched only when someone uses the photo picker. Hosting on GitHub Pages costs $0.
 
 ## Modules
 - **Profile Doctor** (premium for shelters): reads the form, the description and the cover photo, estimates the chance a listing is still waiting after 100 days, shows which parts of the listing move the estimate compared with a typical one, and ranks edits to try. One-click examples fill the form, and **My shelter list** ranks the listings a shelter saves, flags who to boost first with a 20% budget and exports the list as CSV (kept on the device). A built-in A/B plan measures whether an edit really helps. The **cover photo picker** scores a pet's photos on the device and suggests which one to lead with; the photo it stars feeds the risk estimate.
@@ -99,6 +99,15 @@ The first row is this rerun on a laptop; the Kaggle run behind the published tab
 - **The photo gain is real.** With shuffled photos the score falls back to 0.779, the level of the model with no photos at all.
 - **What the rescuer is worth.** Knowing nothing about the rescuer costs 0.025. The listing count is taken over the whole table, so for an early listing it includes animals posted later; a live platform would only know the count up to today. In the app model the same input is worth 0.019 (AUC 0.758 without it) and nothing inside a shelter, where every animal has the same count: the reach with a 20% budget stays at 1.86×.
 - **Shared photos.** 1,663 cover photos also appear among the 9,912 Pawpularity photos that train the appeal score. Retrained without them, one standard deviation of appeal still goes with −4.0 points of long-stay risk inside the same rescuer (se 0.5; −4.0 before), and −3.8 when those listings are left out as well. The app's risk model does not use Pawpularity.
+
+### How long, not only whether
+
+Two more models with the same inputs answer "home within a week?" (AUC 0.694) and "home within a month?" (AUC 0.708). With the 100-day risk they give each animal a waiting curve (chance of being home by day 7, 30 and 90) and the expected days of waiting, counted up to day 100 because the data stops there. Profile Doctor shows the curve and each sponsor card shows the days.
+
+- Out of fold, grouped by rescuer, the expected days are off by 29.9 days on average, against 35.3 when everyone gets the same number. Reading the days off the 100-day risk alone is just as close (29.9), so the curve does not shrink the error.
+- What it adds is order among the pets who do get adopted: rank agreement with the real wait is 0.43, against 0.38 for the risk alone.
+- Split in ten groups by expected days, predicted and observed means differ by at most 1.6 days.
+- Two ways of giving each animal its own margin were tried and dropped. A Venn-Abers band, calibrated on half of the rescuers and checked on the other half, is valid but less than one point wide on average, so it says nothing. The disagreement between eight models trained on resampled rescuers is wider (11 points between the 10th and 90th percentile), but the model is no less accurate where they disagree (AUC 0.771 where they agree most, 0.771 where they disagree most), so showing it as a per-animal warning would be decoration. `python train/margin.py emb` reruns both.
 
 ### What we tried and did not keep
 

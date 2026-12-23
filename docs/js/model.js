@@ -51,18 +51,20 @@ const wordCount = text => (text.trim() ? text.trim().split(/\s+/).length : 0);
  * Builds the scorer from the three model files.
  * @param {{meta: object, trees: object, text: object}} files parsed JSON of model_meta, longstay_trees and text_model
  */
-export function createModel({meta, trees, text}) {
+export function createModel({meta, trees, text, week, month}) {
   const column = new Map(meta.cols.map((name, i) => [name, i]));
   const termIndex = new Map(text.terms.map((term, i) => [term, i]));
   const outcomeWords = new Set(text.drop);   // "adopted", "rehomed"...: written once the outcome is known, so never read
   const keywords = Object.entries(meta.kw).map(([name, pattern]) => [name, new RegExp(pattern)]);
-  const forest = {
-    roots: trees.roots,
-    feature: Int8Array.from(trees.f),      // column tested at each node, or -1 at a leaf
-    value: Float32Array.from(trees.t),     // threshold at a node, or the leaf's contribution
-    yes: Int32Array.from(trees.y),         // next node when value <= threshold (or the value is missing)
-    no: Int32Array.from(trees.n),
-  };
+  const forestOf = t => ({
+    roots: t.roots,
+    feature: Int8Array.from(t.f),      // column tested at each node, or -1 at a leaf
+    value: Float32Array.from(t.t),     // threshold at a node, or the leaf's contribution
+    yes: Int32Array.from(t.y),         // next node when value <= threshold (or the value is missing)
+    no: Int32Array.from(t.n),
+  });
+  const forest = forestOf(trees);
+  const soon = week && month ? {week: forestOf(week), month: forestOf(month)} : null;   // "home within a week / a month"
 
   /** Chance (0 to 1) that the text of a listing belongs to a long-stayer, read from the words alone. */
   function textScore(name, description) {
@@ -104,9 +106,8 @@ export function createModel({meta, trees, text}) {
     return meta.cols.map(name => +row[name] || 0);
   }
 
-  /** Chance (0 to 1) of waiting 100+ days for one input row. */
-  function riskOfVector(row) {
-    const {roots, feature, value, yes, no} = forest;
+  /** Chance (0 to 1) of waiting 100+ days for one input row; with another forest, the chance that forest was trained on. */
+  function riskOfVector(row, {roots, feature, value, yes, no} = forest) {
     const x = Float32Array.from(row);
     let sum = 0;
     for (let node of roots) {
@@ -151,7 +152,21 @@ export function createModel({meta, trees, text}) {
     return riskOfVector(row);
   }
 
-  return {meta, textScore, vector, riskOfVector, risk, needRisk, explain};
+  /**
+   * The waiting curve of one input row: chance of being home by day 7, 30 and 90, and the expected days of waiting
+   * counted up to day 100. The curve is forced to rise, as in train/app_model_v2.py.
+   */
+  function curveOfVector(row) {
+    const {mid, first_week_days: firstWeek} = meta.curve;
+    const week = riskOfVector(row, soon.week), month = Math.max(week, riskOfVector(row, soon.month));
+    const by90 = Math.max(month, 1 - riskOfVector(row));
+    const days = week * firstWeek + (month - week) * mid[2] + (by90 - month) * mid[3] + (1 - by90) * mid[4];
+    return {week, month, by90, days};
+  }
+
+  const curve = listing => curveOfVector(vector(listing));
+
+  return {meta, textScore, vector, riskOfVector, risk, needRisk, explain, curve, curveOfVector};
 }
 
 /**
@@ -159,6 +174,6 @@ export function createModel({meta, trees, text}) {
  * @param {(name: string) => Promise<object>} getJson loads model/<name>.json
  */
 export async function loadModel(getJson) {
-  const [meta, trees, text] = await Promise.all(['model_meta', 'longstay_trees', 'text_model'].map(getJson));
-  return createModel({meta, trees, text});
+  const [meta, trees, text, week, month] = await Promise.all(['model_meta', 'longstay_trees', 'text_model', 'home_week_trees', 'home_month_trees'].map(getJson));
+  return createModel({meta, trees, text, week, month});
 }

@@ -67,11 +67,33 @@ def oof_scores(idx, n_splits):
 
 
 # ---- honest evaluation: rescuer-grouped folds, level-1 scores nested inside each training part
+# The waiting curve: two more models with the same inputs answer "home within a week?" and "home within a month?". With the long-stay
+# risk they give the chance of being home by day 7, 30 and 90, and from that the expected days of waiting (counted up to day 100).
+spd = d.AdoptionSpeed.values; SOON = {'week': (spd <= 1).astype(int), 'month': (spd <= 2).astype(int)}
+MID = np.array([0, 4, 19, 60, 100.])              # middle day of each AdoptionSpeed band; band 4 is "100 days or more" and counts as 100
+P_SOON = {**P, 'n_estimators': 200, 'learning_rate': 0.06, 'monotone_constraints': [-v for v in P['monotone_constraints']]}   # what slows a pet down cannot speed it up
+
+
+def fit_soon(Xtr, S, t): return lgb.LGBMClassifier(**P_SOON).fit(np.r_[np.c_[Xtr, S], np.c_[Xtr, hide(S)]], np.r_[t, t])
+
+
+def expected_days(week, month, long, first_week):
+    """Days of waiting up to day 100 from the three chances; the curve is forced to rise so the bands never go negative."""
+    month = np.maximum(week, month); by90 = np.maximum(month, 1 - long)
+    return week * first_week + (month - week) * MID[2] + (by90 - month) * MID[3] + (1 - by90) * MID[4]
+
+
 folds = list(GroupKFold(5).split(X, y, g)); oof = np.zeros(len(y)); oof_hidden = np.zeros(len(y)); oof_form = np.zeros(len(y))
+oof_soon = {k: np.zeros(len(y)) for k in SOON}; oof_days = np.zeros(len(y)); oof_days_risk = np.zeros(len(y))
 for tr, va in folds:
-    m = fit_level2(X[tr], oof_scores(tr, 4), y[tr]); Sva = level1(tr, va)
+    S_tr = oof_scores(tr, 4); m = fit_level2(X[tr], S_tr, y[tr]); Sva = level1(tr, va)
+    for k, t in SOON.items(): oof_soon[k][va] = fit_soon(X[tr], S_tr, t[tr]).predict_proba(np.c_[X[va], Sva])[:, 1]
     oof[va] = m.predict_proba(np.c_[X[va], Sva])[:, 1]; oof_hidden[va] = m.predict_proba(np.c_[X[va], hide(Sva)])[:, 1]
     oof_form[va] = lgb.LGBMClassifier(**{**P, 'monotone_constraints': P['monotone_constraints'][:len(FORM)]}).fit(X[tr], y[tr]).predict_proba(X[va])[:, 1]
+    oof_days[va] = expected_days(oof_soon['week'][va], oof_soon['month'][va], oof[va], MID[spd[tr][spd[tr] <= 1]].mean())
+    # the yardstick: the same days read off the 100-day risk alone (mean days of each twentieth of the risk, learned on the training part)
+    r_tr = m.predict_proba(np.c_[X[tr], S_tr])[:, 1]; q = np.quantile(r_tr, np.arange(1, 20) / 20)
+    oof_days_risk[va] = pd.Series(MID[spd[tr]]).groupby(np.searchsorted(q, r_tr)).mean().reindex(np.searchsorted(q, oof[va])).ffill().bfill().values
 
 within, big = scorecard(y, g)
 
@@ -98,6 +120,17 @@ rng_a = np.random.default_rng(1); tie = rng_a.random(len(y)) * 1e-3
 allocation = {'Fur Boost ranking': landed(oof), 'Oldest animals first': landed(d.Age.values + tie), 'Fewest photos first': landed(-d.PhotoAmt.values + tie),
               'Most photos first': landed(d.PhotoAmt.values + tie), 'Random choice': float(y[big].mean())}
 for k, v in allocation.items(): print('of RM 1,000 in boosts, RM %4.0f reach a pet that really waited 100+ days: %s' % (1000 * v, k))
+
+days = MID[spd]; cal_d = pd.DataFrame({'pred': oof_days, 'obs': days, 'b': pd.qcut(oof_days, 10, labels=False)}).groupby('b').mean()
+rho = lambda e: float(pd.Series(e).corr(pd.Series(days), method='spearman'))
+curve = {'auc_week': float(roc_auc_score(SOON['week'], oof_soon['week'])), 'auc_month': float(roc_auc_score(SOON['month'], oof_soon['month'])),
+         'mean_days': float(days.mean()), 'mae': float(np.abs(oof_days - days).mean()), 'mae_risk_only': float(np.abs(oof_days_risk - days).mean()),
+         'mae_constant': float(np.abs(days.mean() - days).mean()), 'spearman': rho(oof_days), 'spearman_risk_only': rho(oof_days_risk),
+         'worst_decile_gap_days': float((cal_d.pred - cal_d.obs).abs().max()), 'calibration': {k: [round(float(v), 1) for v in cal_d[k]] for k in ('pred', 'obs')},
+         'order_fixed': float(((oof_soon['month'] < oof_soon['week']) | (1 - oof < oof_soon['month'])).mean()), 'mid': MID.tolist()}
+print('waiting curve: home within a week AUC %.4f, within a month AUC %.4f' % (curve['auc_week'], curve['auc_month']))
+print('expected days up to day 100: off by %.1f days on average (%.1f reading the risk alone, %.1f with one number for everyone); rank agreement %.3f (%.3f risk alone); worst tenth off by %.1f days'
+      % (curve['mae'], curve['mae_risk_only'], curve['mae_constant'], curve['spearman'], curve['spearman_risk_only'], curve['worst_decile_gap_days']))
 
 cal = pd.DataFrame({'pred': oof, 'obs': y, 'b': pd.qcut(oof, 10, labels=False)}).groupby('b').mean()
 print('calibration by decile (with photo):'); print(cal.round(3).T.to_string())
@@ -144,15 +177,18 @@ impact = {'gain': gain, 'base_rate': float(y.mean()), 'within_shelter_lift_20': 
           'within_shelter_lift_20_form_only': res['form only (version 1)']['reach20'], 'allocation': allocation, 'shelters': int(pd.Series(g[big]).nunique()), 'pets': int(big.sum())}
 
 # ---- final models on all listings
-S_all = oof_scores(np.arange(len(y)), 5); final = fit_level2(X, S_all, y)
+S_all = oof_scores(np.arange(len(y)), 5); final = fit_level2(X, S_all, y); soon = {k: fit_soon(X, S_all, t) for k, t in SOON.items()}
+curve['first_week_days'] = float(MID[spd[spd <= 1]].mean())
 sc, ph = photo_fit(np.arange(len(y))); tx = text_fit(np.arange(len(y)))
 os.makedirs(OUT, exist_ok=True)
 try:                                               # the app scores these trees in plain JavaScript; the export needs onnxmltools and onnxruntime
     import onnxmltools
     from onnxmltools.convert.common.data_types import FloatTensorType
-    onx = onnxmltools.convert_lightgbm(final, initial_types=[('x', FloatTensorType([None, len(COLS)]))], zipmap=False, target_opset=15)
-    open(f'{OUT}/longstay.onnx', 'wb').write(onx.SerializeToString())
-    subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'onnx_to_trees.py'), f'{OUT}/longstay.onnx', f'{OUT}/longstay_trees.json'], check=True)
+    for name, mdl in [('longstay', final), ('home_week', soon['week']), ('home_month', soon['month'])]:
+        onx = onnxmltools.convert_lightgbm(mdl, initial_types=[('x', FloatTensorType([None, len(COLS)]))], zipmap=False, target_opset=15)
+        tmp = f'{OUT}/{name}.onnx'; open(tmp, 'wb').write(onx.SerializeToString())
+        subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'onnx_to_trees.py'), tmp, f'{OUT}/{name}_trees.json'], check=True)
+        if name != 'longstay': os.remove(tmp)
 except ImportError:
     print('onnxmltools is not installed: the numbers above are complete, but longstay.onnx and longstay_trees.json were not written')
 w = ph.coef_[0] / sc.scale_
@@ -180,7 +216,7 @@ json.dump({'cols': COLS, 'kw': KW, 'levers': levers, 'typical': typical, 'auc': 
            'auc_form_only': res['form only (version 1)']['auc'], 'within_auc': res['form + text + cover photo']['within_auc'],
            'text_score_mean': float(S_all[:, 1].mean()),
            'calibration': {k: [round(float(v), 3) for v in cal[k]] for k in ('pred', 'obs')}, 'results': res,
-           'subgroups': subgroups, 'thirds': thirds, 'duplicates': duplicates, 'no_rescuer': no_rescuer}, open(f'{OUT}/model_meta.json', 'w'), indent=1)
+           'subgroups': subgroups, 'thirds': thirds, 'duplicates': duplicates, 'no_rescuer': no_rescuer, 'curve': curve}, open(f'{OUT}/model_meta.json', 'w'), indent=1)
 json.dump(impact, open(f'{OUT}/impact.json', 'w'))
 
 # Fixture for the browser test: made-up texts (no competition data) with the score the Python model gives them
@@ -197,6 +233,8 @@ for sp in ('1', '2'):
         r = list(t)
         for c, v in edit.items(): r[COLS.index(c)] = v
         rows.append(r)
-json.dump({'cols': COLS, 'rows': rows, 'risk': [round(float(v), 6) for v in final.predict_proba(np.array(rows, dtype=np.float32))[:, 1]]},
+R = np.array(rows, dtype=np.float32); wk, mo, lg = soon['week'].predict_proba(R)[:, 1], soon['month'].predict_proba(R)[:, 1], final.predict_proba(R)[:, 1]
+json.dump({'cols': COLS, 'rows': rows, 'risk': [round(float(v), 6) for v in lg], 'week': [round(float(v), 6) for v in wk], 'month': [round(float(v), 6) for v in mo],
+           'days': [round(float(v), 4) for v in expected_days(wk, mo, lg, curve['first_week_days'])]},
           open(os.path.join(os.path.dirname(FIXTURE), 'risk_scores.json'), 'w'))
 print('wrote models to', OUT)

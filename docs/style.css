@@ -379,3 +379,11 @@ body { background:
 .pet .act { width: auto; }
 .risk-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 .risk-pet { width: 4.5rem; height: 4.5rem; border-radius: 50%; overflow: hidden; flex: none; box-shadow: var(--shadow); }
+
+/* Waiting curve under the risk: three chances and the expected days */
+.curve { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .5rem; margin: .2rem 0 .9rem; }
+.curve div { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: .5rem .6rem; }
+.curve b { display: block; font-size: 1.25rem; letter-spacing: -.02em; }
+.curve span { display: block; font-size: .74rem; line-height: 1.25; color: var(--ink-2); }
+.curve .days { border-color: var(--brand); }
+@media (max-width: 520px) { .curve { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

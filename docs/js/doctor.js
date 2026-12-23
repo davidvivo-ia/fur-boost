@@ -101,6 +101,7 @@ function explanation(listing) {
 function render() {
   const listing = readForm();
   const edits = EDITS.map(([label, edit]) => [label, edit(listing)]).filter(([, edited]) => edited);
+  const wait = model.curve(listing);
   const risk = model.risk(listing), withoutCover = model.risk({...listing, photo_score: NO_PHOTO});
   const tips = edits.map(([label, edited]) => [label, risk - model.risk(edited)]).filter(([, drop]) => drop > 0.002).sort((a, b) => b[1] - a[1]);
   const pct = Math.round(risk * 100), biggest = tips.length ? tips[0][1] : 1;
@@ -113,6 +114,10 @@ function render() {
     <div class="risk-row"><div class="risk">${pct}%</div><span class="risk-pet">${portrait({name: listing.name || 'this pet', Type: listing.Type, Color1: listing.Color1})}</span></div>
     <div class="meter" role="img" aria-label="${pct}% for this listing, ${averageRisk}% for the average listing"><i style="width:${risk * 100}%"></i><span class="ref" style="left:${averageRisk}%"></span></div>
     <div class="meter-key"><span style="left:${averageRisk}%">average listing ${averageRisk}%</span></div>
+    <div class="curve" role="group" aria-label="Waiting curve for this listing">
+      ${[[wait.week, 'home by day 7'], [wait.month, 'home by day 30'], [wait.by90, 'home by day 90']].map(([p, label]) => `<div><b>${Math.round(p * 100)}%</b><span>${label}</span></div>`).join('')}
+      <div class="days"><b>${Math.round(wait.days)}</b><span>days expected, counted up to day 100</span></div>
+    </div>
     <p class="reads">The estimate reads <span class="tag m">the form</span> <span class="tag${hasText ? ' m' : ''}">${hasText ? 'the description' : 'no description yet'}</span> <span class="tag${cover ? ' m' : ''}">${coverTag}</span></p>
     ${risk > 0.4 ? '<p>This pet is a good candidate for <a href="#sponsor" data-go="sponsor"><b>Sponsor a Long-Stayer</b></a>.</p>' : ''}
     ${explanation(listing)}
