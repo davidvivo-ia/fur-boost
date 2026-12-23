@@ -2,7 +2,7 @@ import asyncio, json, os, shutil, sys
 from playwright.async_api import async_playwright
 S = json.load(open('script.json'))
 only = sys.argv[1:]
-PHOTOS = ['../tests/fixtures/cat_tail.jpg', 'photos/cat_close.jpg', 'photos/cat_dark.jpg']   # the weaker crop first: it stands for the current cover
+PHOTOS = ['photos/cat_tail.jpg', 'photos/cat_close.jpg', 'photos/cat_dark.jpg']   # the weaker crop first: it stands for the current cover
 async def scene(p, s):
     ctx = await p.new_context(viewport={'width':1280,'height':720})
     pg = await ctx.new_page(); d = s['dur']*1000
@@ -26,13 +26,13 @@ async def scene(p, s):
         if k == 'sponsor':
             await pg.wait_for_timeout(2400)                                    # the Overview, then the tab
             await pg.click('nav button[data-tab=sponsor]'); await pg.wait_for_timeout(2800)
-            await pg.click('#sp-list button >> nth=0'); await pg.wait_for_timeout(2600)
-            await pg.click('.amt >> nth=2'); await pg.wait_for_timeout(1400)
-            await pg.select_option('#pay-m', index=1); await pg.wait_for_timeout(1500)
-            await pg.click('#pay-go'); await pg.wait_for_timeout(4200)
-            await pg.click('#pay-x'); await pg.wait_for_timeout(500)
+            fee = pg.locator('[data-fee]').first
+            await fee.evaluate("e => e.closest('article').scrollIntoView({block:'center'})"); await pg.wait_for_timeout(d * 0.14)
+            await fee.click(); await pg.wait_for_timeout(d * 0.34)             # the pledge: charged only on adoption
+            await pg.click('#pay-go'); await pg.wait_for_timeout(d * 0.13)
+            await pg.click('#pay-x'); await pg.wait_for_timeout(d * 0.10)      # the card now says free to adopt
             await pg.evaluate("document.querySelector('#sp-ledger').scrollIntoView({block:'center'})")
-            await pg.wait_for_timeout(max(800, d - 16200))
+            await pg.wait_for_timeout(max(800, d * 0.29 - 5200))
         elif k == 'doctor':
             # Coco's listing as the demo shelter holds it, so the story follows one animal
             await pg.evaluate("""() => { const F = document.querySelector('#pf'), f = {name:'Coco',Type:1,Age:24,Breed1:307,Gender:2,Color1:1,MaturitySize:2,FurLength:2,Health:1,Quantity:1,Fee:0,State:41326,photos:1,videos:0,rescuer_listings:12};
@@ -57,7 +57,7 @@ async def scene(p, s):
         elif k == 'quest':
             await pg.click('nav button[data-tab=quest]'); await pg.wait_for_timeout(2000)
             await pg.click('#second [data-second="2"]'); await pg.wait_for_timeout(5200)          # Bobby, a cat, to match the photos
-            for paths, wait in ((['photos/cat_close.jpg', 'photos/cat_dark.jpg'], 2800), (['../tests/fixtures/cat_tail.jpg', 'photos/cat_close.jpg'], 5600), (['../tests/fixtures/cat_tail.jpg', 'photos/cat_close.jpg'], 2800)):
+            for paths, wait in ((['photos/cat_close.jpg', 'photos/cat_dark.jpg'], 2800), (['photos/cat_tail.jpg', 'photos/cat_close.jpg'], 5600), (['photos/cat_tail.jpg', 'photos/cat_close.jpg'], 2800)):
                 await pg.evaluate("document.querySelector('#second-out').innerHTML = ''")
                 await pg.set_input_files('#second-in', paths); await pg.wait_for_selector('#second-out .second-result', timeout=60000)
                 await pg.evaluate("document.querySelector('#second-out').scrollIntoView({block:'center'})"); await pg.wait_for_timeout(wait)
