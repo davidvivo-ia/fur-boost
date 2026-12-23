@@ -14,6 +14,7 @@ import {initSecondLook, setSecondLookPets} from './second.js';
 import {initImpact} from './impact.js';
 import {initAbout} from './about.js';
 import {renderHomeNumbers, renderHomePreview} from './home.js';
+import {initReset} from './reset.js';
 
 const getJson = async name => {
   const response = await fetch(`model/${name}.json`);
@@ -38,26 +39,39 @@ function initTheme() {
   paint();
 }
 
+/**
+ * Starts one screen. A screen that fails says so in its own tab and the others still start.
+ * @param {string} tab id of the tab the screen lives in  @param {() => void} init
+ */
+function startScreen(tab, init) {
+  try { init(); }
+  catch (error) {
+    console.error(error);
+    $(`#${tab}`).insertAdjacentHTML('afterbegin', '<p class="card screen-error" role="alert">This section could not start. Reload the page; if it stays, use "Reset demo" at the bottom of the page.</p>');
+  }
+}
+
 async function start() {
   hydrateIcons();
   initTheme();
   initTabs();
+  initReset();
   onTabShown(hideToast);
 
   const [model, bot, impact, funnel, ladder, leakage, audit, twins, tried, traffic, outside, coverSwap, levers] = await Promise.all([loadModel(getJson),
     ...['botfilter', 'impact', 'funnel', 'ladder', 'leakage', 'audit', 'twins', 'tried', 'traffic', 'outside', 'cover_swap', 'levers'].map(getJson)]);
 
-  initDoctor(model, Math.round(impact.base_rate * 100));
-  initPhotoPicker(setCover, coverSwap);
-  initShelterList(model);
-  onShelterChange(pets => renderHomePreview(pets, goalOf));
+  onShelterChange(waiting => renderHomePreview(waiting, goalOf));
   onShelterChange(setSecondLookPets);
-  initSecondLook(coverSwap);
-  initQuest(bot);
-  initSponsor(model);
-  initImpact(impact, funnel);
-  initAbout(model, ladder, leakage, audit, twins, tried, traffic, outside, coverSwap, impact.base_rate, levers);
-  renderHomeNumbers(model, impact, funnel);
+  startScreen('doctor', () => initDoctor(model, Math.round(impact.base_rate * 100)));
+  startScreen('doctor', () => initPhotoPicker(setCover, coverSwap));
+  startScreen('doctor', () => initShelterList(model));
+  startScreen('quest', () => initSecondLook(coverSwap));
+  startScreen('quest', () => initQuest(bot));
+  startScreen('sponsor', () => initSponsor(model));
+  startScreen('impact', () => initImpact(impact, funnel));
+  startScreen('about', () => initAbout(model, ladder, leakage, audit, twins, tried, traffic, outside, coverSwap, impact.base_rate, levers));
+  startScreen('home', () => renderHomeNumbers(model, impact, funnel));
 
   // A handle for the tests (tests/smoke.py) and for curious visitors in the console.
   window.furBoost = {model, readForm, getCover, loadPhotoModel};

@@ -5,7 +5,7 @@ Serve docs/ locally, then run:  python tests/smoke.py http://localhost:8765/
 Needs Playwright for Python. Set CHROME to a Chrome/Chromium binary if Playwright has no bundled browser,
 and AXE to a local axe.min.js to add the accessibility scan.
 """
-import asyncio, json, os, re, sys
+import asyncio, json, os, re, sys, tempfile
 from pathlib import Path
 from playwright.async_api import async_playwright
 
@@ -38,7 +38,7 @@ async def run(browser, width, height, mobile):
     meta, impact = [await page.evaluate("f => fetch('model/' + f).then(r => r.json())", f) for f in ('model_meta.json', 'impact.json')]
     reach, frac = impact['within']['20']
     kpi = await text('#home-kpi')
-    check(f'{label}: overview shows AUC, reach, funds and cost', all(s in kpi for s in ['%.2f' % meta['auc'], '%.2f×' % (reach / frac), 'RM 485', 'RM 0']), kpi)
+    check(f'{label}: overview shows AUC, reach, funds and cost', all(s in kpi for s in ['%.2f' % meta['auc'], '%.2f×' % impact['within_shelter_lift_20'], 'RM 485', 'RM 0']), kpi)
     check(f'{label}: overview introduces the top animal and lists 3 more', await page.locator('#home-top .row').count() == 3 and 'Meet ' in await text('#home-meet'))
     check(f'{label}: every pet has a drawn portrait', await page.locator('#home-top svg.portrait').count() == 3)
 
@@ -247,7 +247,7 @@ async def run(browser, width, height, mobile):
     await page.click('nav button[data-tab=impact]')
     imp = await text('#imp-out')
     long = 100 * impact['within_base_rate']; per = round(round(100 * frac) * 60 / (long * reach * 0.25))   # defaults: 100 animals, 20% budget, RM 60, 25%
-    check(f'{label}: impact shows the measured gain', '%.2f×' % (reach / frac) in imp and f'RM {per:,}' in imp, imp[:200])
+    check(f'{label}: impact shows the measured gain', '%.2f×' % impact['within_shelter_lift_20'] in imp and f'RM {per:,}' in imp, imp[:200])
     chart = await page.evaluate("({lines: document.querySelectorAll('#imp-chart path.line').length, rows: document.querySelectorAll('#imp-chart table tr').length, label: document.querySelector('#imp-chart svg').getAttribute('aria-label')})")
     old20 = round(100 * impact['within_oldest_first']['20'][0])
     check(f'{label}: the gain chart draws three rules and a table of the same numbers', chart['lines'] == 3 and chart['rows'] == 12 and f'{old20}% boosting the oldest' in chart['label'], str(chart))
@@ -306,12 +306,228 @@ async def run(browser, width, height, mobile):
     await page.close()
 
 
+async def open_page(browser, width, height, mobile, storage=None, path=''):
+    """A new page in a new browser context (so with its own storage). `storage` is put in localStorage before the first load only."""
+    page = await browser.new_page(viewport={'width': width, 'height': height}, has_touch=mobile)
+    page.problems = []
+    page.on('pageerror', lambda e: page.problems.append(str(e)))
+    page.on('console', lambda m: page.problems.append(m.text) if m.type == 'error' else None)
+    page.on('dialog', lambda d: (page.problems.append('browser dialog: ' + d.message), asyncio.ensure_future(d.dismiss())))
+    if storage:
+        await page.add_init_script('if (!sessionStorage.seeded) { sessionStorage.seeded = 1; for (const [k, v] of Object.entries(%s)) localStorage.setItem(k, v); }' % json.dumps(storage))
+    await page.goto(URL + path)
+    await page.wait_for_selector('#home-kpi .stat, #load-error:not([hidden])', state='attached')
+    return page
+
+
+async def regressions(browser, width, height, mobile):
+    """Defects found by a QA review, one block each. Every block starts from a page with its own empty storage."""
+    label = 'mobile' if mobile else 'desktop'
+    size = (browser, width, height, mobile)
+    in_view = """sel => { const el = document.querySelector(sel), box = el.getBoundingClientRect();
+        const top = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+        return box.height > 0 && box.top >= 0 && box.bottom <= innerHeight && (top === el || el.contains(top)); }"""
+    total = lambda t: int(re.search(r'RM ([\d,]+)\s*raised so far', t).group(1).replace(',', ''))
+
+    # Sponsor: a gift counts once, also after it moves to the next animal; the dialog is usable and tidy.
+    page = await open_page(*size)
+    impact, funnel = [await page.evaluate("f => fetch('model/' + f).then(r => r.json())", f) for f in ('impact.json', 'funnel.json')]
+    await page.click('nav button[data-tab=sponsor]')
+    first = await page.inner_text('#sp-list .pet b >> nth=0')
+    hero = await page.evaluate("document.querySelector('#home-meet h3').textContent")
+    check(f'{label}: the Overview introduces the animal at the top of the sponsor list', first in hero, hero)
+    await page.evaluate('window.scrollTo(0, 300)')
+    await page.click('#sp-list [data-pet] >> nth=0')
+    locked = await page.evaluate("getComputedStyle(document.documentElement).overflowY")
+    check(f'{label}: the page behind the checkout does not scroll', locked == 'hidden', locked)
+    check(f'{label}: the Pay button is in view without scrolling the checkout', await page.evaluate(in_view, '#pay-go'))
+    await page.click('#pay-go'); await page.click('#pay-x')
+    focus = await page.evaluate("({tag: document.activeElement.tagName, pet: document.activeElement.dataset.pet, scroll: getComputedStyle(document.documentElement).overflowY})")
+    check(f'{label}: closing a paid checkout returns focus to the Sponsor button and frees the page', focus['pet'] == '0' and focus['scroll'] != 'hidden', str(focus))
+    await page.click('#sp-list [data-home] >> nth=0')
+    stats, ledger = await page.inner_text('#sp-stats'), await page.inner_text('#sp-ledger')
+    check(f'{label}: money moved to the next animal is not counted as raised twice', total(stats) == 20 and f'Moved from {first}' in ledger, stats)
+    hero = await page.evaluate("document.querySelector('#home-meet h3').textContent")
+    check(f'{label}: stats and the Overview follow when an animal goes home', '23' in stats and '1 went home' in stats and first not in hero
+          and await page.inner_text('#sp-list .pet b >> nth=0') in hero, stats + ' | ' + hero)
+    # A gift larger than what is left to the goal is cut to what is left, and says so; Enter in the amount field pays.
+    left = await page.evaluate("(() => { const m = document.querySelector('#sp-list .pet .meter').getAttribute('aria-label').match(/RM (\\d+) of RM (\\d+)/); return m[2] - m[1]; })()")
+    await page.click('#sp-list [data-pet] >> nth=0')
+    await page.click('.other summary'); await page.fill('#amt-custom', '1000')
+    cap = await page.inner_text('#pay-cap')
+    await page.press('#amt-custom', 'Enter')
+    receipt = await page.inner_text('#modal')
+    check(f'{label}: a gift above the goal is cut to what is left, says so, and Enter pays', f'RM {left}' in cap and 'Receipt' in receipt and f'only RM {left} was left' in receipt
+          and 'fully funded' in receipt, cap + ' | ' + receipt[:200])
+    await page.click('#pay-x')
+    stats = await page.inner_text('#sp-stats')
+    check(f'{label}: the capped gift is what the totals and the card show', total(stats) == 20 + left and 'Fully funded' in await page.inner_text('#sp-list .pet >> nth=0'), stats)
+    check(f'{label}: focus stays on the card of a fully funded animal', await page.evaluate("document.activeElement.dataset.card") is not None)
+
+    # Sponsor: with every animal gone home the screens say so, and "Reset demo" (asked inside the page) brings them back.
+    names = []
+    while await page.locator('#sp-list .pet').count():
+        names += await page.locator('#sp-list .pet-head b').all_inner_texts()
+        await page.evaluate("names => localStorage.setItem('fb_home', JSON.stringify(names))", names)
+        await page.reload(); await page.wait_for_selector('#home-kpi .stat', state='attached')
+    await page.click('nav button[data-tab=sponsor]')
+    empty = [await page.inner_text('#sp-list'), await page.evaluate("document.querySelector('#second').textContent"), await page.evaluate("document.querySelector('#home-meet').textContent")]
+    check(f'{label}: with every animal gone home, Sponsor, Second Look and the Overview say so', 'gone home' in empty[0] and 'no photo mission' in empty[1]
+          and 'Everyone went home' in empty[2] and all('Reset demo' in t for t in empty) and await page.inner_text('#sp-stats >> .stat >> nth=0 >> b') == '0', ' | '.join(empty)[:300])
+    await page.click('#sp-list [data-reset=ask]')
+    asked = await page.inner_text('#sp-list')
+    await page.click('#sp-list [data-reset=no]')
+    check(f'{label}: Reset demo asks first, inside the page, and can be cancelled', 'Yes, reset' in asked and 'gone home' in await page.inner_text('#sp-list')
+          and await page.evaluate("document.activeElement.dataset.reset") == 'ask', asked)
+    await page.evaluate("localStorage.setItem('fb_theme', '\"dark\"'); localStorage.setItem('other_app', '1')")
+    await page.click('footer [data-reset=ask]'); await page.click('footer [data-reset=yes]')
+    await page.wait_for_selector('#sp-list .pet')
+    kept = await page.evaluate("Object.keys(localStorage).sort().join()")
+    check(f'{label}: Reset demo brings the animals back and clears only the demo\'s own data', await page.locator('#sp-list .pet').count() == 8 and kept == 'fb_theme,other_app'
+          and total(await page.inner_text('#sp-stats')) == 0, kept)
+    check(f'{label}: the sponsor fixes raise no errors and no browser dialogs', not page.problems, '; '.join(page.problems)[:300])
+    await page.close()
+
+    # One number per fact: the reach is the stored figure on every screen, and where two figures differ the page says why.
+    page = await open_page(*size)
+    lift = '%.2f×' % impact['within_shelter_lift_20']
+    kpi = await page.inner_text('#home-kpi')
+    await page.click('nav button[data-tab=impact]')
+    imp, fun = await page.inner_text('#imp-out'), await page.inner_text('#fun-out')
+    await page.click('nav button[data-tab=about]')
+    check(f'{label}: Overview, Impact and How it works show the same reach', lift in kpi and lift in imp and lift in await page.inner_text('#ladder'), f'{lift} | {kpi} | {imp[:200]}')
+    median = 'RM %d' % round(funnel['net_to_shelters_rm'][1])
+    check(f'{label}: the Overview and the funds calculator say which figure is the simulated median', median in kpi and 'median' in kpi and 'RM 504' in fun
+          and median in await page.inner_text('#fun-point') and 'median' in await page.inner_text('#fun-point'), fun[:300])
+    rates = ['%d%%' % round(100 * impact[k]) for k in ('within_base_rate', 'base_rate')]
+    await page.click('nav button[data-tab=impact]')
+    rate = await page.inner_text('#imp-rate')
+    check(f'{label}: the Impact calculator explains its share of long-stayers against the Overview\'s', all(r in rate for r in rates) and rates[1] in await page.inner_text('#k-base'), rate)
+
+    # Impact calculators: an empty, negative or huge field never shows NaN or a negative count.
+    sane = lambda t: 'NaN' not in t and 'Infinity' not in t and not re.search(r'-\d', t)
+    await page.fill('#imp [name=n]', '')
+    kept_last = await page.inner_text('#imp-out')
+    await page.fill('#imp [name=n]', '-50')
+    low = await page.inner_text('#imp-out')
+    await page.fill('#imp [name=n]', '99999999')
+    high = await page.inner_text('#imp-out')
+    await page.fill('#imp [name=k]', ''); await page.fill('#imp [name=d]', '-3'); await page.fill('#imp [name=c]', '1e9')
+    odd = await page.inner_text('#imp-out')
+    check(f'{label}: the impact calculator keeps the last value for an empty field and stays inside each field\'s range',
+          'of 100 animals' in kept_last and 'of 5 animals' in low and 'of 2,000 animals' in high and all(sane(t) for t in (kept_last, low, high, odd)), f'{low[:80]} | {high[:80]} | {odd[:200]}')
+    await page.press('#imp [name=c]', 'Tab')
+    check(f'{label}: a field left out of range is put back in range', await page.input_value('#imp [name=c]') == '100' and await page.input_value('#imp [name=n]') == '2000')
+    await page.fill('#fun [name=g]', ''); await page.fill('#fun [name=m]', '-4')
+    blank = await page.inner_text('#fun-out')
+    set_range = "([name, value]) => { const el = document.querySelector(`#fun [name=${name}]`); el.value = value; el.dispatchEvent(new Event('input', {bubbles: true})); }"
+    await page.evaluate(set_range, ['c', '0.4']); await page.evaluate(set_range, ['v', '0'])
+    one = await page.inner_text('#fun-out')
+    check(f'{label}: the funds calculator survives odd input and writes "1 boost"', sane(blank) and sane(one) and '1 boost of' in one and '1 boosts' not in one, one[:120])
+    check(f'{label}: the number fixes raise no errors', not page.problems, '; '.join(page.problems)[:300])
+
+    # Skip link and history: "Skip to content" stays on the open tab; Back returns to the previous tab.
+    await page.evaluate("document.querySelector('.skip').focus()")
+    await page.keyboard.press('Enter')
+    skip = await page.evaluate("({tab: document.querySelector('nav .on').dataset.tab, focus: document.activeElement.tagName, hash: location.hash})")
+    await page.evaluate("location.hash = '#main'"); await page.wait_for_timeout(100)
+    still = await page.evaluate("document.querySelector('nav .on').dataset.tab")
+    check(f'{label}: Skip to content keeps the open tab and moves focus into it', skip == {'tab': 'impact', 'focus': 'MAIN', 'hash': '#impact'} and still == 'impact', f'{skip} {still}')
+    await page.goto(URL); await page.wait_for_selector('#home-kpi .stat', state='attached')
+    await page.click('nav button[data-tab=doctor]'); await page.click('nav button[data-tab=quest]')
+    trail = []
+    for _ in range(2):
+        await page.go_back(); await page.wait_for_timeout(100)
+        trail.append(await page.evaluate("document.querySelector('nav .on').dataset.tab + ' ' + [...document.querySelectorAll('.tab.on')].map(t => t.id).join()"))
+    await page.go_forward(); await page.wait_for_timeout(100)
+    trail.append(await page.evaluate("document.querySelector('nav .on').dataset.tab"))
+    check(f'{label}: Back and Forward move between the tabs that were opened', trail == ['doctor doctor', 'home home', 'doctor'], str(trail))
+
+    # Paw Quest: the first tile is as large as the others.
+    await page.click('nav button[data-tab=quest]')
+    sizes = await page.evaluate("[document.querySelector('#pts'), document.querySelectorAll('#q-log .stat b')[1]].map(el => getComputedStyle(el).fontSize)")
+    check(f'{label}: the first Paw Quest tile is as large as the others', sizes[0] == sizes[1], str(sizes))
+
+    # Profile Doctor: ages read well, out-of-range numbers are held in range, and a listing is saved once.
+    await page.click('nav button[data-tab=doctor]')
+    risk = lambda: page.evaluate('furBoost.model.risk(furBoost.readForm())')
+    form = lambda: page.evaluate('(({Age, photos, Fee}) => ({Age, photos, Fee}))(furBoost.readForm())')
+    await page.fill('[name=photos]', '0'); await page.fill('[name=Age]', '240'); edge = await risk()
+    await page.fill('[name=photos]', '-5'); await page.fill('[name=Age]', '99999'); await page.fill('[name=Fee]', '-20')
+    held = await form()
+    check(f'{label}: Profile Doctor holds negative and absurd numbers inside each field\'s range', held == {'Age': 240, 'photos': 0, 'Fee': 0} and await risk() == edge, str(held))
+    await page.fill('[name=Age]', '')
+    check(f'{label}: an empty number field keeps its last value', (await form())['Age'] == 240 and 'NaN' not in await page.inner_text('#doc-out'))
+    await page.fill('[name=Age]', '25'); await page.fill('[name=name]', 'Kopi')
+    await page.dblclick('#save-listing')
+    saved = await page.inner_text('#sl-out')
+    check(f'{label}: a double click saves the listing once', await page.locator('#sl-out [data-remove]').count() == 1 and 'Already in your list' in await page.inner_text('#save-listing'), saved[:200])
+    check(f'{label}: an age is written with at most one decimal', '2.1 years' in saved and not re.search(r'\d\.\d\d', saved.split('years')[0]), saved[:200])
+    if not mobile:
+        await page.click('#examples button >> nth=0'); await page.evaluate('window.scrollTo(0, 0)')
+        fits = await page.evaluate("(() => { const card = document.querySelector('#doc-out'); return card.scrollHeight <= card.clientHeight + 1; })()")
+        check('desktop: the result card shows both buttons without a scroll of its own', fits and await page.evaluate(in_view, '#ab') and await page.evaluate(in_view, '#save-listing'))
+
+    # Cover photo picker: what it leaves out is said, an unreadable file clears the cover, and two scores are told apart.
+    if PHOTOS and not mobile:
+        folder = Path(tempfile.mkdtemp())
+        (folder / 'notes.txt').write_text('not a photo'); (folder / 'broken.jpg').write_bytes(b'not a jpeg')
+        await page.set_input_files('#ph-in', [str(folder / 'notes.txt')])
+        await page.wait_for_selector('#ph-out .skipped')
+        check('desktop: the photo picker says a file is not an image', '1 file is not an image' in await page.inner_text('#ph-out'), await page.inner_text('#ph-out'))
+        await page.set_input_files('#ph-in', PHOTOS[:3] + [OTHER, TAIL, RESAVED, str(folder / 'notes.txt')])
+        await page.wait_for_selector('#ph-out .ph', timeout=60000)
+        out = await page.inner_text('#ph-out .skipped') if await page.locator('#ph-out .skipped').count() else ''
+        check('desktop: the photo picker says which files it left out', '1 file is not an image' in out and ('more was left out' in out) == (len(PHOTOS[:3]) + 3 > 6), out)
+        cards = await page.evaluate("""[...document.querySelectorAll('#ph-out .ph')].filter(c => !c.querySelector('.warn')).map(c =>
+            ({appeal: +c.textContent.match(/Appeal score (-?\\d+)/)[1], told: !!c.querySelector('.two-scores')}))""")
+        differ = [any(b['appeal'] > a['appeal'] for b in cards[i + 1:]) or any(a['appeal'] > b['appeal'] for b in cards[:i]) for i, a in enumerate(cards)]
+        check('desktop: a card whose appeal score disagrees with its cover rank says these are two scores', [c['told'] for c in cards] == differ and len(cards) >= 2, str(cards))
+        await page.wait_for_function("document.querySelector('#doc-out .reads').textContent.includes('the cover photo')")
+        await page.set_input_files('#ph-in', [str(folder / 'broken.jpg')])
+        await page.wait_for_function("document.querySelector('#ph-out').textContent.includes('Could not score')", timeout=60000)
+        check('desktop: after an unreadable photo the estimate no longer reads a cover', 'no cover photo yet' in (await page.inner_text('#doc-out .reads')).lower() and await page.evaluate('furBoost.getCover()') is None)
+        check('desktop: the photo picker fixes raise no errors', not [p for p in page.problems if 'VerifyOutputSizes' not in p], '; '.join(page.problems)[:300])
+    await page.close()
+
+    # Old or damaged browser storage never stops the app.
+    damaged = [
+        {'fb_shelter': '{}', 'fb_ledger': '"abc"', 'fb_home': '{}', 'fb_pledge': '"x"', 'fb_fund': '[1]', 'fb_second': '{}',
+         'fb_quest': '{"day": "x", "today": "q", "confirmed": "12", "pending": "a", "pendingActions": null, "pool": "z"}'},
+        {'fb_shelter': '[null]', 'fb_ledger': '[null]', 'fb_home': '[3, null]', 'fb_pledge': '[]', 'fb_fund': '{"Coco": "x"}', 'fb_second': '[null, "a"]', 'fb_quest': '"s"'},
+        {'fb_shelter': '[{"id": "x"}]', 'fb_ledger': '[{"id": 1}, {"id": "FB-1", "pet": "Coco", "method": "Card", "amount": "9"}]', 'fb_home': 'not json',
+         'fb_pledge': '{"Coco": "a"}', 'fb_fund': '7', 'fb_quest': '{"confirmed": -5, "pool": 1e999}', 'fb_ab': '[]', 'fb_theme': '{}'},
+    ]
+    for i, storage in enumerate(damaged):
+        page = await open_page(*size, storage=storage)
+        state = await page.evaluate("""({error: !document.querySelector('#load-error').hidden, failed: document.querySelectorAll('.screen-error').length,
+            kpi: document.querySelectorAll('#home-kpi .stat').length, pets: document.querySelectorAll('#sp-list .pet').length,
+            list: document.querySelector('#sl-out').textContent, quest: document.querySelector('#q-log').textContent, stats: document.querySelector('#sp-stats').textContent,
+            risk: document.querySelector('#doc-out .risk')?.textContent, charts: document.querySelectorAll('#imp-chart svg, #cal-chart svg').length})""")
+        check(f'{label}: damaged storage {i + 1} of {len(damaged)} leaves every screen working', not state['error'] and not state['failed'] and state['kpi'] == 4 and state['pets'] == 8
+              and 'No animals yet' in state['list'] and 'NaN' not in state['quest'] + state['stats'] and 'RM 0' in state['stats'] and state['risk'].endswith('%')
+              and state['charts'] == 2 and not page.problems, f'{state} {page.problems}'[:400])
+        await page.close()
+
+    # One screen that cannot start says so in its own tab; the others still work.
+    page = await browser.new_page(viewport={'width': width, 'height': height}, has_touch=mobile)
+    await page.route('**/model/botfilter.json', lambda route: route.fulfill(content_type='application/json', body='{}'))
+    await page.goto(URL); await page.wait_for_selector('#home-kpi .stat', state='attached')
+    state = await page.evaluate("""({error: !document.querySelector('#load-error').hidden, quest: document.querySelectorAll('#quest .screen-error').length,
+        others: document.querySelectorAll('.tab:not(#quest) .screen-error').length, pets: document.querySelectorAll('#sp-list .pet').length,
+        imp: document.querySelector('#imp-out').textContent.length, about: document.querySelectorAll('#ladder tr').length})""")
+    check(f'{label}: a screen that cannot start does not blank the others', state == {'error': False, 'quest': 1, 'others': 0, 'pets': 8, 'imp': state['imp'], 'about': 5} and state['imp'] > 100, str(state))
+    await page.close()
+
+
 async def main():
     async with async_playwright() as p:
         chrome = os.environ.get('CHROME')
         browser = await p.chromium.launch(**({'executable_path': chrome, 'args': ['--no-sandbox']} if chrome else {}))
         await run(browser, 1280, 800, False)
         await run(browser, 390, 844, True)
+        await regressions(browser, 1280, 800, False)
+        await regressions(browser, 390, 844, True)
         await browser.close()
     print(f'\n{sum(results)} of {len(results)} checks passed')
     sys.exit(0 if all(results) else 1)

@@ -11,15 +11,64 @@ export const fmt = n => Math.round(n).toLocaleString('en-US');
 /** Escapes text before it goes into innerHTML. */
 export const esc = text => String(text).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
 
-/** JSON in localStorage. Reads return the fallback when storage is empty, blocked (private mode) or corrupt. */
+/**
+ * JSON in localStorage. Reads return the fallback when storage is empty, blocked (private mode), corrupt, or holds
+ * a value of the wrong shape (an older version of the app, or another page on the same address).
+ */
 export const store = {
-  get(key, fallback = null) {
-    try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; }
+  /** @param {(value: any) => boolean} [valid] shape check for the stored value */
+  get(key, fallback = null, valid = () => true) {
+    try {
+      const value = JSON.parse(localStorage.getItem(key));
+      return value !== null && valid(value) ? value : fallback;
+    } catch { return fallback; }
+  },
+  /** A stored list without the items that fail `validItem`; an empty list when the stored value is not a list. */
+  list(key, validItem) {
+    return store.get(key, [], Array.isArray).filter(validItem);
+  },
+  /** A stored name -> amount record; empty when the stored value is anything else. */
+  amounts(key) {
+    return store.get(key, {}, value => isRecord(value) && Object.values(value).every(isAmount));
   },
   set(key, value) {
     try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* the demo still works for this visit */ }
   },
+  /** Removes every key that starts with `prefix`, except those listed in `keep`. */
+  clear(prefix, keep = []) {
+    try {
+      for (const key of Object.keys(localStorage)) {
+        if (key.startsWith(prefix) && !keep.includes(key)) localStorage.removeItem(key);
+      }
+    } catch { /* nothing was stored */ }
+  },
 };
+
+/** Shape checks for stored values. */
+export const isRecord = value => typeof value === 'object' && value !== null && !Array.isArray(value);
+export const isAmount = value => Number.isFinite(value) && value >= 0;
+export const isText = value => typeof value === 'string';
+
+/**
+ * The value of a number field, kept inside the field's min and max. While the field is empty or holds something
+ * that is not a number, the last valid value is returned, so a result never shows NaN.
+ */
+export function fieldNumber(input) {
+  const bound = (attr, fallback) => (attr === '' ? fallback : +attr);
+  const typed = input.value.trim() === '' ? NaN : +input.value;
+  if (Number.isFinite(typed)) input.dataset.last = Math.min(bound(input.max, Infinity), Math.max(bound(input.min, -Infinity), typed));
+  return +(input.dataset.last ?? input.defaultValue);
+}
+
+/** Writes the value a number field is read as back into it once the visitor leaves it, so screen and result agree. */
+export function settleNumberFields(form) {
+  form.addEventListener('change', e => {
+    if (e.target.type === 'number') e.target.value = fieldNumber(e.target);
+  });
+}
+
+/** 1 -> "1 boost", 3 -> "3 boosts" */
+export const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 /** An inline SVG icon by name (see icons.js). Decorative: the text beside it carries the meaning. */
 export const icon = (name, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
@@ -36,8 +85,11 @@ export const stat = (value, label, sub = '') =>
 /** Round pet avatar: a drawn portrait built from the pet's species, coat colour and name. */
 export const avatar = pet => `<span class="avatar" aria-hidden="true">${portrait(pet)}</span>`;
 
-/** "8 months", "1 year", "2.5 years" */
-export const ageText = months => (months < 12 ? `${months} months` : `${months / 12} ${months === 12 ? 'year' : 'years'}`);
+/** "8 months", "1 year", "2.1 years": whole months below a year, then years with at most one decimal. */
+export function ageText(months) {
+  if (months < 12) return plural(months, 'month');
+  return plural(+(months / 12).toFixed(1), 'year');
+}
 
 /** Fills every static <span data-icon="name"> placeholder in the page. */
 export function hydrateIcons(root = document) {

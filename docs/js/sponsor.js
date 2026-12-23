@@ -2,9 +2,10 @@
  * Sponsor a Long-Stayer: a demo shelter ranked by the model, with a sandbox checkout, receipts and a public ledger.
  * The animals are synthetic and no real money moves; gifts are kept in this browser's storage.
  */
-import {$, $$, ageText, chip, esc, fmt, icon, riskLevel, stat, store} from './dom.js';
+import {$, $$, ageText, chip, esc, fmt, icon, isAmount, isRecord, isText, riskLevel, stat, store} from './dom.js';
 import {BREEDS} from './doctor.js';
 import {portrait} from './portrait.js';
+import {resetControl} from './reset.js';
 
 const NAMES = ['Mochi', 'Bobby', 'Coco', 'Lucky', 'Oreo', 'Milo', 'Kiki', 'Snowy', 'Brownie', 'Tiger', 'Lily', 'Max', 'Putih', 'Comel',
   'Ginger', 'Rocky', 'Bella', 'Tompok', 'Luna', 'Bujang', 'Choco', 'Leo', 'Mimi', 'Sandy'];
@@ -16,8 +17,19 @@ const FLAG_ABOVE = 0.4;     // risk above which an animal is flagged for a boost
 let pets = [];
 const listeners = [];
 
-/** Calls `fn(pets)` whenever the shelter is ranked or a gift changes the totals. */
+/** Calls `fn(waiting)` with the animals still in the shelter, riskiest first, whenever the shelter is ranked or changes. */
 export const onShelterChange = fn => listeners.push(fn);
+
+/** What this screen keeps in the browser, each read with a shape check so an old or damaged value cannot break the page. */
+const saved = {
+  funded: () => store.amounts('fb_fund'),
+  pledges: () => store.amounts('fb_pledge'),
+  gone: () => store.list('fb_home', isText),
+  ledger: () => store.list('fb_ledger', row => isRecord(row) && isText(row.id) && isText(row.pet) && isText(row.method) && isAmount(row.amount)),
+};
+
+/** The animals that have not gone home, riskiest first. */
+const waitingPets = () => { const gone = saved.gone(); return pets.filter(p => !gone.includes(p.name)); };
 
 /** A linear congruential generator, seeded so every visitor sees the same demo shelter. */
 function seededRandom(seed) {
@@ -50,22 +62,26 @@ function makeShelter(model) {
  */
 export const goalOf = pet => Math.max(30, Math.round(pet.need * EXTRA_DAYS * CARE_PER_DAY / 10) * 10);
 
-/** Money still unused when a pet goes home moves to the animal with the highest risk that is not fully funded yet. */
+/**
+ * Money still unused when a pet goes home moves to the animal with the highest risk that is not fully funded yet.
+ * The ledger row of the move is marked `moved`: it is the same money again, so it does not count as raised.
+ */
 function rollOver(pet) {
-  const funded = store.get('fb_fund', {}), ledger = store.get('fb_ledger', []), gone = store.get('fb_home', []);
-  const pledges = store.get('fb_pledge', {});
+  const funded = saved.funded(), ledger = saved.ledger(), gone = saved.gone(), pledges = saved.pledges();
+  if (gone.includes(pet.name)) return;
   if (pledges[pet.name]) {   // the pledge is charged now: the shelter receives the fee and the adopter pays nothing
     ledger.push({id: `FB-A${Date.now().toString(36).toUpperCase().slice(-5)}`, pet: pet.name, amount: pledges[pet.name], method: `Adoption fee, charged because ${pet.name} was adopted`, t: Date.now()});
-    delete pledges[pet.name]; store.set('fb_pledge', pledges); store.set('fb_ledger', ledger);
+    delete pledges[pet.name];
   }
   const amount = funded[pet.name] || 0, next = pets.find(p => p !== pet && !gone.includes(p.name) && (funded[p.name] || 0) < goalOf(p));
-  gone.push(pet.name); store.set('fb_home', gone);
+  gone.push(pet.name);
   if (amount && next) {
     funded[next.name] = (funded[next.name] || 0) + amount; delete funded[pet.name];
-    ledger.push({id: `FB-R${Date.now().toString(36).toUpperCase().slice(-5)}`, pet: next.name, amount, method: `Moved from ${pet.name}, who went home`, t: Date.now()});
-    store.set('fb_fund', funded); store.set('fb_ledger', ledger);
+    ledger.push({id: `FB-R${Date.now().toString(36).toUpperCase().slice(-5)}`, pet: next.name, amount, method: `Moved from ${pet.name}, who went home`, moved: true, t: Date.now()});
   }
+  store.set('fb_home', gone); store.set('fb_pledge', pledges); store.set('fb_fund', funded); store.set('fb_ledger', ledger);
   render();
+  focusCard(next ? pets.indexOf(next) : -1);
 }
 const boostsFor = goal => ['cover photo check', goal >= 120 && 'featured week', goal >= 200 && 'vet check'].filter(Boolean);
 
@@ -75,15 +91,18 @@ const boostsFor = goal => ['cover photo check', goal >= 120 && 'featured week', 
 const UNITS = [[10, 'A deworming dose'], [20, 'A week of food'], [50, 'A vaccination']];
 const FINISH_UNDER = 50;   // a goal this close gets a one-tap "finish it" unit
 
-function render() {
-  const funded = store.get('fb_fund', {}), ledger = store.get('fb_ledger', []), pledges = store.get('fb_pledge', {});
-  const expected = pets.reduce((sum, p) => sum + p.risk, 0), raised = ledger.reduce((sum, gift) => sum + (gift.pledge ? 0 : gift.amount), 0);
-  $('#sp-stats').innerHTML = stat(pets.length, 'animals in the shelter') + stat(expected.toFixed(1), 'expected to wait 100+ days') +
-    stat(pets.filter(p => p.risk > FLAG_ABOVE).length, 'flagged for a boost') + stat(`RM ${fmt(raised)}`, 'raised so far', 'sandbox, no real money');
-  const gone = store.get('fb_home', []), waiting = pets.filter(p => !gone.includes(p.name));
-  $('#sp-list').innerHTML = waiting.slice(0, SHOWN).map(pet => {
-    const i = pets.indexOf(pet), got = funded[pet.name] || 0, goal = goalOf(pet), done = got >= goal;
-    return `<article class="card pet">${portrait(pet, 'banner')}
+/** New money only: a pledge counts once it is charged, and a row that moves money between animals never does. */
+const raisedIn = ledger => ledger.reduce((sum, row) => sum + (row.pledge || row.moved ? 0 : row.amount), 0);
+
+function renderStats(waiting, ledger) {
+  const home = pets.length - waiting.length, expected = waiting.reduce((sum, p) => sum + p.risk, 0);
+  $('#sp-stats').innerHTML = stat(waiting.length, 'animals in the shelter', home ? `${home} went home` : '') + stat(expected.toFixed(1), 'expected to wait 100+ days') +
+    stat(waiting.filter(p => p.risk > FLAG_ABOVE).length, 'flagged for a boost') + stat(`RM ${fmt(raisedIn(ledger))}`, 'raised so far', 'sandbox, no real money');
+}
+
+function petCard(pet, funded, pledges) {
+  const i = pets.indexOf(pet), got = funded[pet.name] || 0, goal = goalOf(pet), done = got >= goal;
+  return `<article class="card pet" data-card="${i}" tabindex="-1">${portrait(pet, 'banner')}
       <div class="pet-head"><div><b>${pet.name}</b><small>${pet.Type === 1 ? 'Dog' : 'Cat'} · ${ageText(pet.Age)} · about ${Math.round(pet.days)} days expected</small></div>${chip(pet.risk, `${Math.round(pet.risk * 100)}% · ${riskLevel(pet.risk)}`)}</div>
       <div class="tags" aria-label="The goal covers extra care and">${boostsFor(goal).map(b => `<span>${b}</span>`).join('')}<span>extra care</span></div>
       <div><div class="goal"><span><b>RM ${fmt(got)}</b> raised</span><span>goal RM ${fmt(goal)}</span></div>
@@ -94,27 +113,46 @@ function render() {
       <button class="act" data-pet="${i}" ${done ? 'disabled' : ''}>${done ? `${icon('check')} Fully funded` : `Sponsor ${pet.name}`}</button>
       ${pet.Fee > 0 && !pledges[pet.name] ? `<button class="ghost" data-fee="${i}">Cover the RM ${pet.Fee} adoption fee</button>` : ''}
       ${got || pledges[pet.name] ? `<button class="ghost" data-home="${i}">${pet.name} went home early</button>` : ''}</article>`;
-  }).join('');
+}
+
+function render() {
+  const funded = saved.funded(), ledger = saved.ledger(), pledges = saved.pledges(), waiting = waitingPets();
+  renderStats(waiting, ledger);
+  $('#sp-list').innerHTML = waiting.length ? waiting.slice(0, SHOWN).map(pet => petCard(pet, funded, pledges)).join('')
+    : `<p class="card empty" tabindex="-1">Every animal of the demo shelter has gone home. ${resetControl()} to bring them back.</p>`;
   $('#sp-ledger').innerHTML = !ledger.length ? '' : `<h3>Transparent ledger</h3><table class="stack">
     <tr><th>Receipt</th><th>Pet</th><th class="num">Amount</th><th>Method</th><th>Goes to</th></tr>
     ${ledger.slice(-6).reverse().map(gift => `<tr><td>${esc(gift.id)}</td><td>${esc(gift.pet)}</td><td class="num">RM ${fmt(gift.amount)}</td><td>${esc(gift.method)}</td><td>${gift.pledge ? 'Not charged yet' : 'Shelter account (simulated)'}</td></tr>`).join('')}</table>`;
-  listeners.forEach(fn => fn(pets));
+  listeners.forEach(fn => fn(waiting));
 }
 
-/** A modal dialog: focus is trapped inside, Escape closes, focus returns to the opener. Returns the function that closes it. */
-function openDialog(html) {
+/** Moves keyboard focus to an animal's Sponsor button, to its card when the button is disabled, or to the list's first card. */
+function focusCard(index) {
+  const card = $(`#sp-list [data-card="${index}"]`) || $('#sp-list .card');
+  ($('[data-pet]:not(:disabled)', card) || card).focus();
+}
+
+/**
+ * A modal dialog: focus is trapped inside, Escape closes, the page behind does not scroll, and focus returns to the
+ * button that opened it. The list is redrawn after a gift, so that button is found again by the animal's index.
+ * @param {number} petIndex index of the animal the dialog is about
+ * @returns {() => void} the function that closes the dialog
+ */
+function openDialog(html, petIndex) {
   const modal = $('#modal'), opener = document.activeElement;
   modal.classList.add('on');
+  document.documentElement.classList.add('modal-open');
   modal.innerHTML = `<div class="card dialog" role="dialog" aria-modal="true" aria-labelledby="pay-title">${html}</div>`;
   const close = () => {
     modal.classList.remove('on'); modal.innerHTML = '';
+    document.documentElement.classList.remove('modal-open');
     document.removeEventListener('keydown', onKey);
-    if (opener?.isConnected) opener.focus();
+    if (opener?.isConnected) opener.focus(); else focusCard(petIndex);
   };
   const onKey = e => {
     if (e.key === 'Escape') return close();
     if (e.key !== 'Tab') return;
-    const focusable = $$('button, input, select', modal), first = focusable[0], last = focusable.at(-1);
+    const focusable = $$('button, input, select, summary', modal), first = focusable[0], last = focusable.at(-1);
     if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
     else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
   };
@@ -137,16 +175,16 @@ function openPledge(pet) {
     <li>${icon('check')} Nothing is left over to move or refund.</li></ul>
     <p class="note">In PetFinder.my's past listings, animals of the same rescuer listed with no fee were still waiting after 100 days less often. That is a comparison, not an experiment; the table in How it works has the figures and their limits.</p>
     <p class="note">${icon('lock')} Sandbox: no real money moves and no card is stored.</p>
-    <div class="actions"><button class="act" id="pay-go">Pledge RM ${pet.Fee} (sandbox)</button><button class="ghost" id="pay-x">Cancel</button></div>`);
+    <div class="actions"><button class="act" id="pay-go">Pledge RM ${pet.Fee} (sandbox)</button><button class="ghost" id="pay-x">Cancel</button></div>`, pets.indexOf(pet));
   $('#pay-x').onclick = close;
   $('#pay-go').focus();
   $('#pay-go').onclick = () => {
-    const pledges = store.get('fb_pledge', {}), ledger = store.get('fb_ledger', []);
+    const pledges = saved.pledges(), ledger = saved.ledger();
     pledges[pet.name] = pet.Fee;
     const id = `FB-P${Date.now().toString(36).toUpperCase().slice(-5)}`;
     ledger.push({id, pet: pet.name, amount: pet.Fee, method: 'Pledge for the adoption fee', pledge: true, t: Date.now()});
     store.set('fb_pledge', pledges); store.set('fb_ledger', ledger);
-    $('#modal .dialog').innerHTML = `<h3>Thank you!</h3><p>Pledge <b>${id}</b>: RM ${pet.Fee} for ${pet.name}'s adoption fee (sandbox).</p>
+    $('#modal .dialog').innerHTML = `<h3 id="pay-title">Thank you!</h3><p>Pledge <b>${id}</b>: RM ${pet.Fee} for ${pet.name}'s adoption fee (sandbox).</p>
       <p>${pet.name} is now free to adopt. You will be charged only if ${pet.name} goes home.</p>
       <div class="actions"><button class="act" id="pay-x">Done</button></div>`;
     $('#pay-x').onclick = close;
@@ -155,43 +193,57 @@ function openPledge(pet) {
   };
 }
 
-/** Sandbox checkout for care units. */
+const MAX_GIFT = 1000;
+
+/** Sandbox checkout for care units. A gift is never larger than what is left to the animal's goal. */
 function openCheckout(pet) {
-  const goal = goalOf(pet), left = goal - (store.get('fb_fund', {})[pet.name] || 0);
+  const goal = goalOf(pet), left = goal - (saved.funded()[pet.name] || 0);
   const modal = $('#modal');
   const close = openDialog(`<h3 id="pay-title">Sponsor ${pet.name}</h3>
     <p>${pet.name} has a <b>${Math.round(pet.risk * 100)}%</b> chance of waiting more than 100 days. RM ${left} is still needed for a ${boostsFor(goal).join(' + ')} and extra care.</p>
     <div class="amounts units">${UNITS.map(([a, unit]) => `<button class="amt${a === 20 ? ' on' : ''}" data-amount="${a}"><b>${unit}</b><small>RM ${a}</small></button>`).join('')}
       ${left <= FINISH_UNDER && !UNITS.some(([a]) => a === left) ? `<button class="amt finish" data-amount="${left}"><b>Finish ${pet.name}'s goal</b><small>RM ${left}</small></button>` : ''}</div>
-    <details class="other"><summary>Give another amount</summary><input id="amt-custom" type="number" min="1" max="1000" placeholder="RM" aria-label="Other amount in RM"></details>
+    <details class="other"><summary>Give another amount</summary><input id="amt-custom" type="number" min="1" max="${MAX_GIFT}" placeholder="RM" aria-label="Other amount in RM"></details>
     <p class="note">Example prices: each shelter sets what a unit costs. These units pay for care while ${pet.name} waits; in the listings, vet care does not go with a shorter wait, and a better cover and a waived fee do.</p>
     <label>Pay with <select id="pay-m"><option>DuitNow QR</option><option>FPX online banking</option><option>Card</option></select></label>
     <p class="note">If ${pet.name} goes home before the money is used, what is left moves to the next longest-waiting animal of the same shelter, and the ledger shows it.</p>
     <p class="note">${icon('lock')} Sandbox checkout: no real money moves. In production the payment goes straight to the shelter's own account; Fur Boost never holds funds.</p>
-    <p id="pay-err" role="alert"></p>
-    <div class="actions"><button class="act" id="pay-go">Pay (sandbox)</button><button class="ghost" id="pay-x">Cancel</button></div>`);
+    <div class="foot"><p id="pay-cap" class="note" role="status"></p><p id="pay-err" role="alert"></p>
+      <div class="actions"><button class="act" id="pay-go">Pay (sandbox)</button><button class="ghost" id="pay-x">Cancel</button></div></div>`, pets.indexOf(pet));
 
   let amount = 20;
+  const valid = () => amount >= 1 && amount <= MAX_GIFT && amount === Math.round(amount);
+  const charged = () => Math.min(amount, left);
+  const showCap = () => {
+    $('#pay-cap').textContent = valid() && amount > left ? `Only RM ${left} is left to ${pet.name}'s goal, so this gift will be RM ${left}, not RM ${fmt(amount)}.` : '';
+  };
   const presets = $$('.amt', modal), clearPresets = () => presets.forEach(b => b.classList.remove('on'));
   for (const button of presets) {
-    button.onclick = () => { clearPresets(); button.classList.add('on'); amount = +button.dataset.amount; $('#amt-custom').value = ''; };
+    button.onclick = () => { clearPresets(); button.classList.add('on'); amount = +button.dataset.amount; $('#amt-custom').value = ''; showCap(); };
   }
-  $('#amt-custom').oninput = e => { clearPresets(); amount = +e.target.value; };
+  $('#amt-custom').oninput = e => { clearPresets(); amount = +e.target.value; showCap(); };
+  $('#amt-custom').onkeydown = e => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();   // the key must not also press the button that takes focus on the receipt
+    $('#pay-go').click();
+  };
 
+  showCap();
   $('.amt.on', modal).focus();
   $('#pay-x').onclick = close;
 
   $('#pay-go').onclick = () => {
-    if (!(amount >= 1 && amount <= 1000) || amount !== Math.round(amount)) {
-      $('#pay-err').textContent = 'Enter a whole amount between RM 1 and RM 1,000.';
+    if (!valid()) {
+      $('#pay-err').textContent = `Enter a whole amount between RM 1 and RM ${fmt(MAX_GIFT)}.`;
       return;
     }
-    const funded = store.get('fb_fund', {}), ledger = store.get('fb_ledger', []);
-    funded[pet.name] = (funded[pet.name] || 0) + amount;
+    const funded = saved.funded(), ledger = saved.ledger(), paid = charged();
+    funded[pet.name] = (funded[pet.name] || 0) + paid;
     const id = `FB-${Date.now().toString(36).toUpperCase().slice(-6)}`;
-    ledger.push({id, pet: pet.name, amount, method: $('#pay-m').value, t: Date.now()});
+    ledger.push({id, pet: pet.name, amount: paid, method: $('#pay-m').value, t: Date.now()});
     store.set('fb_fund', funded); store.set('fb_ledger', ledger);
-    $('.dialog', modal).innerHTML = `<h3>Thank you!</h3><p>Receipt <b>${id}</b>: RM ${amount} for ${pet.name} (sandbox, no real charge).</p>
+    $('.dialog', modal).innerHTML = `<h3 id="pay-title">Thank you!</h3><p>Receipt <b>${id}</b>: RM ${paid} for ${pet.name} (sandbox, no real charge).</p>
+      ${paid < amount ? `<p id="pay-capped">You chose RM ${fmt(amount)}; only RM ${paid} was left to the goal, so RM ${paid} is all that was taken.</p>` : ''}
       <p>${funded[pet.name] >= goal ? `${pet.name} is now fully funded.` : `RM ${goal - funded[pet.name]} to go for ${pet.name}.`}</p>
       <p class="note">This sandbox issues no tax receipt. In Malaysia a cash gift is deductible, up to 10% of the donor's aggregate income, only when the shelter that receives it is approved by LHDN under subsection 44(6) and issues an official receipt.</p>
       <p class="note">Share it: “I just sponsored ${pet.name}, a ${pet.Type === 1 ? 'dog' : 'cat'} who needs a little extra help to find a home. Join me on Fur Boost.”</p>

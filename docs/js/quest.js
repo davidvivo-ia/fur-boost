@@ -6,7 +6,7 @@
  *   3. pay-out only after the action is verified (a friend opens the link, the shelter confirms).
  * Everything is simulated in this demo; the state lives in this browser's storage.
  */
-import {$, fmt, icon, store} from './dom.js';
+import {$, fmt, icon, isAmount, isRecord, store} from './dom.js';
 
 /** [title, paws, what verifies it, icon] */
 const QUESTS = [
@@ -144,10 +144,11 @@ function renderTestResults() {
 /** @param {object} botModel parsed model/botfilter.json */
 export function initQuest(botModel) {
   bot = botModel;
-  const today = new Date().toISOString().slice(0, 10), saved = store.get('fb_quest', {});
+  const today = new Date().toISOString().slice(0, 10), saved = store.get('fb_quest', {}, isRecord);
+  const count = value => (isAmount(value) ? value : 0);   // a counter that is missing or not a number starts at zero
   // A new day resets the daily counter; paws and the pool carry over.
-  state = {day: today, today: saved.day === today ? saved.today || 0 : 0, confirmed: saved.confirmed || 0, pending: saved.pending || 0,
-    pendingActions: saved.pendingActions || 0, pool: saved.pool || 0};
+  state = {day: today, today: saved.day === today ? count(saved.today) : 0, confirmed: count(saved.confirmed), pending: count(saved.pending),
+    pendingActions: count(saved.pendingActions), pool: count(saved.pool)};
 
   document.addEventListener('pointermove', () => pointerMoves++);
   $('#quests').innerHTML = QUESTS.map(([title, paws, verifiedWhen, iconName], i) => `<div class="card quest">

@@ -89,6 +89,66 @@
     "se": 3.05,
     "listings": 4793
    }
+  },
+  "robustness": {
+   "points": -5.16,
+   "se_clustered": 1.95,
+   "se_jackknife": 1.98,
+   "jackknife_range": [
+    -5.56,
+    -4.47
+   ],
+   "effective_rescuers": 121.6,
+   "rescuers_with_both": 361,
+   "without_most_informative_rescuers": {
+    "5": {
+     "points": -4.9,
+     "se": 2.16,
+     "listings": 10653,
+     "share_of_identifying_variation": 0.1359
+    },
+    "10": {
+     "points": -2.88,
+     "se": 2.11,
+     "listings": 10471,
+     "share_of_identifying_variation": 0.2178
+    },
+    "20": {
+     "points": -1.04,
+     "se": 2.15,
+     "listings": 9685,
+     "share_of_identifying_variation": 0.3161
+    }
+   },
+   "permutation_p": 0.007,
+   "permutations": 2000,
+   "p_unadjusted": 0.0081,
+   "p_holm": 0.0891,
+   "levers_tested": 12,
+   "holm": {
+    "steril": 0.0016,
+    "free": 0.0891,
+    "deworm_unsure": 1.0,
+    "lphotos": 1.0,
+    "vacc": 1.0,
+    "deworm": 1.0,
+    "group": 1.0,
+    "vacc_unsure": 1.0,
+    "steril_unsure": 1.0,
+    "video": 1.0,
+    "named": 1.0,
+    "lwords": 1.0
+   },
+   "more_controls": {
+    "a yes or no for every primary breed": {
+     "points": -5.77,
+     "se": 1.91
+    },
+    "every primary breed, age bands, state, colour and group size": {
+     "points": -5.84,
+     "se": 1.87
+    }
+   }
   }
  }
 }

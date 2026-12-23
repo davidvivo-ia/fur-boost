@@ -1,0 +1,71 @@
+{
+ "scores": "app model: form + description + cover photo, held-out scores",
+ "shelters": 200,
+ "listings": 5972,
+ "shelters_with_one_outcome": 68,
+ "listings_in_them": 1287,
+ "pairs": {
+  "largest_shelter_share": 0.33234247435629055,
+  "largest_five_share": 0.6405693950177935,
+  "largest_ten_share": 0.7486079129160561,
+  "effective_shelters": 7.061463416614598,
+  "largest_shelter_listings": 315,
+  "largest_shelter_auc": 0.8394431846812799
+ },
+ "point": {
+  "within_auc": 0.8140046054008793,
+  "reach20": 1.9234209319130475,
+  "ranking": 0.3369656328583403,
+  "oldest_first": 0.2539815590947192,
+  "random": 0.17519079015283046,
+  "ranking_minus_oldest": 0.08298407376362113,
+  "auc_listing_weighted": 0.778285557909496,
+  "auc_mean_of_shelters": 0.7369554825507291
+ },
+ "auc_median_of_shelters": 0.7924923841590508,
+ "interval_95": {
+  "within_auc": [
+   0.7745776334940151,
+   0.8336772459715287
+  ],
+  "reach20": [
+   1.7322209131432837,
+   2.141543497763245
+  ],
+  "ranking": [
+   0.26864448031434635,
+   0.4105057836951484
+  ],
+  "oldest_first": [
+   0.2012601119380121,
+   0.3216032508583975
+  ],
+  "random": [
+   0.13582599150472727,
+   0.2240179414586956
+  ],
+  "ranking_minus_oldest": [
+   0.0458353295975344,
+   0.12195166753283991
+  ],
+  "auc_listing_weighted": [
+   0.7420690847088447,
+   0.8059050123676693
+  ],
+  "auc_mean_of_shelters": [
+   0.6996236847358306,
+   0.773670386526618
+  ]
+ },
+ "resamples": 2000,
+ "without_five_largest": {
+  "within_auc": 0.770005824111823,
+  "reach20": 1.83234075023556,
+  "ranking": 0.3442622950819672,
+  "oldest_first": 0.27759562841530055,
+  "random": 0.1878811542218389,
+  "ranking_minus_oldest": 0.06666666666666667,
+  "auc_listing_weighted": 0.7501640401691128,
+  "auc_mean_of_shelters": 0.7326601620707148
+ }
+}

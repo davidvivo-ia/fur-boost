@@ -4,7 +4,8 @@ Run from the data folder: python train/levers.py docs/model/levers.json [oof.npy
 Inside the same rescuer and with the animal's own traits held fixed, long stay (100+ days) on the things a rescuer or a
 sponsor can change: fee, vaccination, deworming, sterilisation, group listing, name, photos, video, words. Points and
 rescuer-clustered standard errors. The optional file holds out-of-fold risk scores (OOF_OUT of app_model_v2.py) and adds
-the fee comparison in each half of the risk.
+the fee comparison in each half of the risk. The fee result is then stress-tested: jackknife over rescuers, without the
+rescuers that carry most of it, a permutation inside rescuers, a correction for the 12 levers tested, and more controls.
 """
 import json, sys
 import numpy as np, pandas as pd
@@ -59,6 +60,45 @@ if len(sys.argv) > 2:
     L['p'] = p; hi = p > np.nanmedian(p)
     for name, m in (('lower-risk half', ~hi), ('higher-risk half', hi)):
         b, se, n, nr = fe(L[m], ['free'] + [c for c in LEV if c != 'free'] + ANI); print(name, n, f'free {100*b[0]:+.1f} ({100*se[0]:.1f})', 'paid share', round(paid[m].mean(), 3)); OUT['fee']['halves'][name] = {'points': round(100 * b[0], 2), 'se': round(100 * se[0], 2), 'listings': n}
+# ---- how much weight can the fee result carry? (jackknife, the rescuers it rests on, permutation, many levers tested, more controls)
+from math import erfc
+cols = LEV + ANI; s = L[L.groupby('r').y.transform('count') >= 2]; code = pd.factorize(s.r)[0]; G = code.max() + 1; order = np.argsort(code, kind='stable'); start = np.searchsorted(code[order], np.arange(G))
+dm = lambda v: v - (np.bincount(code, v, G) / np.bincount(code, minlength=G))[code]
+X = np.column_stack([dm(s[c].values) for c in cols]); yd = dm(s.y.values); b0, se0, _, _ = fe(L, cols); pt = 100 * b0[0]
+# leave one rescuer out, refitted exactly each time
+XtX = X.T @ X; Xty = X.T @ yd; loo = np.empty(G)
+for k, idx in enumerate(np.split(order, start[1:])): loo[k] = np.linalg.lstsq(XtX - X[idx].T @ X[idx], Xty - X[idx].T @ yd[idx], rcond=None)[0][0]
+jack = 100 * np.sqrt((G - 1) / G * ((loo - loo.mean()) ** 2).sum())
+# which rescuers identify it: 'free' with everything else taken out, summed by rescuer
+Z = X[:, 1:]; xt = X[:, 0] - Z @ np.linalg.lstsq(Z, X[:, 0], rcond=None)[0]; ss = pd.Series(xt ** 2).groupby(s.r.values).sum().sort_values(ascending=False); sh = ss / ss.sum()
+top = {}
+for k in (5, 10, 20):
+    bb, sse, nn, _ = fe(L[~L.r.isin(ss.index[:k])], cols); top[str(k)] = {'points': round(100 * bb[0], 2), 'se': round(100 * sse[0], 2), 'listings': nn, 'share_of_identifying_variation': round(float(sh.iloc[:k].sum()), 4)}
+# permutation: shuffle 'free' among the listings of each rescuer, everything else left in place, and compare t statistics
+def tstat(Xp):
+    b = np.linalg.lstsq(Xp, yd, rcond=None)[0]; a = np.linalg.pinv(Xp.T @ Xp)[0]; u = np.add.reduceat(((Xp @ a) * (yd - Xp @ b))[order], start); return b[0] / np.sqrt((u ** 2).sum())
+rng = np.random.default_rng(0); free = s.free.values; Xp = X.copy(); t0 = tstat(X); NP = 2000; ts = np.empty(NP)
+for i in range(NP):
+    o = np.lexsort((rng.random(len(free)), code)); f = np.empty(len(free)); f[order] = free[o]; Xp[:, 0] = dm(f); ts[i] = tstat(Xp)
+perm_p = float((1 + (np.abs(ts) >= abs(t0)).sum()) / (1 + NP))
+# every lever in the table was tested, so the fee is one of 12: Holm-adjusted p values
+pv = pd.Series({c: erfc(abs(bb / sse) / np.sqrt(2)) for c, bb, sse in zip(LEV, b0, se0)}).sort_values(); holm = (pv * (len(pv) - np.arange(len(pv)))).cummax().clip(upper=1)
+# more controls: a dummy for every primary breed (the table's "mixed" is one breed code, 307), then age bands, state, colour, group size
+E = L.copy(); BR = [f'br{v}' for v in d.Breed1.unique() if v != 307]
+E = pd.concat([E, pd.DataFrame({f'br{v}': (d.Breed1 == v) * 1.0 for v in d.Breed1.unique() if v != 307}), pd.DataFrame({f'a{a}': (d.Age >= a) * 1.0 for a in (1, 2, 3, 4, 6, 12, 24, 48)}),
+               pd.DataFrame({f'st{v}': (d.State == v) * 1.0 for v in d.State.value_counts().index[1:]}), pd.DataFrame({f'c{v}': (d.Color1 == v) * 1.0 for v in sorted(d.Color1.unique())[1:]})], axis=1)
+E['pure'] = ((d.Breed2 == 0) & (~d.Breed1.isin([307, 266, 265, 264, 0]))) * 1.0; E['lqty'] = np.log(d.Quantity); E['dogage'] = E.dog * E.lage
+MORE = [c for c in E.columns if c[:2] in ('st',) or (c[0] in 'ac' and c[1:].isdigit())] + ['pure', 'lqty', 'dogage']
+ctl = {}
+for name, cc in (('a yes or no for every primary breed', cols + BR), ('every primary breed, age bands, state, colour and group size', cols + BR + MORE)):
+    bb, sse, nn, _ = fe(E, cc); ctl[name] = {'points': round(float(100 * bb[0]), 2), 'se': round(float(100 * sse[0]), 2)}
+OUT['fee']['robustness'] = {'points': round(pt, 2), 'se_clustered': round(100 * se0[0], 2), 'se_jackknife': round(float(jack), 2), 'jackknife_range': [round(100 * loo.min(), 2), round(100 * loo.max(), 2)],
+                            'effective_rescuers': round(float(1 / (sh ** 2).sum()), 1), 'rescuers_with_both': OUT['rescuers_with_both']['free'], 'without_most_informative_rescuers': top,
+                            'permutation_p': round(perm_p, 4), 'permutations': NP, 'p_unadjusted': round(float(pv['free']), 4), 'p_holm': round(float(holm['free']), 4), 'levers_tested': len(LEV),
+                            'holm': {c: round(float(v), 4) for c, v in holm.items()}, 'more_controls': ctl}
+print('free %.2f: clustered se %.2f, jackknife se %.2f (leave one rescuer out: %.2f to %.2f); effective rescuers %.0f of %d with both' % (pt, 100 * se0[0], jack, 100 * loo.min(), 100 * loo.max(), 1 / (sh ** 2).sum(), OUT['rescuers_with_both']['free']))
+for k, v in top.items(): print('without the %2s most informative rescuers (%.0f%% of the identifying variation): %+.2f (%.2f), %d listings' % (k, 100 * v['share_of_identifying_variation'], v['points'], v['se'], v['listings']))
+print('permutation p %.4f (%d shuffles inside rescuers); normal p %.4f; Holm over %d levers %.4f' % (perm_p, NP, pv['free'], len(LEV), holm['free'])); print('Holm:', holm.round(3).to_dict()); print(ctl)
 # pure breed / dogs carry most fees?
 print(pd.crosstab(d.Type, paid, normalize='index').round(3).to_dict())
 # placebo: does 'free' go with the animal's fixed traits inside a rescuer? (selection check)

@@ -2,6 +2,42 @@
  "twins": 1663,
  "listings": 1001,
  "rescuers": 201,
+ "long_stay": {
+  "with_twin": 0.4335538184004811,
+  "others": 0.26076519129782444,
+  "speed_share_with_twin": [
+   0.0138,
+   0.1263,
+   0.2375,
+   0.1888,
+   0.4336
+  ],
+  "speed_share_others": [
+   0.029,
+   0.2161,
+   0.2732,
+   0.2209,
+   0.2608
+  ]
+ },
+ "noise": {
+  "pairs": 39,
+  "correlation": 0.4778513966956745,
+  "correlation_95": [
+   0.1911490227366751,
+   0.6894269841255128
+  ],
+  "mean_gap_points": 11.692307692307692,
+  "sd_points": 20.59095133915306,
+  "lower_bound_95": -2.0696,
+  "lower_bound_95_disattenuated": -4.331053575046993,
+  "variance_left_within": 0.5862466839944597,
+  "reliability_within": 0.1093363637528737,
+  "without_animal": {
+   "points": -1.76,
+   "se": 0.83
+  }
+ },
  "corr_real_predicted": 0.32089340854276854,
  "lowest_fifth": {
   "pawpularity": 15.441340782122905,

@@ -11,9 +11,9 @@ Everything runs in the browser, with no server and no tracking. The first visit 
 
 ## Modules
 - **Profile Doctor** (premium for shelters): reads the form, the description and the cover photo, estimates the chance a listing is still waiting after 100 days, shows which parts of the listing move the estimate compared with a typical one, and ranks edits to try. One-click examples fill the form, and **My shelter list** ranks the listings a shelter saves, flags who to boost first with a 20% budget and exports the list as CSV (kept on the device). A built-in A/B plan measures whether an edit really helps. The **cover photo picker** scores a pet's photos on the device, stars the one to lead with and says what moving it to the front is worth, using the figure measured on real listings (see "The same animal, a different cover"); the photo it stars feeds the risk estimate.
-- **Sponsor a Long-Stayer** (fundraising): ranks a shelter's animals by risk each week. A boost starts with a check of the cover photo, because in the data a better picture goes with a shorter wait and more page views alone do not (see "Is it the page views or the picture?"). A sponsor can also **cover the adoption fee** of a paid listing as a pledge that is charged only on the day the animal is adopted: the shelter still gets its fee, the adopter pays nothing, and nothing is spent if there is no adoption (see "What a boost can buy that shortens the wait"). Each goal is priced from the animal alone (age, breed, health, care: need × expected extra days in care), never from how the listing is written, so deleting photos or the description cannot raise the money a listing asks for. If a pet goes home before its money is used, what is left moves to the next longest-waiting animal of the same shelter and the ledger shows it. The sandbox checkout issues a receipt and writes to a transparent ledger. No real money moves. The animals are drawn portraits built from each listing, so the demo shows no real pet and no competition photo.
-- **Paw Quest** (community): missions that release a sponsor's matching pool only for verified actions. The main one, **Second Look**, asks a volunteer to go through a long-stayer's photos and say which should lead: the cover counts about three times as much as any other photo, and only one listing in three leads with its best-scoring one. The photo network on the device checks two things a script cannot click through: at least two of the photos can be judged (not too dark, blurry or small), and they are different pictures that were not handed in before. It then names the cover and the measured gain, or says the current cover is fine. The device cannot tell whether it is the right animal, so the paws still wait for the shelter. A behaviour model, a daily cap and verification keep scripts out; the tab shows the stress test, including the attacks the model misses.
-- **Impact**: a calculator built on the measured targeting gain (1.92× more long-stayers reached inside the same shelter), the measured curve at every budget against two simpler rules (with a 20% budget the ranking reaches 38% of a shelter's long-stayers, boosting the oldest first 29%, random choice 20%), and funds raised per 1,000 monthly users.
+- **Sponsor a Long-Stayer** (fundraising): ranks a shelter's animals by risk each week. A boost starts with a check of the cover photo, because in the data the look of the photo predicts the wait and it costs nothing to change; whether more page views shorten the wait cannot be told from these data (see "Is it the page views or the picture?"). A sponsor can also **cover the adoption fee** of a paid listing as a pledge that is charged only on the day the animal is adopted: the shelter still gets its fee, the adopter pays nothing, and nothing is spent if there is no adoption (see "What a boost can buy that shortens the wait"). Each goal is priced from the animal alone (age, breed, health, care: need × expected extra days in care), never from how the listing is written, so deleting photos or the description cannot raise the money a listing asks for. If a pet goes home before its money is used, what is left moves to the next longest-waiting animal of the same shelter and the ledger shows it. The sandbox checkout issues a receipt and writes to a transparent ledger. No real money moves. The animals are drawn portraits built from each listing, so the demo shows no real pet and no competition photo.
+- **Paw Quest** (community): missions that release a sponsor's matching pool only for verified actions. The main one, **Second Look**, asks a volunteer to go through a long-stayer's photos and say which should lead: the cover's score is the photo score that predicts the wait best, and only one listing in three leads with its best-scoring one (whether the first slot itself matters is untested; see "The same animal, a different cover"). The photo network on the device checks two things a script cannot click through: at least two of the photos can be judged (not too dark, blurry or small), and they are different pictures that were not handed in before. It then names the cover and the measured gain, or says the current cover is fine. The device cannot tell whether it is the right animal, so the paws still wait for the shelter. A behaviour model, a daily cap and verification keep scripts out; the tab shows the stress test, including the attacks the model misses.
+- **Impact**: a calculator built on the measured targeting gain (1.92× more long-stayers reached inside the same shelter; 1.73× to 2.14× when whole shelters are resampled), the measured curve at every budget against two simpler rules (with a 20% budget the ranking reaches 38% of a shelter's long-stayers, boosting the oldest first 29%, random choice 20%), and funds raised per 1,000 monthly users.
 - **How it works**: the model's validation, a calibration chart and the step-by-step table below, all drawn from the model files.
 
 The interface works on phones, follows the device's light or dark theme (with a switch in the header) and passes an automated WCAG 2 A/AA scan in both themes.
@@ -32,6 +32,17 @@ Validation uses 5-fold cross-validation grouped by `RescuerID`, so no shelter ap
 Within-shelter AUC compares animals of the same shelter only (shelters with 10 or more listings), which is what a shelter's own ranking needs. The Brier score of always predicting the base rate is 0.202.
 Calibration by decile (app model with cover photo): predicted 0.20 → observed 0.20, predicted 0.42 → observed 0.43, predicted 0.71 → observed 0.69.
 With a 20% budget inside each shelter, the ranking reaches 1.92× more long-stayers than random choice (1.81× with no photos, 1.74× from the form alone). The full offline model reaches 2.05× (2.05× averaged over three splits).
+
+**How much the within-shelter numbers rest on a few shelters** (`python train/within.py oof.npy docs/model/within.json`, on the app model's held-out scores). The within-shelter AUC and the reach pool every pair of one long-stayer and one other animal of the same shelter, so large shelters with both kinds dominate: of the 200 shelters with 10 or more listings, one supplies 33% of the pairs and five supply 64% (as much weight as about 7 equal shelters), and 68 shelters (1,287 listings) have a single outcome and say nothing about the ordering.
+
+| Inside the same shelter, app model | Value | 95% interval, whole shelters resampled 2,000 times | Without the five largest shelters |
+|---|---|---|---|
+| Within-shelter AUC as published (every pair counts once) | 0.814 | 0.775 to 0.834 | 0.770 |
+| Within-shelter AUC, every listing counts once | 0.778 | 0.742 to 0.806 | 0.750 |
+| Within-shelter AUC, every shelter counts once | 0.737 | 0.700 to 0.774 | 0.733 |
+| Reach with a 20% budget, against random choice | 1.92× | 1.73× to 2.14× | 1.83× |
+
+So a typical shelter should expect less than the headline 0.814: the pooled figure is carried by a handful of large shelters. The same weighting applies to the full model's 0.861 and 2.05×.
 
 What each step adds, on the same folds (`train/full_model.py`):
 
@@ -93,12 +104,12 @@ A score above 0.80 on rescuers the model has never seen deserves suspicion, so `
 | Control: every listing gets the photos of another, random listing | 0.779 | 0.792 |
 | One rescuer in five, picked by a hash of its id and set aside (2,603 listings), scored once | 0.798 | 0.798 |
 
-The first row is this rerun on a laptop; the Kaggle run behind the published table gives 0.819 / 0.861.
+The first row is this rerun on a laptop (`docs/model/audit.json`: 0.8202 / 0.8599); the Kaggle run behind the two tables above gives 0.819 / 0.861 (`docs/model/ladder.json`: 0.8194 / 0.8609). They are two runs of the same code on different library versions, and both are shown as their own file has them.
 
 - **Margin of error.** Resampling whole rescuers 1,000 times puts the published AUC between 0.801 and 0.841. On the locked rescuers it is between 0.771 and 0.823. The locked fifth was chosen by a hash, not by us, but it was set aside after the model had been designed, so it is a check and not a pre-registration.
 - **The photo gain is real.** With shuffled photos the score falls back to 0.779, the level of the model with no photos at all.
 - **What the rescuer is worth.** Knowing nothing about the rescuer costs 0.025. The listing count is taken over the whole table, so for an early listing it includes animals posted later; a live platform would only know the count up to today. In the app model the same input is worth 0.018 (AUC 0.766 without it) and little inside a shelter, where every animal has the same count: the reach with a 20% budget is 1.89× without it.
-- **Shared photos.** 1,663 cover photos also appear among the 9,912 Pawpularity photos that train the appeal score. Retrained without them, one standard deviation of appeal still goes with −4.0 points of long-stay risk inside the same rescuer (se 0.5; −4.0 before), and −3.8 when those listings are left out as well. The app's risk model does not use Pawpularity.
+- **Shared photos.** 1,663 cover photos also appear among the 9,912 Pawpularity photos that train the appeal score (they match 1,648 Pawpularity photos; the cover-swap notebook, which looks at every adoption photo and not only covers, finds and leaves out 1,664). Retrained without them, one standard deviation of appeal still goes with −4.0 points of long-stay risk inside the same rescuer (se 0.5; −4.0 before), and −3.8 when those listings are left out as well. The app's risk model does not use Pawpularity.
 
 ### How long, not only whether
 
@@ -136,21 +147,30 @@ A replay on the held-out predictions (5,972 listings in 200 shelters with 10 or 
 | Most photos first | RM 172 |
 | Random choice | RM 175 |
 
+The same replay with whole shelters resampled 2,000 times (`train/within.py`): the ranking lands RM 269 to 411, oldest first RM 201 to 322, random choice RM 136 to 224. The levels are uncertain because a few large shelters weigh heavily; the order is not: the ranking beats oldest-first by RM 83 (RM 46 to 122).
+
 ### Is it the page views or the picture?
 
-A boost can buy two things: more people seeing a listing, or a better listing. The data can tell them apart in one place. 1,663 adoption covers are also in the Pawpularity data, so for those listings we know the real Pawpularity score, which PetFinder.my derives from page views (`python train/traffic.py emb docs/model/traffic.json`).
+A boost can buy two things: more people seeing a listing, or a better listing. We hoped the data could tell them apart in one place, and it cannot. 1,663 adoption covers are also in the Pawpularity data, so for those listings we know the real Pawpularity score, which PetFinder.my derives from page views (`python train/traffic.py emb docs/model/traffic.json`).
 
 - Raw, popularity and waiting go together: 47% of the least popular fifth (Pawpularity 15) waited 100+ days, against 30% of the most popular fifth (Pawpularity 72).
-- Inside the same rescuer and with the animal held fixed (1,001 listings of 201 rescuers), ten more points of real popularity go with −0.6 points of long-stay risk (standard error 0.8): nothing measurable.
+- Inside the same rescuer and with the animal held fixed (1,001 listings of 201 rescuers), ten more points of real popularity go with −0.6 points of long-stay risk (standard error 0.8): no clear link.
 - Add the look of the photo, scored by a head that never saw these pictures, and real popularity is worth +0.1 points (0.8), while ten points of predicted appeal go with −6.6 points (1.8).
 
-So what goes with a shorter wait is the picture, not the views it collected. This is not an experiment, and a long wait can itself add views, which would hide a real effect of visibility; the interval still rules out more than about 1.5 points per ten points of popularity. It is why a boost here starts with the cover photo, why the main Paw Quest mission is about photos checked on the device, and why the photo picker and Profile Doctor come before any promotion.
+That does not show that views do not matter. Four things stand in the way:
+
+- **The sample is selected on the outcome.** 43% of the 1,663 listings with a known score waited 100+ days, against 26% of the other 13,330.
+- **The real score is noisy.** The same picture appears twice inside the Pawpularity data 39 times, and the two scores correlate only 0.48 (95% interval 0.19 to 0.69; they differ by 12 points on average). Noise in a score pulls its coefficient towards zero.
+- **So the interval understates what views could do.** As measured, the animal-fixed row allows up to −2.1 points per ten points of popularity; divided by that reliability, up to −4.3; and more inside a rescuer, where only 59% of the score's variation is left for the same noise. Without holding the animal fixed the same row is −1.8 (0.8).
+- **The third row is close to zero almost by construction.** The look-of-the-photo score is trained to predict Pawpularity (the two correlate 0.32), so with both in the regression the real score keeps little but its noise.
+
+What can be said: the look of the photo predicts the wait, and the noisy real page-view score adds nothing beyond it. Whether the views themselves shorten the wait is not identified here, and a long wait can itself add views. It is not an experiment. A boost here still starts with the cover photo, because that is the part with evidence behind it and it costs nothing; whether promotion works is a question only PetFinder.my can test.
 
 ### The same animal, a different cover
 
 "A better picture goes with a shorter wait" can mean two things: adopters like the animal, or the picture is a good one. Only the second can be changed. To separate them, every photo of every listing was scored (58,311 photos, `notebook/fur-boost-cover-swap.ipynb`, built by `train/make_nb_cover.py`), and each animal's cover was compared with its own other photos.
 
-The test was written down before the run. For the 6,518 listings with three or more photos (1,115 rescuers), the long stay is explained by the scores of the cover, the second and the third photo at once, inside the same rescuer and with the animal's fields held fixed. If only the animal mattered, the three would count the same. If photos simply mattered less the further down they sit, the second would count more than the third.
+The test was written down before the run. For the 6,518 listings with three or more photos (1,115 rescuers), the long stay is explained by the scores of the cover, the second and the third photo at once, inside the same rescuer and with the animal's fields held fixed. If only the animal mattered and every photo showed it equally well, the three would count the same. If photos simply mattered less the further down they sit, the second would count more than the third.
 
 | One standard deviation worse on | Long-stay photo score | Appeal score (higher is better) |
 |---|---|---|
@@ -160,24 +180,40 @@ The test was written down before the run. For the 6,518 listings with three or m
 | **cover minus second** | **+3.86 (±1.33)** | **−2.84 (±1.22)** |
 | second minus third | +0.18 (±1.06) | +1.26 (±1.10) |
 
-The cover counts about three times as much as the second photo, and the second counts like the third: the first slot is special. The long-stay score is fitted on covers of other rescuers only; the appeal score is fitted on the Pawpularity photos, leaving out the 1,664 that are also adoption photos, and it gives the same pattern, weaker.
+The cover's score is the stronger predictor: it differs from the second photo's by 3.9 points (se 1.3), and the second counts like the third. That is as far as the data go, for four reasons:
+
+- **The ratio is loose.** 5.81 / 1.95 is 3.0, with a 95% interval from 1.4 to 10 (Fieller, using the covariance implied by the standard error of the difference; 1.5 to 9.7 if the two were independent).
+- **With the appeal score the pattern is weaker**: the difference is −2.8 (1.2), and the third photo (−2.9) counts more than the second (−1.6).
+- **Against all the other photos the cover is not ahead.** In the 8,491 listings with two or more photos, the cover's score (5.02, se 0.85) counts the same as the mean score of the others (5.10, se 0.90).
+- **A cleaner measurement fits as well as a special slot.** Rescuers tend to lead with the photo that shows the animal best, so the cover's score may simply measure the animal with less noise. `train/cover_check.py` checks this with the features kept locally (cover embedding and mean embedding of the other photos, two networks): the photo score is fitted once on covers and once on the other photos, and each version scores both.
+
+| Network, photo score fitted on | 2+ photos: cover minus mean of the others | Exactly 2 photos: cover minus second |
+|---|---|---|
+| MobileNetV3-small, covers | −0.4 (±1.0) | +1.4 (±2.3) |
+| MobileNetV3-small, the other photos | −1.3 (±1.1) | −0.6 (±2.4) |
+| CLIP ViT-L, covers | −0.1 (±1.2) | +3.7 (±2.9) |
+| CLIP ViT-L, the other photos | −0.8 (±1.1) | +2.2 (±2.7) |
+
+(8,491 and 1,372 listings; points per standard deviation of the cover score; `docs/model/cover_check.json`.) The cover's edge is smaller, or gone, when the score is fitted on the other photos, and none of the eight differences is clear of its noise. So the data cannot tell a special slot from a cleaner measurement of the animal; only the random-half test below can.
+
+The long-stay score is fitted on covers of other rescuers only; the appeal score is fitted on the Pawpularity photos, leaving out the 1,664 that are also adoption photos (any photo of a listing, not only its cover, which is why this is not the 1,663 covers above), and it gives the same pattern, weaker.
 
 What it is worth, said plainly:
 
 - Only 34% of listings lead with their best-scoring photo.
-- A swap moves the better score into the cover slot and the worse one out, so it is worth the cover-minus-second figure times the gap between the two photos: about 0.9 points for the median listing and 1.7 on average, on a base of 28%.
-- That is an upper estimate. The best of several noisy scores always looks further ahead than it is. A third test ("holding the animal's best photo fixed, do listings whose cover falls short of it wait longer?") was dropped before the run for that reason: on stand-in data where no photo was special it still came out positive.
+- If the slot is what matters, a swap moves the better score into the cover slot and the worse one out, so it is worth at most the cover-minus-second figure times the gap between the two photos: about 0.9 points for the median listing and 1.7 on average, on a base of 28%.
+- That is an upper estimate twice over. If the cover is only a cleaner measurement of the animal, the gain is nothing. And the best of several noisy scores always looks further ahead than it is. A third test ("holding the animal's best photo fixed, do listings whose cover falls short of it wait longer?") was dropped before the run for that reason: on stand-in data where no photo was special it still came out positive.
 - It is a comparison, not an experiment. A rescuer who picks covers well may do other things well for that animal.
 
-So the app no longer says a better cover could take "up to N points" off an estimate. The photo picker and Second Look quote this figure, capped at the range seen in the listings, and call close scores a tie. The gain per animal is small; it is also free, needs no new photo, and PetFinder.my can check it directly: among listings whose cover is not their best-scoring photo, put that photo first on a random half and compare who is still waiting after 100 days. A gain of 1.7 points needs about 11,000 listings in each half to be seen four times out of five, and a gain of 1 point about 32,000.
+So the app no longer says a better cover could take "up to N points" off an estimate. The photo picker and Second Look quote this figure as an "at most", capped at the range seen in the listings, and call close scores a tie. The gain per animal is small; it is also free, needs no new photo, and PetFinder.my can check it directly: among listings whose cover is not their best-scoring photo, put that photo first on a random half and compare who is still waiting after 100 days. A gain of 1.7 points needs about 11,000 listings in each half to be seen four times out of five, and a gain of 1 point about 32,000.
 
 ### What a boost can buy that shortens the wait
 
-A boost should pay for something that gets the animal home sooner. So everything a rescuer or a sponsor can change on a listing was compared inside the same rescuer, with the animal's age, species, breed, sex, colour, size, coat and health held fixed (11,210 listings, 1,812 rescuers; `python train/levers.py docs/model/levers.json oof.npy`).
+A boost should pay for something that gets the animal home sooner. So everything a rescuer or a sponsor can change on a listing was compared inside the same rescuer, with the animal's age, species, mixed breed or not (one yes or no, breed code 307), sex, colour, size, coat and health held fixed (11,210 listings, 1,812 rescuers; `python train/levers.py docs/model/levers.json oof.npy`).
 
 | What can be changed | Chance of waiting 100+ days | Reading |
 |---|---|---|
-| No adoption fee, against a fee | −5.2 points (±1.9) | Shorter wait |
+| No adoption fee, against a fee | −5.2 points (±1.9) | Shorter wait, but it rests on few rescuers (see below) |
 | Vaccinated | +1.9 (±1.6) | No difference seen |
 | Dewormed | +1.7 (±1.5) | No difference seen |
 | Sterilised | +9.7 (±2.5) | Longer wait |
@@ -188,14 +224,17 @@ A boost should pay for something that gets the animal home sooner. So everything
 | Longer description (per 2.7 times as many words) | −0.1 (±0.9) | No difference seen |
 | A better photo in the cover slot (per standard deviation, see above) | −3.9 (±1.3) | Shorter wait |
 
-Two things go with a shorter wait: which photo leads, and the adoption being free. Vet care shows nothing, and sterilised animals wait longer, which is more likely about which animals a rescuer sterilises than about the operation. Vet care is still worth funding for the animal; it is just not what gets it home sooner, and the checkout now says so.
+Two things go with a shorter wait: the score of the photo that leads, and the adoption being free. Neither is proven to cause it. Vet care shows nothing, and sterilised animals wait longer, which is more likely about which animals a rescuer sterilises than about the operation. Vet care is still worth funding for the animal; it is just not what gets it home sooner, and the checkout now says so.
 
 That is why a sponsor can cover the adoption fee, as a pledge charged only on adoption. The limits, stated plainly:
 
 - 16% of listings ask a fee (median RM 100), so this lever exists for one animal in six.
 - Small fees make no clear difference (+2.8 points, ±2.7, for fees up to RM 50 against free); larger ones do (+7.6, ±3.1, for RM 51 to 150).
 - Split into the lower and the higher half of predicted risk, the effect keeps its sign and is no longer clear (−2.3, ±1.6, and −3.8, ±3.0).
-- It is a comparison, not an experiment: a rescuer may waive the fee for animals that would have gone quickly anyway. Sponsored and waived fees are common in shelters elsewhere; what is added here is who gets it (the animals the model ranks as likely to wait) and when the money moves (only on adoption).
+- **It rests on a few dozen rescuers.** Only 361 of the 1,812 rescuers list both free and paid animals, and the regression weighs them like about 122 equal ones. Without the rescuers that carry most of the comparison the estimate shrinks: −4.9 (±2.2) without 5, −2.9 (±2.1) without 10, −1.0 (±2.1) without 20 (who hold 32% of it). Those intervals still include −5.2, so this shows how few rescuers decide the result, not that the effect is absent.
+- **Twelve things were tested in this regression.** On its own the fee has p = 0.008 (0.007 when the fee is shuffled 2,000 times among each rescuer's listings); with Holm's correction for the twelve, p = 0.09, which no longer passes the usual 5% line. Sterilisation still does (0.002).
+- **It does hold against more controls.** With a yes or no for every primary breed the figure is −5.8 (±1.9), and the same with age bands, state, colour and group size added. Leaving out one rescuer at a time gives a standard error of 2.0, close to the clustered 1.9.
+- It is a comparison, not an experiment: a rescuer may waive the fee for animals that would have gone quickly anyway. Sponsored and waived fees are common in shelters elsewhere; what is added here is who gets it (the animals the model ranks as likely to wait) and when the money moves (only on adoption). Read the fee result as a lead worth an experiment, not as a measured effect.
 
 ### What other studies found, checked here
 
@@ -212,7 +251,7 @@ repeated on the PetFinder.my listings, comparing animals of the same rescuer wit
 | Black animals wait longer (mixed evidence) | +1.7 points (±0.7) | Holds here, small |
 
 What it changed in the product. The wording results do not carry over, so the Profile Doctor does not police those words.
-The fee result does (361 rescuers list both free and paid animals), so a boost for a paid listing can cover its adoption fee.
+The fee result does (361 rescuers list both free and paid animals), so a boost for a paid listing can offer to cover its adoption fee. The −4.8 here and the −5.2 in the lever table are the same comparison with slightly different things held fixed (this script has no terms for a name, a video, colour or "not sure" answers, and codes size and coat more coarsely); the fragility checks under the lever table apply to both.
 Black animals wait a little longer and the app model already sees it: it predicts 28.0% for them against 28.1% observed, and a
 one-in-five budget reaches 43% of their long-stayers against 44% for the rest. These are comparisons, not experiments: a
 rescuer may waive the fee for a different kind of animal.
@@ -308,6 +347,9 @@ The full analysis, end to end: [notebook/fur-boost-analysis.ipynb](notebook/fur-
 4. `python train/botfilter.py` and `python train/funnel.py` rebuild the bot stress test and the funds simulation (no data needed).
    `python train/outside.py docs/model/outside.json oof.npy` repeats the outside-studies checks (`OOF_OUT=oof.npy python train/app_model_v2.py ...` writes the held-out scores it reads).
    `python train/leakage.py docs/model/leakage.json` rebuilds the random-folds comparison (20 seconds).
+   `python train/within.py oof.npy docs/model/within.json` shows how much the within-shelter numbers rest on a few shelters (3 seconds), and
+   `python train/cover_check.py docs/model/cover_check.json "MobileNetV3-small=emb/adopt_mobilenet_v3_small.npy,views/mnv3s_mean.npy" "CLIP ViT-L=views/clipl_cover.npy,views/clipl_mean.npy"`
+   repeats the special-slot check (20 seconds; `views/` is the output of the every-photo notebook; `mnv3s_mean.npy` is the mean MobileNetV3-small embedding of each listing's photos, which no script in this repository writes yet).
    `python train/photo_twins.py emb docs/model/twins.json` rechecks the cover-photo finding without the photos shared with Pawpularity, and `python train/audit.py emb views/clipl_both.npy,views/swinl_both.npy docs/model/audit.json` reruns the full model five ways (it needs the photo views of the every-photo notebook).
 5. Photo models: run `notebook/fur-boost-photo-embeddings.ipynb` and `notebook/fur-boost-small-photo-networks.ipynb` on Kaggle with a GPU and download their outputs to `emb/` (the second gives `adopt_dinos16.npy`, `paw_dinos16.npy` and `dinos16_int8.onnx`, which is the app's `docs/model/photo_backbone.onnx`), then `python train/photo_model.py emb` and `python train/photo_head.py emb data/paw_train.csv docs/model/photo_head.json`.
    With `emb/` in place, `python train/app_model_v2.py emb docs/model tests/fixtures/text_scores.json` trains the app model that reads the form, the description and the cover photo, prints the table above and writes every model file the app loads (about 50 seconds on 4 cores).

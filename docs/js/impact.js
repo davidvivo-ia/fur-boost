@@ -4,7 +4,7 @@
  *      comparing animals inside the same shelter; how well a boost works is the visitor's assumption.
  *   2. Funds raised per 1,000 monthly users, with the simulated range from train/funnel.py.
  */
-import {$, fmt} from './dom.js';
+import {$, fieldNumber, fmt, plural, settleNumberFields} from './dom.js';
 import {lineChart} from './charts.js';
 
 const BOOST_RM = 60;           // price of one boost in the funds calculator
@@ -21,10 +21,19 @@ let impact, funnel;
 
 const pct = share => `${Math.round(share * 100)}%`;
 
+/**
+ * How many times more long-stayers the ranking reaches than random choice with the same budget. At the default 20%
+ * budget this is the one stored figure every screen quotes (impact.within_shelter_lift_20).
+ */
+function liftAt(budget) {
+  const [reach, boosted] = impact.within[budget];
+  return budget === 20 ? impact.within_shelter_lift_20 : reach / boosted;
+}
+
 function renderImpact() {
   const form = $('#imp');
-  const animals = +form.n.value, budget = +form.b.value, boostCost = +form.k.value;
-  const success = +form.e.value / 100, daysSaved = +form.d.value, dayCost = +form.c.value;
+  const animals = fieldNumber(form.n), budget = +form.b.value, boostCost = fieldNumber(form.k);
+  const success = +form.e.value / 100, daysSaved = fieldNumber(form.d), dayCost = fieldNumber(form.c);
   $('#imp-b').textContent = `${budget}%`;
   $('#imp-e').textContent = pct(success);
 
@@ -35,11 +44,12 @@ function renderImpact() {
   const compareRow = (name, hit, cls) => `<div class="row"><span>${name}</span><div class="meter ${cls}"><i style="width:${hit / longStayers * 100}%"></i></div><span class="val">${hit.toFixed(1)}</span></div>`;
   const tableRow = (name, hit) => `<tr><td>${name}</td><td class="num">${hit.toFixed(1)}</td><td class="num">${(hit * success).toFixed(1)}</td><td class="num">${fmt(hit * success * daysSaved)}</td><td class="num">RM ${fmt(hit * success * daysSaved * dayCost)}</td></tr>`;
 
-  $('#imp-out').innerHTML = `<p>About <b>${longStayers.toFixed(0)}</b> of ${fmt(animals)} animals are expected to wait 100+ days. With <b>${boosts}</b> boosts (RM ${fmt(spent)} raised from sponsors), this many of them get one:</p>
+  $('#imp-out').innerHTML = `<p>About <b>${longStayers.toFixed(0)}</b> of ${fmt(animals)} animals are expected to wait 100+ days. With <b>${boosts}</b> ${boosts === 1 ? 'boost' : 'boosts'} (RM ${fmt(spent)} raised from sponsors), this many of them get one:</p>
+    <p class="note" id="imp-rate">Why ${pct(impact.within_base_rate)} and not the ${pct(impact.base_rate)} of the Overview: ${pct(impact.base_rate)} is the share across all listings; ${pct(impact.within_base_rate)} is the share inside the ${fmt(impact.shelters)} larger shelters of the held-out data, where the ranking was measured.</p>
     <div class="compare" role="img" aria-label="Long-stayers reached: ${atRandom.toFixed(1)} with random choice, ${withModel.toFixed(1)} with the Fur Boost ranking, out of ${longStayers.toFixed(0)}">${compareRow('Random choice', atRandom, 'ctx')}${compareRow('Fur Boost ranking', withModel, '')}</div>
     <p class="note">Long-stayers reached. Each track is all ${longStayers.toFixed(0)} expected long-stayers.</p>
     <div class="stats">
-      <div class="stat"><b>${(withModel / atRandom).toFixed(2)}×</b><span>more long-stayers reached with the same money</span><small><span class="tag m">Measured</span></small></div>
+      <div class="stat"><b>${liftAt(budget).toFixed(2)}×</b><span>more long-stayers reached with the same money</span><small><span class="tag m">Measured</span></small></div>
       <div class="stat"><b>RM ${fmt(spent / (withModel * success))}</b><span>per extra adoption with Fur Boost</span><small>RM ${fmt(spent / (atRandom * success))} when picked at random</small></div>
       <div class="stat"><b>${fmt(withModel * success * daysSaved)}</b><span>shelter days saved</span><small>${fmt(atRandom * success * daysSaved)} when picked at random</small></div>
     </div>
@@ -68,19 +78,22 @@ function renderGainChart(budget) {
 
 function renderFunds() {
   const form = $('#fun');
-  const sponsorRate = +form.c.value / 100, gift = +form.g.value, questRate = +form.v.value / 100, match = +form.m.value;
+  const sponsorRate = +form.c.value / 100, gift = fieldNumber(form.g), questRate = +form.v.value / 100, match = fieldNumber(form.m);
   $('#fun-c').textContent = `${(sponsorRate * 100).toFixed(1)}%`;
   $('#fun-v').textContent = pct(questRate);
 
   const donors = 1000 * sponsorRate, gifts = donors * gift, rail = RAILS[form.r.value], fees = rail.fee(gifts, donors);
   const matched = Math.min(MATCH_CAP_RM, 1000 * questRate * match), net = gifts - fees + matched;
   const [low, median, high] = funnel.rails[form.r.value].net_to_shelters_rm.map(Math.round);
+  const overview = Math.round(funnel.net_to_shelters_rm[1]);
   const lost = gift ? 100 * rail.fee(gift, 1) / gift : 0;
   const axisMax = Math.max(high * 1.15, net * 1.1), at = value => (100 * Math.min(value, axisMax) / axisMax).toFixed(1);
 
   $('#fun-out').innerHTML = `<span class="eyebrow">Reaches shelters each month</span>
     <div class="hero-num">RM ${fmt(net)}</div>
-    <p>That funds about <b>${(net / BOOST_RM).toFixed(0)}</b> boosts of RM ${BOOST_RM}.</p>
+    <p>That funds about <b>${plural(Math.round(net / BOOST_RM), 'boost')}</b> of RM ${BOOST_RM}.</p>
+    <p class="note" id="fun-point">${Math.round(net) === overview ? 'The same figure as on the Overview.'
+      : `This is the calculator's value for exactly these inputs. The Overview shows RM ${fmt(overview)}: the median of the simulated months below, where each input is uncertain.`}</p>
     <table><tr><td>Sponsor gifts (${donors.toFixed(0)} donors)</td><td class="num">RM ${fmt(gifts)}</td></tr>
     <tr><td>Payment fees (${rail.label})</td><td class="num">− RM ${fmt(fees)}</td></tr>
     <tr><td>Corporate matching pool (capped at RM ${MATCH_CAP_RM})</td><td class="num">RM ${fmt(matched)}</td></tr>
@@ -115,6 +128,8 @@ export function initImpact(impactData, funnelData) {
   $('#imp-np').textContent = `With no photos the 20% budget still reaches ${impact.within_shelter_lift_20_no_photo.toFixed(2)}× more than random choice.`;
   $('#imp').addEventListener('input', renderImpact);
   $('#fun').addEventListener('input', renderFunds);
+  settleNumberFields($('#imp'));
+  settleNumberFields($('#fun'));
   renderImpact();
   renderFunds();
   renderAllocation();

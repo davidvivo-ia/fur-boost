@@ -1,0 +1,145 @@
+{
+ "unit": "points of chance of waiting 100+ days per standard deviation of the cover score, inside the same rescuer, animal fields held fixed; standard errors clustered by rescuer",
+ "networks": {
+  "MobileNetV3-small": {
+   "score fitted on covers": {
+    "two or more photos: cover against the mean of the others": {
+     "cover": {
+      "points": 3.9,
+      "se": 0.6
+     },
+     "others": {
+      "points": 4.31,
+      "se": 0.79
+     },
+     "cover_minus_others": {
+      "points": -0.41,
+      "se": 1.03
+     },
+     "listings": 8491,
+     "rescuers": 1421
+    },
+    "exactly two photos: cover against the second": {
+     "cover": {
+      "points": 4.09,
+      "se": 1.38
+     },
+     "others": {
+      "points": 2.68,
+      "se": 1.28
+     },
+     "cover_minus_others": {
+      "points": 1.42,
+      "se": 2.3
+     },
+     "listings": 1372,
+     "rescuers": 320
+    }
+   },
+   "score fitted on the other photos": {
+    "two or more photos: cover against the mean of the others": {
+     "cover": {
+      "points": 3.5,
+      "se": 0.59
+     },
+     "others": {
+      "points": 4.77,
+      "se": 0.87
+     },
+     "cover_minus_others": {
+      "points": -1.27,
+      "se": 1.08
+     },
+     "listings": 8491,
+     "rescuers": 1421
+    },
+    "exactly two photos: cover against the second": {
+     "cover": {
+      "points": 3.33,
+      "se": 1.36
+     },
+     "others": {
+      "points": 3.94,
+      "se": 1.45
+     },
+     "cover_minus_others": {
+      "points": -0.61,
+      "se": 2.42
+     },
+     "listings": 1372,
+     "rescuers": 320
+    }
+   }
+  },
+  "CLIP ViT-L": {
+   "score fitted on covers": {
+    "two or more photos: cover against the mean of the others": {
+     "cover": {
+      "points": 6.1,
+      "se": 0.89
+     },
+     "others": {
+      "points": 6.22,
+      "se": 0.93
+     },
+     "cover_minus_others": {
+      "points": -0.12,
+      "se": 1.23
+     },
+     "listings": 8491,
+     "rescuers": 1421
+    },
+    "exactly two photos: cover against the second": {
+     "cover": {
+      "points": 7.85,
+      "se": 1.91
+     },
+     "others": {
+      "points": 4.18,
+      "se": 1.53
+     },
+     "cover_minus_others": {
+      "points": 3.67,
+      "se": 2.86
+     },
+     "listings": 1372,
+     "rescuers": 320
+    }
+   },
+   "score fitted on the other photos": {
+    "two or more photos: cover against the mean of the others": {
+     "cover": {
+      "points": 5.73,
+      "se": 0.83
+     },
+     "others": {
+      "points": 6.57,
+      "se": 0.94
+     },
+     "cover_minus_others": {
+      "points": -0.84,
+      "se": 1.15
+     },
+     "listings": 8491,
+     "rescuers": 1421
+    },
+    "exactly two photos: cover against the second": {
+     "cover": {
+      "points": 7.01,
+      "se": 1.8
+     },
+     "others": {
+      "points": 4.83,
+      "se": 1.46
+     },
+     "cover_minus_others": {
+      "points": 2.18,
+      "se": 2.69
+     },
+     "listings": 1372,
+     "rescuers": 320
+    }
+   }
+  }
+ }
+}

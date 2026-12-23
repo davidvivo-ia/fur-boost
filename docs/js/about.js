@@ -40,6 +40,25 @@ function renderLadder({meta}, ladder) {
     'The lower figure leaves out likely litter-mates. Only PetFinder.my holds that history.';
 }
 
+/** How much the same-shelter numbers rest on a few shelters: weights, shelter bootstrap, without the five largest (train/within.py). */
+function renderWithin(w) {
+  const p = w.point, ci = w.interval_95, d5 = w.without_five_largest, rm = v => `RM ${Math.round(1000 * v)}`, x = v => `${v.toFixed(2)}×`;
+  const row = (label, key, f) => `<tr><td>${label}</td><td class="num">${f(p[key])}</td><td class="num">${f(ci[key][0])} to ${f(ci[key][1])}</td><td class="num">${f(d5[key])}</td></tr>`;
+  $('#within').innerHTML = '<tr><th scope="col">Inside the same shelter</th><th scope="col" class="num">App model</th><th scope="col" class="num">95% interval, whole shelters resampled</th><th scope="col" class="num">Without the five largest shelters</th></tr>' +
+    row('<b>Same-shelter AUC as published</b>: every pair counts once', 'within_auc', auc).replace('<tr>', '<tr class="here">') +
+    row('Same-shelter AUC, every listing counts once', 'auc_listing_weighted', auc) + row('Same-shelter AUC, every shelter counts once', 'auc_mean_of_shelters', auc) +
+    row('<b>Reach with a 20% budget</b>, against random choice', 'reach20', x) +
+    row('Of RM 1,000 in boosts, reaches a long-stayer: this ranking', 'ranking', rm) + row('Of RM 1,000: oldest animals first', 'oldest_first', rm) +
+    row('Of RM 1,000: random choice', 'random', rm) + row('Of RM 1,000: this ranking minus oldest first', 'ranking_minus_oldest', rm);
+  const pct = v => `${Math.round(100 * v)}%`, n = v => v.toLocaleString('en-US');
+  $('#within-note').textContent = `The same-shelter numbers come from the ${n(w.shelters)} shelters with 10 or more listings (${n(w.listings)} listings), and they pool every pair of one long-stayer and one other animal of the same shelter. ` +
+    `Large shelters with both kinds of animal therefore dominate: one shelter supplies ${pct(w.pairs.largest_shelter_share)} of the pairs and five supply ${pct(w.pairs.largest_five_share)}, as much weight as about ${Math.round(w.pairs.effective_shelters)} equal shelters, ` +
+    `while ${w.shelters_with_one_outcome} shelters (${n(w.listings_in_them)} listings) have only long-stayers or none and say nothing about the ordering. ` +
+    `Counting every listing once the AUC is ${auc(p.auc_listing_weighted)}, and counting every shelter once ${auc(p.auc_mean_of_shelters)}, so a typical shelter should expect less than the headline ${auc(p.within_auc)}. ` +
+    `The reach of ${x(p.reach20)} could be anywhere from ${x(ci.reach20[0])} to ${x(ci.reach20[1])}. What does hold across the resampling is the order of the rules: the ranking beats oldest-first by ` +
+    `${rm(ci.ranking_minus_oldest[0])} to ${Math.round(1000 * ci.ranking_minus_oldest[1])} per RM 1,000. Scores: the app model's held-out predictions.`;
+}
+
 /** The app model's held-out predictions split by species, age, rescuer size and cover photo (train/app_model_v2.py writes meta.subgroups). */
 function renderSubgroups({meta}) {
   const percent = v => `${(100 * v).toFixed(1)}%`, groups = meta.subgroups;
@@ -120,10 +139,49 @@ function renderTraffic(traffic) {
     `<tr><td>real popularity (page views)</td><td>the rescuer and the animal</td><td>${signed(per.animal_fixed)}</td></tr>` +
     `<tr><td>real popularity (page views)</td><td>the rescuer, the animal and the look of the photo</td><td>${signed(per.animal_and_photo_fixed)}</td></tr>` +
     `<tr><td>how good the photo looks to the model</td><td>the rescuer, the animal and the real popularity</td><td>${signed(per.look_of_the_photo)}</td></tr>`;
+  const n = traffic.noise, sel = traffic.long_stay, pct = v => `${Math.round(100 * v)}%`, minus = v => v.toFixed(1).replace('-', '−');
   $('#traffic-note').textContent = `${traffic.twins.toLocaleString('en-US')} cover photos are also in the Pawpularity data, so their real popularity score, which PetFinder.my derives from page views, is known. ` +
-    `Raw, the least popular fifth waits 100+ days ${Math.round(100 * traffic.lowest_fifth.long_stay)}% of the time and the most popular fifth ${Math.round(100 * traffic.highest_fifth.long_stay)}%. ` +
-    `Compared inside the same rescuer (${traffic.listings.toLocaleString('en-US')} listings, ${traffic.rescuers} rescuers) the views stop mattering and the picture does not. ` +
-    'It is not an experiment, and a long wait can itself add views, which would hide part of an effect. It is why a boost here starts with the cover photo before any promotion, and why the main Paw Quest mission is about photos. The next table asks whether that is the picture or only the animal in it.';
+    `Raw, the least popular fifth waits 100+ days ${pct(traffic.lowest_fifth.long_stay)} of the time and the most popular fifth ${pct(traffic.highest_fifth.long_stay)}. ` +
+    `Compared inside the same rescuer with the animal held fixed (${traffic.listings.toLocaleString('en-US')} listings, ${traffic.rescuers} rescuers), the real score shows no clear link with the wait, and it adds nothing once the look of the photo is in the comparison. ` +
+    'That does not show that page views do not matter. These data cannot separate the views from the picture, for the reasons in the second table, and it is not an experiment: a long wait can itself add views. ' +
+    'What the data do support is narrower: the look of the photo predicts the wait, and the noisy real page-view score adds nothing beyond it. ' +
+    'A boost here starts with the cover photo because that is the part with evidence and it costs nothing; whether promotion shortens the wait is untested. The next section asks whether it is the picture or only the animal in it.';
+  $('#traffic-limits').innerHTML = '<tr><th scope="col">Why the table above cannot settle it</th><th scope="col">What was measured</th></tr>' +
+    `<tr><td>The listings with a known score are not a typical sample</td><td>${pct(sel.with_twin)} of them waited 100+ days, against ${pct(sel.others)} of the other listings</td></tr>` +
+    `<tr><td>The real score is noisy: the same picture appears twice in the Pawpularity data with two scores</td><td>${n.pairs} such pairs; their scores correlate ${n.correlation.toFixed(2)} (95% interval ${n.correlation_95[0].toFixed(2)} to ${n.correlation_95[1].toFixed(2)}) and differ by ${Math.round(n.mean_gap_points)} points on average</td></tr>` +
+    `<tr><td>Noise pulls the first row towards zero, so its interval understates what views could do</td><td>as measured it allows up to ${minus(n.lower_bound_95)} points per ten; corrected for that noise, up to ${minus(n.lower_bound_95_disattenuated)}; ` +
+    `and more inside a rescuer, where only ${pct(n.variance_left_within)} of the score's variation is left</td></tr>` +
+    `<tr><td>The look-of-the-photo score is trained to predict the real score, so with both in the comparison the real score keeps little but its noise</td><td>the two correlate ${traffic.corr_real_predicted.toFixed(2)}; the second row is close to zero almost by construction</td></tr>` +
+    `<tr><td>The first row depends on holding the animal fixed</td><td>without it, ten more points go with ${minus(n.without_animal.points)} points (±${n.without_animal.se.toFixed(1)})</td></tr>`;
+}
+
+/**
+ * 95% interval (Fieller) for how many times the cover's coefficient is the second photo's. The covariance of the two is the one
+ * implied by the published standard error of their difference.
+ */
+function ratioInterval(r) {
+  const a = r.cover.points, b = r.second.points, z2 = 1.96 ** 2;
+  const cov = (r.cover.se ** 2 + r.second.se ** 2 - r.cover_minus_second.se ** 2) / 2;
+  const A = b * b - z2 * r.second.se ** 2, B = -2 * (a * b - z2 * cov), C = a * a - z2 * r.cover.se ** 2, root = Math.sqrt(B * B - 4 * A * C);
+  return A > 0 && root >= 0 ? [(-B - root) / (2 * A), (-B + root) / (2 * A)] : [0, Infinity];
+}
+
+/** Is the slot special or is the cover a cleaner measurement? The score fitted on covers and on the other photos (train/cover_check.py). */
+function renderCoverCheck(check) {
+  const signed = e => `${e.points < 0 ? '−' : '+'}${Math.abs(e.points).toFixed(1)} (±${e.se.toFixed(1)})`, rows = [], all = [];
+  for (const [network, heads] of Object.entries(check.networks)) {
+    rows.push(`<tr class="group"><th colspan="5" scope="rowgroup">${esc(network)} features</th></tr>`);
+    for (const [head, samples] of Object.entries(heads)) for (const [sample, v] of Object.entries(samples)) {
+      all.push(v.cover_minus_others);
+      rows.push(`<tr><td>${esc(head[0].toUpperCase() + head.slice(1))}</td><td>${esc(sample)} (${v.listings.toLocaleString('en-US')} listings)</td><td>${signed(v.cover)}</td><td>${signed(v.others)}</td><td>${signed(v.cover_minus_others)}</td></tr>`);
+    }
+  }
+  $('#cover-check').innerHTML = '<tr><th scope="col">Photo score</th><th scope="col">Compared</th><th scope="col">Cover</th><th scope="col">Other photos</th><th scope="col">Cover minus others</th></tr>' + rows.join('');
+  const clear = all.filter(e => Math.abs(e.points) > 2 * e.se).length;
+  $('#cover-check-note').textContent = 'A check with the features kept on a laptop: the embedding of each cover and the mean embedding of the listing\'s other photos. ' +
+    'The long-stay photo score was fitted twice, on covers (as in the app) and on the other photos, and each version scored both. A special slot would favour the cover whichever photos trained the score. ' +
+    'The result is mixed. Against the mean of the other photos the cover has no edge with either score. With exactly two photos, one against one, the cover is ahead when the score is fitted on covers, and less so or not at all when it is fitted on the other photos. ' +
+    `${clear ? `${clear} of these ${all.length} differences is` : `None of these ${all.length} differences is`} clear of its noise, so this fits a cleaner measurement as well as a special slot and settles neither. Points of long-stay risk per standard deviation, inside the same rescuer.`;
 }
 
 /** The cover slot: each animal's cover against its own second and third photo (notebook/fur-boost-cover-swap.ipynb). */
@@ -137,14 +195,18 @@ function renderCover(c, baseRate) {
     row('<b>second minus third</b>', 'second_minus_third', clear(r.second_minus_third) ? 'equal: fails' : 'equal: holds');
   // A swap moves the better score into the cover slot and the worse one out, so it is worth (cover minus second) x the gap.
   const per = r.cover_minus_second.points, typical = per * risk.short_quantiles_sd[50], mean = per * risk.short_mean_sd;
+  const [lowRatio, highRatio] = ratioInterval(r);
   const perArm = gain => Math.round(2 * (1.96 + 0.84) ** 2 * baseRate * (1 - baseRate) / (gain / 100) ** 2 / 1000) * 1000;
   $('#cover-note').textContent = `A cover the model likes goes with a shorter wait, but that could be the animal and not the picture. So every photo of every listing was scored (${c.photos.toLocaleString('en-US')} photos), ` +
     `and for the ${r.listings.toLocaleString('en-US')} listings with three or more photos the cover, the second and the third were put in the same comparison, inside the same rescuer (${r.rescuers.toLocaleString('en-US')} rescuers). ` +
-    'If only the animal mattered, all three would count the same; if photos simply mattered less the further down they sit, the second would beat the third. ' +
-    `The cover counts about ${Math.round(r.cover.points / r.second.points)} times as much as the second, and the second counts like the third: the first slot is special. ` +
-    `Only ${Math.round(100 * risk.cover_is_own_best_share)}% of listings lead with their best-scoring photo. Moving it to the front is worth the cover-minus-second figure times the gap between the two photos: ` +
-    `about ${typical.toFixed(1)} points for the median listing and ${mean.toFixed(1)} on average. That is small, it costs nothing, and it is an upper estimate, because the best of several noisy scores always looks further ahead than it is. ` +
-    `It is also a comparison, not an experiment. The experiment is cheap for PetFinder.my to run: among listings whose cover is not their best-scoring photo, put that photo first on a random half and compare who is still waiting after 100 days. ` +
+    'If only the animal mattered and every photo showed it equally well, all three would count the same; if photos simply mattered less the further down they sit, the second would beat the third. ' +
+    `The cover's score is the stronger predictor: it differs from the second by ${r.cover_minus_second.points.toFixed(1)} points (±${r.cover_minus_second.se.toFixed(1)}), and the second counts like the third. ` +
+    `How much stronger is uncertain: the ratio is ${(r.cover.points / r.second.points).toFixed(1)}, with a 95% interval from ${lowRatio.toFixed(1)} to ${Math.round(highRatio)}; with the appeal score the pattern is weaker; ` +
+    `and over the ${risk.two_plus.listings.toLocaleString('en-US')} listings with two or more photos the cover (${risk.two_plus.cover.points.toFixed(1)}) counts the same as the average of the other photos (${risk.two_plus.others.points.toFixed(1)}). ` +
+    'So the data cannot tell a special first slot from a cover that is simply a cleaner measurement of the animal, because rescuers tend to lead with the photo that shows it best. The second table is a check of that. ' +
+    `Only ${Math.round(100 * risk.cover_is_own_best_share)}% of listings lead with their best-scoring photo. If the slot is what matters, moving it to the front is worth at most the cover-minus-second figure times the gap between the two photos: ` +
+    `about ${typical.toFixed(1)} points for the median listing and ${mean.toFixed(1)} on average. That is small, it costs nothing, and it is an upper estimate twice over: the best of several noisy scores always looks further ahead than it is, and if the cover is only a cleaner measurement the gain is nothing. ` +
+    `It is a comparison, not an experiment, and only an experiment can settle it. It is cheap for PetFinder.my to run: among listings whose cover is not their best-scoring photo, put that photo first on a random half and compare who is still waiting after 100 days. ` +
     `With ${Math.round(100 * baseRate)}% waiting that long, a gain of ${mean.toFixed(1)} points needs about ${perArm(mean).toLocaleString('en-US')} listings in each half to be seen four times out of five, and a gain of 1 point about ${perArm(1).toLocaleString('en-US')}.`;
 }
 
@@ -152,6 +214,7 @@ function renderCover(c, baseRate) {
 function renderLevers(l, c) {
   const signed = e => `${e.points < 0 ? '−' : '+'}${Math.abs(e.points).toFixed(1)} points (±${e.se.toFixed(1)})`;
   const verdict = e => Math.abs(e.points) <= 2 * e.se ? 'No difference seen' : e.points < 0 ? 'Shorter wait' : 'Longer wait';
+  const fragile = (e, text) => e === l.levers.free && text === 'Shorter wait' ? 'Shorter wait, but it rests on few rescuers (see the check below)' : text;
   const v = l.levers, swap = c.long_stay_score.three_plus.cover_minus_second;
   const rows = [
     ['No adoption fee', v.free, 'against a listing that asks a fee'], ['Vaccinated', v.vacc, 'against not vaccinated'], ['Dewormed', v.deworm, 'against not dewormed'],
@@ -159,15 +222,34 @@ function renderLevers(l, c) {
     ['More photos', v.lphotos, 'per 2.7 times as many'], ['Has a video', v.video, 'against none'], ['Longer description', v.lwords, 'per 2.7 times as many words'],
   ];
   $('#levers').innerHTML = '<tr><th scope="col">What can be changed</th><th scope="col">Compared</th><th scope="col">Chance of waiting 100+ days</th><th scope="col">Reading</th></tr>' +
-    rows.map(([name, e, how]) => `<tr><td>${name}</td><td>${how}</td><td>${signed(e)}</td><td>${verdict(e)}</td></tr>`).join('') +
+    rows.map(([name, e, how]) => `<tr><td>${name}</td><td>${how}</td><td>${signed(e)}</td><td>${fragile(e, verdict(e))}</td></tr>`).join('') +
     `<tr><td>A better photo in the cover slot</td><td>per standard deviation, against the same photo in second place</td><td>${signed({points: -swap.points, se: swap.se})}</td><td>Shorter wait</td></tr>`;
   const f = l.fee, halves = Object.values(f.halves), band = f.paid_bands_vs_free;
-  $('#levers-note').textContent = `A boost should pay for something that shortens the wait, so everything a rescuer or a sponsor can change was compared inside the same rescuer, with the animal's age, species, breed, sex, colour, size, coat and health held fixed ` +
-    `(${l.listings.toLocaleString('en-US')} listings, ${l.rescuers.toLocaleString('en-US')} rescuers). Two things go with a shorter wait: which photo leads, and the adoption being free. Vaccination, deworming, a name, a video and a longer text show nothing. ` +
+  $('#levers-note').textContent = `A boost should pay for something that shortens the wait, so everything a rescuer or a sponsor can change was compared inside the same rescuer, with the animal's age, species, mixed breed or not, sex, colour, size, coat and health held fixed ` +
+    `(${l.listings.toLocaleString('en-US')} listings, ${l.rescuers.toLocaleString('en-US')} rescuers). Two things go with a shorter wait: the score of the photo that leads, and the adoption being free. Neither is proven to cause it. Vaccination, deworming, a name, a video and a longer text show nothing. ` +
     'Sterilised animals wait longer, which is more likely about which animals a rescuer sterilises than about the operation. So vet care is care: it is worth funding for the animal, and it is not what gets it home sooner. ' +
     `That is why a sponsor here can cover the adoption fee, charged only on the day of the adoption. The limits: ${Math.round(100 * f.paid_share)}% of listings ask a fee (median RM ${f.median_fee_rm}); small fees up to RM 50 make no clear difference ` +
     `(${signed(band.up_to_50)}) and larger ones do (${signed(band['51_to_150'])} for RM 51 to 150); and split into the lower and the higher half of predicted risk the effect keeps its sign but is no longer clear ` +
     `(${halves.map(signed).join(' and ')}). These are comparisons, not experiments: a rescuer may waive the fee for animals that would have gone quickly anyway.`;
+  renderFeeCheck(l);
+}
+
+/** How much weight the fee result can carry: jackknife, the rescuers it rests on, permutation, many levers tested (train/levers.py). */
+function renderFeeCheck(l) {
+  const f = l.fee.robustness, est = e => `${e.points < 0 ? '−' : '+'}${Math.abs(e.points).toFixed(1)} points (±${e.se.toFixed(1)})`, count = n => n.toLocaleString('en-US');
+  const controls = Object.entries(f.more_controls), top = Object.entries(f.without_most_informative_rescuers);
+  $('#fee-check').innerHTML = '<tr><th scope="col">Check on the fee result</th><th scope="col">No adoption fee, chance of waiting 100+ days</th></tr>' +
+    `<tr class="here"><td><b>As published</b>: same rescuer, animal held fixed</td><td>${est({points: f.points, se: f.se_clustered})}</td></tr>` +
+    `<tr><td>Standard error from leaving out one rescuer at a time</td><td>±${f.se_jackknife.toFixed(1)}</td></tr>` +
+    controls.map(([name, e]) => `<tr><td>With ${esc(name)} as well</td><td>${est(e)}</td></tr>`).join('') +
+    top.map(([k, e]) => `<tr><td>Without the ${esc(k)} rescuers that carry most of the comparison (${Math.round(100 * e.share_of_identifying_variation)}% of it)</td><td>${est(e)}</td></tr>`).join('') +
+    `<tr><td>Chance of a result this strong if the fee were shuffled among each rescuer's listings (${count(f.permutations)} shuffles)</td><td>p = ${f.permutation_p.toFixed(3)}</td></tr>` +
+    `<tr><td>The same, allowing for the ${f.levers_tested} things tested in this regression (Holm)</td><td>p = ${f.p_holm.toFixed(2)}</td></tr>`;
+  const last = top.at(-1)[1];
+  $('#fee-check-note').textContent = `The fee result holds up against more controls and against shuffling, but it rests on few rescuers. Only ${f.rescuers_with_both} of ${count(l.rescuers)} list both free and paid animals, ` +
+    `and the comparison weighs them as if they were about ${Math.round(f.effective_rescuers)}. Without the ${top.at(-1)[0]} that carry most of it the estimate is ${est(last)}: smaller, and its interval still includes the published figure, ` +
+    `so this shows how few rescuers decide it, not that the effect is absent. Fee was one of ${f.levers_tested} things tested at once; allowing for that, it no longer passes the usual 5% line (sterilisation still does). ` +
+    'In the table above "breed" is a single yes or no for mixed breed; a separate yes or no for every primary breed leaves the result where it was. Read it as a lead worth an experiment, not as a measured effect.';
 }
 
 /** Three findings from studies on other platforms, repeated on these listings inside the same rescuer (train/outside.py). */
@@ -187,8 +269,14 @@ function renderOutside(o) {
   $('#outside-note').textContent = `Studies of shelters in Australia and the United States report each of these; none is from Malaysia, so each was repeated on the PetFinder.my listings, ` +
     `comparing animals of the same rescuer with the animal held fixed (${o.fee.listings.toLocaleString('en-US')} listings, ${o.fee.rescuers.toLocaleString('en-US')} rescuers; the word rows use the ${o.words.listings.toLocaleString('en-US')} with an English description). ` +
     `The wording results do not carry over, so the Profile Doctor does not police those words. The fee does: ${o.fee.rescuers_with_both} rescuers list both free and paid animals, and their free ones wait 100+ days less often, ` +
-    `which is why a boost can cover the adoption fee of a paid listing. Black animals wait a little longer, and the model already sees it: it predicts ${(100 * m.black.predicted).toFixed(1)}% for them against ${(100 * m.black.observed).toFixed(1)}% observed, ` +
-    `and a one-in-five budget reaches ${pc(m.black.long_stayers_reached)} of their long-stayers against ${pc(m.other.long_stayers_reached)} for the rest. These are comparisons, not experiments: a rescuer may waive the fee for a different kind of animal.`;
+    `which is why a boost can offer to cover the adoption fee of a paid listing. Black animals wait a little longer, and the model already sees it: it predicts ${(100 * m.black.predicted).toFixed(1)}% for them against ${(100 * m.black.observed).toFixed(1)}% observed, ` +
+    `and a one-in-five budget reaches ${pc(m.black.long_stayers_reached)} of their long-stayers against ${pc(m.other.long_stayers_reached)} for the rest. The fee figure here differs a little from the one in the table above only because the two regressions hold slightly different things fixed (this one has no terms for a name, a video, colour or "not sure" answers, and codes size and coat more coarsely); the checks under that table apply to both. These are comparisons, not experiments: a rescuer may waive the fee for a different kind of animal.`;
+}
+
+/** The two robustness files this screen loads by itself. A file that fails leaves its own table empty and says so. */
+function loadExtra(name, render, noteId) {
+  fetch(`model/${name}.json`).then(r => r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))).then(render)
+    .catch(() => { $(noteId).textContent = 'This check could not be loaded. Reload the page to see it.'; });
 }
 
 export function initAbout(model, ladder, leakage, audit, twins, tried, traffic, outside, coverSwap, baseRate, levers) {
@@ -202,4 +290,6 @@ export function initAbout(model, ladder, leakage, audit, twins, tried, traffic, 
   renderLadder(model, ladder);
   renderSubgroups(model);
   renderChecks(model, leakage);
+  loadExtra('within', renderWithin, '#within-note');
+  loadExtra('cover_check', renderCoverCheck, '#cover-check-note');
 }

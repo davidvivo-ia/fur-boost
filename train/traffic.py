@@ -6,6 +6,10 @@ wait once the animal (form-only risk) and the look of the photo (appeal head tra
 inside the same rescuer. A long wait can itself add page views, so a link in either direction is not proof; the numbers are
 written to a small JSON file for the README.
 
+The script also writes why this cannot separate views from the picture: the listings with a known score waited longer than the
+rest, the same picture twice inside the Pawpularity data gets two different scores (so the score is noisy and its coefficient
+is pulled towards zero), and the look-of-the-photo score is trained to predict the real one.
+
 Usage (from a folder holding data/ and the embeddings):  python train/traffic.py emb docs/model/traffic.json
 """
 import json, os, sys
@@ -38,8 +42,31 @@ print('no fixed effects, per 10 points:', ols(['p10']), ols(['p10','base']), ols
 for cols in (['p10'], ['p10','base'], ['p10','base','pred10'], ['resid10','base','pred10']):
     print('within rescuer long stay', fe(cols)); print('within rescuer days     ', fe(cols,'days'))
 
+# ---- three reasons the table cannot separate page views from the picture
+# 1. the listings with a known Pawpularity are not a random sample: they waited longer than the rest
+sel = dict(with_twin=float(y[tw].mean()), others=float(y[~tw].mean()), speed_share_with_twin=(np.bincount(d.AdoptionSpeed.values[tw], minlength=5) / tw.sum()).round(4).tolist(),
+           speed_share_others=(np.bincount(d.AdoptionSpeed.values[~tw], minlength=5) / (~tw).sum()).round(4).tolist())
+print('long stay: %.3f among the %d listings with a known Pawpularity, %.3f among the other %d' % (sel['with_twin'], tw.sum(), sel['others'], (~tw).sum()))
+# 2. Pawpularity is a noisy measure: the same picture twice inside the Pawpularity set (same 0.95 rule) gets two different scores
+Upp = unit(P); pi, pj = [], []
+for s in range(0, len(Upp), 2000):
+    i, j = np.nonzero(Upp[s:s + 2000] @ Upp.T >= SAME); i = i + s; m = i < j; pi += list(i[m]); pj += list(j[m])
+pi, pj = np.array(pi), np.array(pj); rel = float(np.corrcoef(np.r_[paw[pi], paw[pj]], np.r_[paw[pj], paw[pi]])[0, 1])   # both orders: intraclass correlation
+zr = np.arctanh(rel); rel_lo, rel_hi = (float(np.tanh(zr + s * 1.96 / np.sqrt(len(pi) - 3))) for s in (-1, 1))
+print('same picture twice in the Pawpularity set: %d pairs, the two scores correlate %.2f (95%% %.2f to %.2f), mean gap %.1f points (sd of the score %.1f)' % (len(pi), rel, rel_lo, rel_hi, np.abs(paw[pi] - paw[pj]).mean(), paw.std()))
+# 3. so the animal-only row is biased towards zero: its 95% lower bound, and the same bound divided by that reliability
+a0, _, _ = fe(['p10', 'base']); pt, se0 = 100 * a0['p10'][0], 100 * a0['p10'][1]; lower = pt - 1.96 * se0
+s2 = df[df.groupby('r').y.transform('count') >= 2]; Z = (s2[['p10', 'base']] - s2.groupby('r')[['p10', 'base']].transform('mean')).values
+xr = Z[:, 0] - Z[:, 1] * (Z[:, 0] @ Z[:, 1]) / (Z[:, 1] @ Z[:, 1]); kept = float(xr.var() / (df.p10.var()))   # share of the score's variance left inside rescuers, animal fixed
+rel_within = 1 - (1 - rel) / kept                                    # reliability of what the regression actually uses, if the noise is the same everywhere
+print('animal fixed: %.2f (se %.2f), 95%% lower bound %.2f; divided by the reliability %.2f: %.2f' % (pt, se0, lower, rel, lower / rel))
+print('inside rescuers with the animal fixed only %.0f%% of the score variance is left, so its reliability there is %.2f' % (100 * kept, rel_within))
+noise = dict(pairs=int(len(pi)), correlation=rel, correlation_95=[rel_lo, rel_hi], mean_gap_points=float(np.abs(paw[pi] - paw[pj]).mean()), sd_points=float(paw.std()),
+             lower_bound_95=float(lower), lower_bound_95_disattenuated=float(lower / rel), variance_left_within=kept, reliability_within=float(rel_within),
+             without_animal=dict(points=100 * fe(['p10'])[0]['p10'][0], se=100 * fe(['p10'])[0]['p10'][1]))
+
 a, n, k = fe(['p10', 'base']); b, _, _ = fe(['p10', 'base', 'pred10']); q = df.groupby('q').agg(paw=('paw', 'mean'), long=('y', 'mean'))
-json.dump(dict(twins=int(tw.sum()), listings=n, rescuers=k, corr_real_predicted=float(np.corrcoef(df.paw, df.pred)[0, 1]),
+json.dump(dict(twins=int(tw.sum()), listings=n, rescuers=k, long_stay=sel, noise=noise, corr_real_predicted=float(np.corrcoef(df.paw, df.pred)[0, 1]),
                lowest_fifth=dict(pawpularity=float(q.paw.iloc[0]), long_stay=float(q.long.iloc[0])), highest_fifth=dict(pawpularity=float(q.paw.iloc[-1]), long_stay=float(q.long.iloc[-1])),
                per_10_points=dict(animal_fixed=dict(points=100 * a['p10'][0], se=100 * a['p10'][1]),
                                   animal_and_photo_fixed=dict(points=100 * b['p10'][0], se=100 * b['p10'][1]),

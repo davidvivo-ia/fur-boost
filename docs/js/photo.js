@@ -144,6 +144,28 @@ export function coverAdvice(photos) {
 /** One sentence on where the swap figure comes from, shared by the picker and the Second Look mission. */
 export const swapSource = () => `Measured on ${swap.long_stay_score.three_plus.listings.toLocaleString('en-US')} real listings by comparing each animal's cover with its own other photos. It is a comparison, not an experiment.`;
 
+/** What the picker left out, in words: files that are not images and photos beyond the first MAX_PHOTOS. Empty when nothing was. */
+function skippedNote(notImages, extra) {
+  const parts = [];
+  if (notImages) parts.push(`${notImages === 1 ? '1 file is not an image and was' : `${notImages} files are not images and were`} left out.`);
+  if (extra) parts.push(`Only the first ${MAX_PHOTOS} photos are scored; ${extra === 1 ? '1 more was' : `${extra} more were`} left out.`);
+  return parts.length ? `<p class="wide skipped">${icon('alert')} ${parts.join(' ')}</p>` : '';
+}
+
+/**
+ * The photos whose appeal score and place in the cover-score order disagree: a photo ranked above another one that
+ * has the higher appeal score, and that other one. `photos` are in cover-score order; unjudged photos have no cover score.
+ */
+function scoresDisagree(photos) {
+  const judged = photos.filter(p => !p.warnings.length), odd = new Set();
+  judged.forEach((above, i) => {
+    for (const below of judged.slice(i + 1)) {
+      if (below.appeal > above.appeal) { odd.add(above); odd.add(below); }
+    }
+  });
+  return odd;
+}
+
 /**
  * @param {(cover: {risk: number, name: string} | null) => void} onCover told which photo the risk estimate should read
  * @param {object} coverSwap model/cover_swap.json: what the cover slot is worth, measured on the listings
@@ -153,8 +175,13 @@ export function initPhotoPicker(onCover, coverSwap) {
   const out = $('#ph-out'), drop = $('.drop');
 
   async function run(fileList) {
-    const files = [...fileList].filter(f => f.type.startsWith('image/')).slice(0, MAX_PHOTOS);
-    if (!files.length) return;
+    const images = [...fileList].filter(f => f.type.startsWith('image/')), files = images.slice(0, MAX_PHOTOS);
+    const skipped = skippedNote(fileList.length - images.length, images.length - files.length);
+    if (!files.length) {
+      out.innerHTML = skipped;
+      if (skipped) onCover(null);
+      return;
+    }
     out.innerHTML = '<p class="wide"><span class="spinner" aria-hidden="true"></span> Scoring on your device…</p>';
     try {
       const added = await scorePhotos(files), {lead, current, points, clear} = coverAdvice(added);
@@ -168,11 +195,13 @@ export function initPhotoPicker(onCover, coverSwap) {
         : lead === current ? 'The photo you added first is already the one to lead with. Keep it as the cover.'
         : !clear ? 'The starred photo and the one you added first score almost the same, so either can lead.'
         : `Leading with the starred photo instead of the one you added first is worth about <b>${points.toFixed(1)} points</b> off the chance of a 100-day wait. It costs nothing.`;
-      out.innerHTML = photos.map((p, i) => `<div class="card ph"><img src="${p.image.src}" alt="${esc(p.name)}">
+      const twoScores = scoresDisagree(photos);
+      out.innerHTML = skipped + photos.map((p, i) => `<div class="card ph"><img src="${p.image.src}" alt="${esc(p.name)}">
         <span class="badge${p === lead ? ' best' : ''}">${p === lead ? `${icon('star')} ${photos.length > 1 ? 'Lead with this one' : 'Cover photo'}` : `#${i + 1}`}</span>
         ${added.length > 1 ? `<p>${p === added[0] ? '<b>Added first.</b> ' : ''}${p === lead ? 'Best cover score of these photos.' : p.warnings.length ? 'No cover score.'
           : `Cover score <b>${((p.risk - lead.risk) / swap.long_stay_score.sd_of_cover_score).toFixed(1)} SD</b> behind the starred photo.`}</p>` : ''}
         <p>Appeal score <b>${p.appeal.toFixed(0)}</b> · higher than ${p.percentile}% of listing photos</p>
+        ${twoScores.has(p) ? '<p class="note two-scores">Two different scores: appeal is how much people like a picture, the cover score is the long-stay score of leading with it. The order here follows the cover score.</p>' : ''}
         <div class="meter${p.warnings.length ? ' ctx' : ''}" role="img" aria-label="Higher than ${p.percentile}% of listing photos" style="margin:0 .3rem .5rem"><i style="width:${p.percentile}%"></i></div>
         ${p.warnings.length ? `<p class="warn">${icon('alert')} ${p.warnings.join('; ')}. Score not reliable.</p>` : ''}
         ${p.sameAs ? `<p class="same">${icon('copy')} Almost the same picture as ${label(p.sameAs)}. A different angle or place tells adopters more.</p>` : ''}</div>`).join('') +
@@ -180,8 +209,9 @@ export function initPhotoPicker(onCover, coverSwap) {
         <p class="note wide">${lead ? 'The risk estimate above now reads the starred photo as the cover. ' : ''}${added.length > 1 && lead ? `Photos are ordered by the cover score: the long-stay score of a photo used as cover, in standard deviations (SD) of real covers. ${swapSource()} ` : ''}${esc(appealHead.note)}</p>`;
       onCover(lead ? {risk: lead.risk, name: lead.name} : null);
     } catch (error) {
-      out.innerHTML = '<p class="wide">Could not score these photos on this device. Try smaller JPEG or PNG files.</p>';
-      console.error(error);
+      out.innerHTML = `${skipped}<p class="wide">Could not score these photos on this device, so the risk estimate does not use a cover photo. Try smaller JPEG or PNG files.</p>`;
+      console.warn(error);
+      onCover(null);
     }
   }
 

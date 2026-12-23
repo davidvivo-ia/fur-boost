@@ -134,7 +134,7 @@ button.small { min-height: 36px; padding: .3rem .8rem; font-size: .9rem; border-
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: .8rem; margin: 1rem 0; }
 .stat { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: .8rem 1rem; box-shadow: var(--shadow); }
 .stat b { display: block; font-size: 1.6rem; line-height: 1.15; font-weight: 800; }
-.stat span { font-size: .85rem; color: var(--ink-2); }
+.stat > span { font-size: .85rem; color: var(--ink-2); }
 .stat small { display: block; font-size: .78rem; color: var(--ink-2); margin-top: .15rem; }
 
 /* Overview */
@@ -174,7 +174,12 @@ label:has(input[type=checkbox]:checked) { border-color: var(--brand-ink); backgr
 
 /* Profile Doctor: form left, live result right */
 .doctor { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(19rem, 1fr); gap: 1.25rem; align-items: start; }
-#doc-out { position: sticky; top: 7.2rem; margin: 0; max-height: calc(100vh - 8.4rem); overflow-y: auto; overscroll-behavior: contain; }
+/* The result card stays beside the form. Its details scroll inside it; the two buttons sit in a foot that is always in view. */
+#doc-out { position: sticky; top: 7.2rem; margin: 0; max-height: calc(100vh - 8.4rem); display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+.result-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 1.1rem 1.25rem .6rem; }
+.result-foot { flex: none; padding: .7rem 1.25rem .9rem; border-top: 1px solid var(--line); background: var(--surface); }
+.result-foot .actions { margin-top: 0; } .result-foot .note { margin: .5rem 0 0; } .result-foot .note:empty { margin: 0; }
+#doc-out:not(:has(.result-body)) { padding: 1.1rem 1.25rem; }
 .result-head { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
 .risk { font-size: 3.4rem; font-weight: 800; line-height: 1.05; letter-spacing: -.03em; margin: .1rem 0 .6rem; }
 .reads { font-size: .85rem; color: var(--ink-2); margin: .2rem 0 .6rem; display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; }
@@ -255,7 +260,11 @@ summary { cursor: pointer; font-weight: 600; color: var(--brand-ink); font-size:
 /* Modal */
 #modal { display: none; position: fixed; inset: 0; background: rgba(35, 28, 23, .55); align-items: center; justify-content: center; padding: 1rem; z-index: 9; }
 #modal.on { display: flex; }
-.dialog { max-width: 30rem; width: 100%; max-height: 90vh; overflow: auto; margin: 0; animation: fade .18s ease-out; }
+.dialog { max-width: 30rem; width: 100%; max-height: 90vh; max-height: 90dvh; overflow: auto; overscroll-behavior: contain; margin: 0; animation: fade .18s ease-out; }
+/* The dialog's buttons stay at its lower edge while the rest scrolls, so paying never needs a scroll on a phone. */
+.dialog > .actions, .dialog > .foot { position: sticky; bottom: 0; margin: 1rem -1.25rem -1.1rem; padding: .7rem 1.25rem 1.1rem; background: var(--surface); border-top: 1px solid var(--line); }
+.dialog .foot .actions { margin-top: 0; } .dialog .foot p { margin: 0 0 .5rem; } .dialog .foot p:empty { margin: 0; }
+html.modal-open { overflow: hidden; scrollbar-gutter: stable; }
 .amounts { display: flex; gap: .5rem; flex-wrap: wrap; margin: .6rem 0 1rem; }
 .amt { min-height: 44px; border: 2px solid var(--field-line); background: var(--field); color: var(--ink); border-radius: 10px; padding: .4rem 1rem; font: inherit; font-weight: 700; cursor: pointer; }
 .amt.on { border-color: var(--brand-ink); background: var(--brand-tint); color: var(--on-tint); }
@@ -269,10 +278,16 @@ a.small { min-height: 36px; padding: .3rem .8rem; font-size: .9rem; border-radiu
 
 footer { text-align: center; color: var(--ink-2); padding: 2rem 1rem 3rem; font-size: .85rem; }
 footer a { color: var(--ink-2); }
+footer .reset, footer .reset button.link { color: var(--ink-2); font-size: inherit; }
+.reset button.link { min-height: 24px; }
+main:focus { outline: none; }   /* the target of "Skip to content" */
+.empty { color: var(--ink-2); } #sp-list .empty { grid-column: 1 / -1; margin: 0; }
+.skipped { color: var(--ink-2); margin: 0; }
 
 @media (max-width: 900px) {
   .hero, .doctor { grid-template-columns: 1fr; }
-  #doc-out { position: static; max-height: none; }
+  #doc-out { position: static; max-height: none; display: block; overflow: visible; }
+  .result-body { overflow: visible; }
   .split { grid-template-columns: 1fr; gap: .6rem; } .split > :last-child { order: -1; }   /* words first, then the chart */
   .tagline { display: none; }
 }
