@@ -54,11 +54,11 @@ function render(result = '') {
 }
 
 function mission(result) {
-  const measured = swap.long_stay_score, three = measured.three_plus;
+  const measured = swap.long_stay_score;
   return `<div class="second-head">${portrait(pet, 'banner')}
     <div><span class="eyebrow">Mission of the week · +${PAWS} paws</span><h3>Second Look: choose ${esc(pet.name)}'s cover photo</h3>
     <p>${esc(pet.name)} is a ${pet.Type === 1 ? 'dog' : 'cat'} of ${ageText(pet.Age)} with a <b>${Math.round(pet.risk * 100)}%</b> chance of waiting more than 100 days, and a listing with ${pet.photos} photos.
-    On real listings the cover counts about ${Math.round(three.cover.points / three.second.points)} times as much as the second photo, and only ${Math.round(100 * measured.cover_is_own_best_share)}% lead with the animal's best-scoring one.</p>
+    On real listings the cover's score predicts the wait better than the second photo's, and only ${Math.round(100 * measured.cover_is_own_best_share)}% lead with the animal's best-scoring one.</p>
     <div class="second-pick" role="group" aria-label="Animals most at risk with photos to choose from">${offered.map((p, i) =>
       `<button class="ghost${p === pet ? ' on' : ''}" data-second="${i}" aria-pressed="${p === pet}">${esc(pickLabel(p))}</button>`).join('')}</div></div></div>
     <label class="drop" for="second-in"><input type="file" id="second-in" accept="image/*" multiple><b>${icon('camera')} Add ${esc(pet.name)}'s photos, current cover first</b><span>2 to ${MAX_PHOTOS} photos. They are checked on this device and never uploaded.</span></label>

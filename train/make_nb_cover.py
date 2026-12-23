@@ -153,6 +153,48 @@ for name, score, low in (('long_stay_score', risk, True), ('appeal_score', appea
 json.dump(R, open('cover_swap.json', 'w'), indent=1); print('\nwrote cover_swap.json')
 '''
 code(ANALYSIS)
+md("""
+## 3. Slot or measurement? Two checks added after the first run
+
+The first run found that the cover's score predicts the wait better than the second photo's. That has two readings: the first
+slot is special, or the cover is simply a cleaner measurement of the animal (rescuers lead with the clearest picture, and the
+score above was fitted on covers). Written down before running these:
+
+1. **A score fitted on second photos, and one fitted on third photos.** If the slot is special, the cover keeps the largest
+   weight whichever photos trained the score. If it is measurement, the advantage shrinks or moves to the slot that trained it.
+2. **How well each slot measures the animal.** For listings with five or more photos, how closely the score of photo 1, 2 and 3
+   follows the mean score of photos 4 and later. A cover that follows it much more closely is a cleaner measurement.
+A third check was dropped before running. "Choose the photo to lead with one half of the rescuers, measure its gap to the cover
+with the other half" was meant to remove the winner's curse from the gain. On stand-in data in which no photo was special, 97% of
+the gap survived: two scores fitted on different rescuers agree about a photo because they read the same picture, not because
+the picture matters. So the gain stays an upper bound, and only the random-half test on the platform can measure it.
+""")
+CHECKS = r'''
+C = {}
+def head_on(slot_mask):
+    """Long-stay score for every photo from a head fitted on the photos in slot_mask, always on other rescuers."""
+    out = np.full(len(pet), np.nan)
+    for tr, te in GroupKFold(5).split(d, y, g):
+        m_ = slot_mask & ok & np.isin(pet, tr); sc = StandardScaler().fit(E[m_]); m = LogisticRegression(C=0.001, max_iter=400).fit(sc.transform(E[m_]), y[pet[m_]])
+        ate = ok & np.isin(pet, te); out[ate] = m.predict_proba(sc.transform(E[ate]))[:, 1]
+    return out
+f = lambda e: '%+.2f (%.2f)' % (e['points'], e['se'])
+# 1. the three-slot comparison with the head fitted on each slot
+for label, mask in (('covers', k == 1), ('second photos', k == 2), ('third photos', k == 3)):
+    sc_ = risk if label == 'covers' else head_on(mask); L, sd = per_listing(sc_, True); w = fe(L[L.n >= 3], ['cover', 'second', 'third'])
+    C['head fitted on ' + label] = w
+    print('head fitted on %-13s: cover %s  second %s  third %s | cover minus second %s | second minus third %s | listings %d'
+          % (label, f(w['cover']), f(w['second']), f(w['third']), f(w['cover_minus_second']), f(w['second_minus_third']), w['listings']))
+# 2. how closely each slot follows the rest of the animal's photos
+S = pd.DataFrame({'pet': pet, 'k': k, 's': risk}).dropna(); wide = S[S.k <= 3].pivot(index='pet', columns='k', values='s'); rest = S[S.k >= 4].groupby('pet').s.agg(['mean', 'count'])
+W = wide.join(rest).dropna(); W = W[W['count'] >= 2]; C['slot_reliability'] = {'listings': len(W)}
+for j in (1, 2, 3):
+    r_ = float(np.corrcoef(W[j], W['mean'])[0, 1]); z = np.arctanh(r_); h = 1.96 / np.sqrt(len(W) - 3)
+    C['slot_reliability'][f'photo_{j}'] = {'r': r_, 'low': float(np.tanh(z - h)), 'high': float(np.tanh(z + h))}
+    print('photo %d against the mean of photos 4 and later: r = %.3f (%.3f to %.3f), %d listings' % (j, r_, np.tanh(z - h), np.tanh(z + h), len(W)))
+json.dump(C, open('cover_checks.json', 'w'), indent=1); print('wrote cover_checks.json')
+'''
+code(CHECKS)
 md("## Files written\n`cover_swap.json` (every number printed above), `photos_dinos16.npy` with `photos_pet.npy`, `photos_k.npy`, `photos_ok.npy` (one row per photo), and the Pawpularity embeddings.")
 
 if __name__ == '__main__':
