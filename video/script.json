@@ -2,61 +2,61 @@
  {
   "id": "s1",
   "kind": "slide",
-  "text": "This is Coco. She is two years old, healthy, and friendly. And on the very day she is listed, there is already a fifty four percent chance that she will still be waiting after one hundred days. Nobody at her shelter knows that yet. What if they did?",
-  "dur": 15.065333333333333
+  "text": "This is Coco. Two years old, healthy, friendly. On the day she is listed, there is already a fifty four percent chance she will still be waiting after one hundred days. She is not alone. More than one in four listed pets waits that long.",
+  "dur": 14.658666666666667
  },
  {
   "id": "s2",
   "kind": "slide",
-  "text": "This is Fur Boost, built for PetFinder dot my. More than one in four listed pets waits over one hundred days. We trained on fifteen thousand real adoption records, and tested only on rescuers the model had never seen. The model inside the app scores zero point seven eight. A larger one, that looks at every photo, scores zero point eight two.",
-  "dur": 22.126666666666665
+  "text": "Nobody at her shelter knows. Fur Boost, built for PetFinder dot my shelters, tells them on day one, and shows what to change. It is trained on fifteen thousand real adoption records, and tested only on rescuers the model had never seen.",
+  "dur": 15.768
  },
  {
   "id": "s3",
   "kind": "doctor",
   "text": "Coco's shelter opens Profile Doctor. It reads the form, the description, and the cover photo, right in the browser. The risk updates live. It shows what moves the estimate, and which edits to try.",
-  "dur": 13.166666666666666
+  "dur": 12.866666666666667
  },
  {
   "id": "s4",
   "kind": "photo",
   "text": "The cover photo picker scores a pet's photos on the device. It flags dark or blurry shots, stars the one to lead with, and says what moving it to the front is worth.",
-  "dur": 10.884
+  "dur": 10.584
  },
  {
   "id": "sv",
   "kind": "slide",
-  "text": "But what should a boost buy? Most would sell visibility. We checked. For sixteen hundred listings, we know the real page views. With the same rescuer and the same animal, more views do not shorten the wait. A better looking photo does. And the cover counts three times as much as any other photo.",
-  "dur": 18.137333333333334
+  "text": "But what should a boost buy? Most would sell visibility. We checked. With the same rescuer and the same animal, the look of the photo predicts the wait. The real page view score adds nothing beyond it. And of all an animal's photos, the cover's score predicts best.",
+  "dur": 15.938666666666666
  },
  {
   "id": "s5",
   "kind": "sponsor",
-  "text": "So what should the money buy? Sponsor a Long-Stayer ranks the shelter's animals. In the data, pets listed with no adoption fee wait less often. So a supporter can cover a pet's adoption fee. It is a pledge, charged only on the day the pet goes home. The shelter still gets its fee, and still screens the adopter. No adoption, no charge. And care, like a week of food, is sold as care, not speed.",
-  "dur": 24.025333333333332
+  "text": "Sponsor a Long-Stayer ranks the shelter's animals. In the data, pets listed with no adoption fee wait less often. So a supporter can cover a pet's adoption fee. It is a pledge, charged only on the day the pet goes home. The shelter still gets its fee, and still screens the adopter. No adoption, no charge. And care, like a week of food, is sold as care, not speed.",
+  "dur": 22.829333333333334
  },
  {
   "id": "s6",
   "kind": "quest",
-  "text": "And the community helps for free. Only one listing in three leads with its best photo. Second Look asks a volunteer to go through a long-stayer's photos, here Bobby's. The network on the phone checks them. One too dark: not counted. Two good shots: it names the cover, and the gain we measured, about two points. The same photos again: not counted. Clicking scripts are stopped by a behaviour check, a daily cap, and verification.",
-  "dur": 24.793333333333333
+  "text": "And the community helps for free. Only one listing in three leads with its best photo. Second Look asks a volunteer to go through a long-stayer's photos, here Bobby's. The network on the phone checks them. One too dark: not counted. Two good shots: it names the cover, and what it could gain, at most two and a half points. The same photos again: not counted. Clicking scripts are stopped by a behaviour check, a daily cap, and verification.",
+  "dur": 24.6
  },
  {
   "id": "s7",
   "kind": "slide",
   "text": "Can you trust the numbers? We attacked our own. Keep rescuers who share photos together: zero point eight two barely moves. Shuffle the photos between listings: the gain disappears, as it should. Set one rescuer in five aside, and score them once: zero point eight oh. And more photos do not help. A better cover does.",
-  "dur": 20.014666666666667
+  "dur": 19.714666666666666
  },
  {
   "id": "s8",
   "kind": "impact",
-  "text": "What does it buy? Of every thousand ringgit in boosts, three hundred and thirty seven reach a pet that really waited, against one hundred and seventy five at random. One thousand monthly users send about four hundred and ninety ringgit to shelters. And the running cost is zero, because everything runs in the visitor's browser.",
-  "dur": 19.78
+  "text": "What does it buy? Of every thousand ringgit in boosts, three hundred and thirty seven reach a pet that really waited. That is almost double a random pick. One thousand monthly users send about five hundred ringgit to shelters. And the running cost is zero, because everything runs in the visitor's browser.",
+  "dur": 18.541333333333334
  },
  {
   "id": "s9",
   "kind": "slide",
   "text": "Fur Boost is open source, with public notebooks that rebuild every number. Find the pets like Coco on day one. Fund the help they need. And get them home sooner.",
-  "dur": 10.862666666666666
+  "dur": 10.562666666666667
  }
 ]
