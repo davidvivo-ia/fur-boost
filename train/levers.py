@@ -1,3 +1,12 @@
+"""Which changeable parts of a listing go with a shorter wait?
+
+Run from the data folder: python train/levers.py [oof.npy]
+Inside the same rescuer and with the animal's own traits held fixed, long stay (100+ days) on the things a rescuer or a
+sponsor can change: fee, vaccination, deworming, sterilisation, group listing, name, photos, video, words. Points and
+rescuer-clustered standard errors. The optional file holds out-of-fold risk scores (OOF_OUT of app_model_v2.py) and adds
+the fee comparison in each half of the risk.
+"""
+import sys
 import numpy as np, pandas as pd
 d = pd.read_csv('data/adopt_train.csv'); y = (d.AdoptionSpeed == 4).astype(float)
 L = pd.DataFrame({'y': y, 'r': d.RescuerID})
@@ -41,11 +50,11 @@ for lo, hi in ((0, 0), (1, 50), (51, 150), (151, 5000)):
     m = (d.Fee >= lo) & (d.Fee <= hi); print('fee', lo, hi, 'n', int(m.sum()), 'long stay', round(y[m].mean(), 3))
 L['b1'] = ((d.Fee > 0) & (d.Fee <= 50)) * 1.0; L['b2'] = ((d.Fee > 50) & (d.Fee <= 150)) * 1.0; L['b3'] = (d.Fee > 150) * 1.0
 b, se, n, nr = fe(L, ['b1', 'b2', 'b3'] + [c for c in LEV if c != 'free'] + ANI); print('paid bands vs free', [f'{100*bb:+.1f}({100*ss:.1f})' for bb, ss in zip(b[:3], se[:3])])
-oof = np.load('/tmp/oof.npy'); print(oof.shape)
-p = oof[:, 1] if oof.shape[1] > 1 else oof[:, 0]   # second column: model without the rescuer count
-L['p'] = p; hi = p > np.nanmedian(p)
-for name, m in (('lower-risk half', ~hi), ('higher-risk half', hi)):
-    b, se, n, nr = fe(L[m], ['free'] + [c for c in LEV if c != 'free'] + ANI); print(name, n, f'free {100*b[0]:+.1f} ({100*se[0]:.1f})', 'paid share', round(paid[m].mean(), 3))
+if len(sys.argv) > 1:
+    oof = np.load(sys.argv[1]); p = oof[:, 1] if oof.shape[1] > 1 else oof[:, 0]   # second column: model without the rescuer count
+    L['p'] = p; hi = p > np.nanmedian(p)
+    for name, m in (('lower-risk half', ~hi), ('higher-risk half', hi)):
+        b, se, n, nr = fe(L[m], ['free'] + [c for c in LEV if c != 'free'] + ANI); print(name, n, f'free {100*b[0]:+.1f} ({100*se[0]:.1f})', 'paid share', round(paid[m].mean(), 3))
 # pure breed / dogs carry most fees?
 print(pd.crosstab(d.Type, paid, normalize='index').round(3).to_dict())
 # placebo: does 'free' go with the animal's fixed traits inside a rescuer? (selection check)
