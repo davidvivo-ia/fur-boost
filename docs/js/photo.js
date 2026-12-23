@@ -11,7 +11,7 @@ import {$, esc, icon} from './dom.js';
 const SIDE = 224;                      // the model reads a 224 x 224 crop
 const MAX_PHOTOS = 6;
 
-let session, appealHead, riskHead;
+let session, appealHead, riskHead, swap;
 
 /** Loads the runtime, the backbone and the two heads once. Exported so the tests can reuse the runtime. */
 export async function loadPhotoModel() {
@@ -120,10 +120,36 @@ export async function scorePhotos(files) {
 /** True when two embeddings are the same picture (the limit measured on real listings). */
 export const samePicture = (a, b) => similarity(a, b) >= riskHead.same;
 
+const CLEAR_GAP = 0.25;   // standard deviations of the cover score; below this two photos are a tie
+
+/**
+ * Which photo should lead, and what moving it to the front is worth. `photos` come in the order they were added, so the
+ * first one stands for the current cover.
+ *
+ * The figure is the one measured on real listings (notebook/fur-boost-cover-swap.ipynb): with the cover, the second and the
+ * third photo of the same animal scored at once, one standard deviation of the cover's long-stay score counts for more than
+ * the same deviation on the second photo. A swap moves the better score into the cover slot and the worse one out of it, so
+ * it is worth that difference times the gap between the two photos. The gap is capped at the 90th percentile seen in the
+ * listings, because part of any gap between two scores is noise.
+ *
+ * @returns {{lead: object|null, current: object|null, gap: number, points: number, clear: boolean}}
+ */
+export function coverAdvice(photos) {
+  const judged = photos.filter(p => !p.warnings.length), score = swap.long_stay_score;
+  const lead = judged.reduce((best, p) => !best || p.risk < best.risk ? p : best, null), current = judged.includes(photos[0]) ? photos[0] : null;
+  const gap = lead && current ? Math.min((current.risk - lead.risk) / score.sd_of_cover_score, score.short_quantiles_sd[90]) : 0;
+  return {lead, current, gap, points: gap * score.three_plus.cover_minus_second.points, clear: gap >= CLEAR_GAP};
+}
+
+/** One sentence on where the swap figure comes from, shared by the picker and the Second Look mission. */
+export const swapSource = () => `Measured on ${swap.long_stay_score.three_plus.listings.toLocaleString('en-US')} real listings by comparing each animal's cover with its own other photos. It is a comparison, not an experiment.`;
+
 /**
  * @param {(cover: {risk: number, name: string} | null) => void} onCover told which photo the risk estimate should read
+ * @param {object} coverSwap model/cover_swap.json: what the cover slot is worth, measured on the listings
  */
-export function initPhotoPicker(onCover) {
+export function initPhotoPicker(onCover, coverSwap) {
+  swap = coverSwap;
   const out = $('#ph-out'), drop = $('.drop');
 
   async function run(fileList) {
@@ -131,19 +157,27 @@ export function initPhotoPicker(onCover) {
     if (!files.length) return;
     out.innerHTML = '<p class="wide"><span class="spinner" aria-hidden="true"></span> Scoring on your device…</p>';
     try {
-      const photos = await scorePhotos(files);
-      // Photos the model can judge first, then by appeal.
-      photos.sort((a, b) => (a.warnings.length > 0) - (b.warnings.length > 0) || b.appeal - a.appeal);
-      const lead = photos[0].warnings.length ? null : photos[0];   // none if every photo is unreliable
+      const added = await scorePhotos(files), {lead, current, points, clear} = coverAdvice(added);
+      // Photos the model can judge first, then the one to lead with (lowest long-stay score) down to the weakest.
+      const photos = [...added].sort((a, b) => (a.warnings.length > 0) - (b.warnings.length > 0) || a.risk - b.risk);
       markRepeats(photos);
       const label = photo => photo === lead ? 'the starred photo' : `#${photos.indexOf(photo) + 1}`;
+      const advice = !lead ? 'None of these photos can be judged, so the risk estimate does not use a cover photo.'
+        : added.length < 2 ? 'Add the listing\'s other photos to see which one should lead.'
+        : !current ? 'The photo you added first cannot be judged, so lead with the starred one.'
+        : lead === current ? 'The photo you added first is already the one to lead with. Keep it as the cover.'
+        : !clear ? 'The starred photo and the one you added first score almost the same, so either can lead.'
+        : `Leading with the starred photo instead of the one you added first is worth about <b>${points.toFixed(1)} points</b> off the chance of a 100-day wait. It costs nothing.`;
       out.innerHTML = photos.map((p, i) => `<div class="card ph"><img src="${p.image.src}" alt="${esc(p.name)}">
         <span class="badge${p === lead ? ' best' : ''}">${p === lead ? `${icon('star')} ${photos.length > 1 ? 'Lead with this one' : 'Cover photo'}` : `#${i + 1}`}</span>
+        ${added.length > 1 ? `<p>${p === added[0] ? '<b>Added first.</b> ' : ''}${p === lead ? 'Best cover score of these photos.' : p.warnings.length ? 'No cover score.'
+          : `Cover score <b>${((p.risk - lead.risk) / swap.long_stay_score.sd_of_cover_score).toFixed(1)} SD</b> behind the starred photo.`}</p>` : ''}
         <p>Appeal score <b>${p.appeal.toFixed(0)}</b> · higher than ${p.percentile}% of listing photos</p>
         <div class="meter${p.warnings.length ? ' ctx' : ''}" role="img" aria-label="Higher than ${p.percentile}% of listing photos" style="margin:0 .3rem .5rem"><i style="width:${p.percentile}%"></i></div>
         ${p.warnings.length ? `<p class="warn">${icon('alert')} ${p.warnings.join('; ')}. Score not reliable.</p>` : ''}
         ${p.sameAs ? `<p class="same">${icon('copy')} Almost the same picture as ${label(p.sameAs)}. A different angle or place tells adopters more.</p>` : ''}</div>`).join('') +
-        `<p class="note wide">${lead ? 'The risk estimate above now reads the starred photo as the cover. ' : 'None of these photos can be judged, so the risk estimate does not use a cover photo. '}${esc(appealHead.note)}</p>`;
+        `<p class="wide swap-advice">${advice}</p>
+        <p class="note wide">${lead ? 'The risk estimate above now reads the starred photo as the cover. ' : ''}${added.length > 1 && lead ? `Photos are ordered by the cover score: the long-stay score of a photo used as cover, in standard deviations (SD) of real covers. ${swapSource()} ` : ''}${esc(appealHead.note)}</p>`;
       onCover(lead ? {risk: lead.risk, name: lead.name} : null);
     } catch (error) {
       out.innerHTML = '<p class="wide">Could not score these photos on this device. Try smaller JPEG or PNG files.</p>';

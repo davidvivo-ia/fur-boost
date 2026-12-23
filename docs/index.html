@@ -100,7 +100,7 @@
   </div>
   <div class="card" id="photo-tool">
     <h3>Cover photo picker <span class="pill">Premium</span></h3>
-    <p>Add 2 to 6 photos of the same pet. A vision model trained on PetFinder.my Pawpularity scores rates each one, sets aside shots that are too dark, blurry or small to judge, points out near-identical shots, and suggests which to lead with. The photo it stars also feeds the risk estimate above. Photos are scored on your device and never uploaded.</p>
+    <p>Add 2 to 6 photos of the same pet, the current cover first. The model sets aside shots that are too dark, blurry or small to judge, points out near-identical shots, stars the one to lead with, and says what moving it to the front is worth, using the figure measured on real listings. The photo it stars also feeds the risk estimate above. Photos are scored on your device and never uploaded.</p>
     <label class="drop" for="ph-in"><input type="file" id="ph-in" accept="image/*" multiple><b><span data-icon="camera"></span> Choose photos or drop them here</b><span>JPEG or PNG, up to 6. They stay on this device.</span></label>
     <div id="ph-out" class="grid" aria-live="polite"></div>
   </div>
@@ -114,7 +114,7 @@
 
 <section id="sponsor" class="tab" role="tabpanel">
   <h2>Sponsor a Long-Stayer</h2>
-  <p class="lede">Each week the model ranks a shelter's animals by risk of a long wait. Sponsors fund a boost for the ones who need it most, and a boost starts with a new cover photo: in the data a better picture goes with a shorter wait and more page views alone do not. Each card says how much a better cover could move the estimate. Each goal is priced from the animal itself (age, breed, health), never from how its listing is written, so a worse listing cannot ask for more. If a pet goes home early, what is left moves to the next one. <i>Demo uses synthetic animals. Payments are sandboxed.</i></p>
+  <p class="lede">Each week the model ranks a shelter's animals by risk of a long wait. Sponsors fund a boost for the ones who need it most, and a boost starts with a check of the cover photo: in the data a better picture goes with a shorter wait and more page views alone do not. Each goal is priced from the animal itself (age, breed, health), never from how its listing is written, so a worse listing cannot ask for more. If a pet goes home early, what is left moves to the next one. <i>Demo uses synthetic animals. Payments are sandboxed.</i></p>
   <div id="sp-stats" class="stats"></div>
   <div id="sp-list" class="grid"></div>
   <div id="sp-ledger" class="card"></div>
@@ -122,7 +122,7 @@
 
 <section id="quest" class="tab" role="tabpanel">
   <h2>Paw Quest</h2>
-  <p class="lede">Small community actions that give long-stayers a better listing. The main one is a photo: retake the cover of the animal with the most to gain, and the network on your device checks it. A corporate sponsor funds a matching pool: every <b>verified</b> action releases RM 2 to the shelter. Three layers keep it honest: a behaviour check, a daily limit, and pay-out only after verification. <i>Simulated in this demo.</i></p>
+  <p class="lede">Small community actions that give long-stayers a better listing. The main one costs nothing: go through a long-stayer's photos and say which should lead, because the cover counts about three times as much as any other photo and most listings do not lead with their best. The network on your device checks the photos. A corporate sponsor funds a matching pool: every <b>verified</b> action releases RM 2 to the shelter. Three layers keep it honest: a behaviour check, a daily limit, and pay-out only after verification. <i>Simulated in this demo.</i></p>
   <div id="second" class="card second"></div>
   <div id="quests" class="grid"></div>
   <div id="q-log"></div>
@@ -193,6 +193,9 @@
   <h3 class="section">Is it the page views or the picture?</h3>
   <div class="card"><div class="scroll" tabindex="0" role="region" aria-label="Is it the page views or the picture, table"><table id="traffic"></table></div>
   <p class="note" id="traffic-note"></p></div>
+  <h3 class="section">The same animal, a different cover</h3>
+  <div class="card"><div class="scroll" tabindex="0" role="region" aria-label="The same animal, a different cover, table"><table id="cover"></table></div>
+  <p class="note" id="cover-note"></p></div>
   <h3 class="section">What other studies found, checked here</h3>
   <div class="card"><div class="scroll" tabindex="0" role="region" aria-label="What other studies found, checked here, table"><table id="outside"></table></div>
   <p class="note" id="outside-note"></p></div>

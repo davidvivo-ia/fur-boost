@@ -5,12 +5,14 @@ Serve docs/ locally, then run:  python tests/smoke.py http://localhost:8765/
 Needs Playwright for Python. Set CHROME to a Chrome/Chromium binary if Playwright has no bundled browser,
 and AXE to a local axe.min.js to add the accessibility scan.
 """
-import asyncio, json, os, sys
+import asyncio, json, os, re, sys
 from pathlib import Path
 from playwright.async_api import async_playwright
 
 URL = sys.argv[1] if len(sys.argv) > 1 else 'http://localhost:8765/'
 PHOTOS = sorted(str(p) for p in (Path(__file__).parent.parent / 'video' / 'photos').glob('*.jpg'))
+OTHER = str(Path(__file__).parent / 'fixtures' / 'cat_other.jpg')   # another framing of the same cat: mirrored and cropped
+TAIL = str(Path(__file__).parent / 'fixtures' / 'cat_tail.jpg')     # the lower left of the same photo, no face: a clearly weaker cover
 RESAVED = str(Path(__file__).parent / 'fixtures' / 'cat_close_resaved.jpg')   # video/photos/cat_close.jpg at 60% size and JPEG quality 70
 TEXTS = json.load(open(Path(__file__).parent / 'fixtures' / 'text_scores.json'))   # made-up texts scored by the Python model
 results = []
@@ -108,31 +110,54 @@ async def run(browser, width, height, mobile):
     # Second Look: the photo mission in Paw Quest is checked on the device.
     if PHOTOS:
         close, dark = [p for p in PHOTOS if 'close' in p][0], [p for p in PHOTOS if 'dark' in p][0]
+        # The picker takes the photo added first as the current cover and says what leading with the starred one is worth.
+        ready = "document.querySelectorAll('#ph-out .ph').length === 2 && document.querySelector('#ph-out .swap-advice')"
+        swap = await page.evaluate("fetch('model/cover_swap.json').then(r => r.json())")
+        per, cap = swap['long_stay_score']['three_plus']['cover_minus_second']['points'], swap['long_stay_score']['short_quantiles_sd']['90']
+        measured = lambda t: (m := re.search(r'about ([\d.]+) points', t)) and 0.25 * per - 0.05 <= float(m.group(1)) <= per * cap + 0.05
+        await page.set_input_files('#ph-in', [TAIL, close])
+        await page.wait_for_function(ready, timeout=60000)
+        advice = await text('#ph-out .swap-advice')
+        check(f'{label}: photo picker says what leading with the better photo is worth, within what was measured', 'added first' in advice and measured(advice), advice)
+        check(f'{label}: photo picker marks the photo added first', (await text('#ph-out')).count('Added first') == 1 and 'SD behind the starred photo' in await text('#ph-out'))
+        await page.set_input_files('#ph-in', [OTHER, close])
+        await page.wait_for_function(ready + " && document.querySelector('#ph-out img').alt !== 'cat_tail.jpg' && !document.querySelector('#ph-out').textContent.includes('cat_tail')", timeout=60000)
+        advice = await text('#ph-out .swap-advice')
+        check(f'{label}: photo picker calls two close scores a tie and promises nothing', 'either can lead' in advice and 'points' not in advice, advice)
         await page.click('nav button[data-tab=quest]')
         await page.wait_for_selector('#second h3')
-        check(f'{label}: Second Look names the animal with the most to gain', 'Second Look: retake' in await text('#second') and 'points off that estimate' in await text('#second'))
+        intro = await text('#second')
+        check(f'{label}: Second Look asks to choose a cover among the listing\'s photos', 'Second Look: choose' in intro and 'photos' in intro and 'points off that estimate' not in intro, intro[:200])
 
-        async def hand_in(path, what, expect):
+        async def hand_in(paths, what, expect):
             await page.evaluate("document.querySelector('#second-out').innerHTML = ''")
-            await page.set_input_files('#second-in', path)
+            await page.set_input_files('#second-in', paths)
             await page.wait_for_selector('#second-out .second-result', timeout=60000)
             out = await text('#second-out')
             check(f'{label}: Second Look, {what}', expect in out, out[:200])
+            return out
         await page.click('#second [data-second="1"]')
         other = await page.inner_text('#second h3')
         await page.click('#second [data-second="0"]')
-        check(f'{label}: Second Look lets the volunteer pick another animal', other != await page.inner_text('#second h3') and 'Second Look: retake' in other, other)
+        check(f'{label}: Second Look lets the volunteer pick another animal', other != await page.inner_text('#second h3') and 'Second Look: choose' in other, other)
         pending = "JSON.parse(localStorage.fb_quest || '{}').pending || 0"
         before = await page.evaluate(pending)
-        await hand_in(dark, 'a dark photo is not counted', 'darker than 99%')
-        await hand_in(close, 'a good new photo is counted and shows the new estimate', 'Sent to the shelter')
-        await hand_in(close, 'the same photo again is not counted', 'almost the same picture as one handed in before')
+        await hand_in([close], 'one photo gives nothing to choose from', 'one photo gives nothing to choose from')
+        await hand_in([close, dark], 'a dark photo is not counted', 'darker than 99%')
+        await hand_in([close, RESAVED], 'the same picture twice is not a choice', 'almost the same picture')
+        out = await hand_in([TAIL, close], 'two different photos are counted and one is named as cover', 'Sent to the shelter')
+        check(f'{label}: Second Look names the cover and stays within what was measured', 'Lead with cat_close.jpg' in out and 'not an experiment' in out and measured(out), out[:300])
+        await hand_in([TAIL, close], 'the same photos again are not counted', 'almost the same picture as one handed in before')
         after = await page.evaluate(pending)
         check(f'{label}: Second Look adds its paws once, waiting for the shelter', after - before == 40, f'{before} -> {after}')
         await page.click('nav button[data-tab=sponsor]')
-        check(f'{label}: sponsor cards say what a better cover could do', (await text('#sp-list')).count('A better cover photo could take up to') == 8)
+        cards = await text('#sp-list')
+        check(f'{label}: sponsor cards no longer promise points for a better cover', 'could take up to' not in cards and cards.count('cover photo check') == 8, cards[:200])
 
     await page.click('nav button[data-tab=about]')
+    cover_note = await text('#cover-note')
+    check(f'{label}: the cover table shows the measured slots and proposes the experiment', await page.locator('#cover tr').count() == 6 and 'equal: holds' in await text('#cover')
+          and 'apart: holds' in await text('#cover') and 'not an experiment' in cover_note and 'random half' in cover_note, cover_note[:120])
     out_note = await text('#outside-note')
     check(f'{label}: the outside-studies table is shown', await page.locator('#outside tr').count() == 6 and 'Holds here' in await text('#outside') and 'not experiments' in out_note, out_note[:80])
     check(f'{label}: the views-or-picture table is shown', await page.locator('#traffic tr').count() == 4 and 'not an experiment' in await text('#traffic-note'))

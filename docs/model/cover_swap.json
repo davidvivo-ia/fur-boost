@@ -1,0 +1,28 @@
+{
+  "source": "notebook/fur-boost-cover-swap.ipynb, run on Kaggle with a GPU; coefficients as printed in its log (two decimals), the rest from its cover_swap.json",
+  "unit": "points of chance of waiting 100+ days per standard deviation of the cover score, inside the same rescuer, animal fields held fixed; standard errors clustered by rescuer",
+  "photos": 58311,
+  "listings_with_2_plus": 11577,
+  "pawpularity_photos_shared_and_left_out": 1664,
+  "long_stay_score": {
+    "sd_of_cover_score": 0.1447,
+    "cover_alone": {"points": 8.32, "se": 0.86, "listings": 11034, "rescuers": 1767},
+    "three_plus": {"cover": {"points": 5.81, "se": 1.03}, "second": {"points": 1.95, "se": 0.68}, "third": {"points": 1.77, "se": 0.73},
+                   "cover_minus_second": {"points": 3.86, "se": 1.33}, "second_minus_third": {"points": 0.18, "se": 1.06}, "listings": 6518, "rescuers": 1115},
+    "two_plus": {"cover": {"points": 5.02, "se": 0.85}, "others": {"points": 5.10, "se": 0.90}, "listings": 8491, "rescuers": 1421},
+    "cover_is_own_best_share": 0.3449,
+    "short_quantiles_sd": {"25": 0, "50": 0.2218, "75": 0.6811, "90": 1.2161},
+    "short_mean_sd": 0.4378,
+    "short_over_quarter_sd_share": 0.4785
+  },
+  "appeal_score": {
+    "sd_of_cover_score": 10.14,
+    "cover_alone": {"points": -7.75, "se": 0.74, "listings": 11034},
+    "three_plus": {"cover": {"points": -4.43, "se": 0.85}, "second": {"points": -1.59, "se": 0.70}, "third": {"points": -2.85, "se": 0.76},
+                   "cover_minus_second": {"points": -2.84, "se": 1.22}, "second_minus_third": {"points": 1.26, "se": 1.10}, "listings": 6518},
+    "two_plus": {"cover": {"points": -4.40, "se": 0.72}, "others": {"points": -4.94, "se": 0.95}},
+    "cover_is_own_best_share": 0.2962,
+    "short_mean_sd": 0.5008,
+    "short_over_quarter_sd_share": 0.5537
+  }
+}

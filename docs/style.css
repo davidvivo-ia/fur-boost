@@ -388,7 +388,7 @@ body { background:
 .curve .days { border-color: var(--brand); }
 @media (max-width: 520px) { .curve { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
-/* Second Look mission and the room-to-improve line on sponsor cards */
+/* Second Look mission */
 .second { display: flex; flex-direction: column; gap: .9rem; margin-bottom: 1rem; }
 .second-head { display: grid; grid-template-columns: minmax(0, 11rem) 1fr; gap: 1rem; align-items: center; }
 .second-head h3 { margin: .2rem 0 .4rem; }
@@ -398,7 +398,6 @@ body { background:
 .second-tests { list-style: none; margin: 0 0 .5rem; padding: 0; display: grid; gap: .25rem; }
 .second-tests .no { color: var(--crit-ink); font-weight: 600; }
 .second-tests .skip { color: var(--ink-2); padding-left: 1.5rem; }
-.room { margin: 0; font-size: .85rem; color: var(--ink-2); }
 @media (max-width: 560px) { .second-head { grid-template-columns: 1fr; } }
 .second-pick { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .6rem; }
 .second-pick .on { border-color: var(--brand-ink); background: var(--brand-tint); }

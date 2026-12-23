@@ -123,7 +123,29 @@ function renderTraffic(traffic) {
   $('#traffic-note').textContent = `${traffic.twins.toLocaleString('en-US')} cover photos are also in the Pawpularity data, so their real popularity score, which PetFinder.my derives from page views, is known. ` +
     `Raw, the least popular fifth waits 100+ days ${Math.round(100 * traffic.lowest_fifth.long_stay)}% of the time and the most popular fifth ${Math.round(100 * traffic.highest_fifth.long_stay)}%. ` +
     `Compared inside the same rescuer (${traffic.listings.toLocaleString('en-US')} listings, ${traffic.rescuers} rescuers) the views stop mattering and the picture does not. ` +
-    'It is not an experiment, and a long wait can itself add views, which would hide part of an effect. It is why a boost here pays for a new cover photo before any promotion, and why the main Paw Quest mission is a photo.';
+    'It is not an experiment, and a long wait can itself add views, which would hide part of an effect. It is why a boost here starts with the cover photo before any promotion, and why the main Paw Quest mission is about photos. The next table asks whether that is the picture or only the animal in it.';
+}
+
+/** The cover slot: each animal's cover against its own second and third photo (notebook/fur-boost-cover-swap.ipynb). */
+function renderCover(c, baseRate) {
+  const signed = e => `${e.points < 0 ? '−' : '+'}${Math.abs(e.points).toFixed(2)} points (±${e.se.toFixed(2)})`, clear = e => Math.abs(e.points) > 2 * e.se;
+  const risk = c.long_stay_score, appeal = c.appeal_score, r = risk.three_plus, a = appeal.three_plus;
+  const row = (label, key, expected) => `<tr><td>${label}</td><td>${signed(r[key])}</td><td>${signed(a[key])}</td><td>${expected}</td></tr>`;
+  $('#cover').innerHTML = '<tr><th scope="col">One standard deviation worse on</th><th scope="col">Long-stay photo score</th><th scope="col">Appeal score (higher is better)</th><th scope="col">Written down before the run</th></tr>' +
+    row('the cover photo', 'cover', 'the largest') + row('the second photo', 'second', 'smaller') + row('the third photo', 'third', 'like the second') +
+    row('<b>cover minus second</b>', 'cover_minus_second', clear(r.cover_minus_second) ? 'apart: holds' : 'apart: not seen') +
+    row('<b>second minus third</b>', 'second_minus_third', clear(r.second_minus_third) ? 'equal: fails' : 'equal: holds');
+  // A swap moves the better score into the cover slot and the worse one out, so it is worth (cover minus second) x the gap.
+  const per = r.cover_minus_second.points, typical = per * risk.short_quantiles_sd[50], mean = per * risk.short_mean_sd;
+  const perArm = gain => Math.round(2 * (1.96 + 0.84) ** 2 * baseRate * (1 - baseRate) / (gain / 100) ** 2 / 1000) * 1000;
+  $('#cover-note').textContent = `A cover the model likes goes with a shorter wait, but that could be the animal and not the picture. So every photo of every listing was scored (${c.photos.toLocaleString('en-US')} photos), ` +
+    `and for the ${r.listings.toLocaleString('en-US')} listings with three or more photos the cover, the second and the third were put in the same comparison, inside the same rescuer (${r.rescuers.toLocaleString('en-US')} rescuers). ` +
+    'If only the animal mattered, all three would count the same; if photos simply mattered less the further down they sit, the second would beat the third. ' +
+    `The cover counts about ${Math.round(r.cover.points / r.second.points)} times as much as the second, and the second counts like the third: the first slot is special. ` +
+    `Only ${Math.round(100 * risk.cover_is_own_best_share)}% of listings lead with their best-scoring photo. Moving it to the front is worth the cover-minus-second figure times the gap between the two photos: ` +
+    `about ${typical.toFixed(1)} points for the median listing and ${mean.toFixed(1)} on average. That is small, it costs nothing, and it is an upper estimate, because the best of several noisy scores always looks further ahead than it is. ` +
+    `It is also a comparison, not an experiment. The experiment is cheap for PetFinder.my to run: among listings whose cover is not their best-scoring photo, put that photo first on a random half and compare who is still waiting after 100 days. ` +
+    `With ${Math.round(100 * baseRate)}% waiting that long, a gain of ${mean.toFixed(1)} points needs about ${perArm(mean).toLocaleString('en-US')} listings in each half to be seen four times out of five, and a gain of 1 point about ${perArm(1).toLocaleString('en-US')}.`;
 }
 
 /** Three findings from studies on other platforms, repeated on these listings inside the same rescuer (train/outside.py). */
@@ -147,7 +169,8 @@ function renderOutside(o) {
     `and a one-in-five budget reaches ${pc(m.black.long_stayers_reached)} of their long-stayers against ${pc(m.other.long_stayers_reached)} for the rest. These are comparisons, not experiments: a rescuer may waive the fee for a different kind of animal.`;
 }
 
-export function initAbout(model, ladder, leakage, audit, twins, tried, traffic, outside) {
+export function initAbout(model, ladder, leakage, audit, twins, tried, traffic, outside, coverSwap, baseRate) {
+  renderCover(coverSwap, baseRate);
   renderOutside(outside);
   renderAudit(model, audit, twins);
   renderTraffic(traffic);
