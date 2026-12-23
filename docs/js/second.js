@@ -9,7 +9,7 @@
  * and it lowers the model's estimate for that animal. The device cannot tell whether it is the right animal, so the paws
  * still wait for the shelter, like every other action.
  */
-import {$, ageText, esc, icon, store} from './dom.js';
+import {$, $$, ageText, esc, icon, store} from './dom.js';
 import {portrait} from './portrait.js';
 import {scorePhotos, samePicture} from './photo.js';
 import {addChecked} from './quest.js';
@@ -17,12 +17,15 @@ import {addChecked} from './quest.js';
 const PAWS = 40;
 const KEPT = 12;            // embeddings of handed-in photos remembered on this device
 
-let model, pet;
+const OFFERED = 4;          // animals a volunteer can choose between
 
-/** The animal with the most to gain from a new cover among those still waiting (see sponsor.js: pet.room). */
+let model, pet, offered = [];
+
+/** The animals with the most to gain from a new cover among those still waiting (see sponsor.js: pet.room); the first is proposed. */
 export function setSecondLookPets(pets) {
-  const gone = store.get('fb_home', []), next = [...pets].filter(p => !gone.includes(p.name)).sort((a, b) => b.room - a.room)[0];
-  if (next && next !== pet) { pet = next; render(); }
+  const gone = store.get('fb_home', []);
+  offered = pets.filter(p => !gone.includes(p.name)).sort((a, b) => b.room - a.room).slice(0, OFFERED);
+  if (offered.length && !offered.includes(pet)) { pet = offered[0]; render(); }
 }
 
 function render(result = '') {
@@ -30,10 +33,13 @@ function render(result = '') {
   $('#second').innerHTML = `<div class="second-head">${portrait(pet, 'banner')}
     <div><span class="eyebrow">Mission of the week · +${PAWS} paws</span><h3>Second Look: retake ${esc(pet.name)}'s cover photo</h3>
     <p>${esc(pet.name)} is a ${pet.Type === 1 ? 'dog' : 'cat'} of ${ageText(pet.Age)} with a <b>${Math.round(pet.risk * 100)}%</b> chance of waiting more than 100 days.
-    A better cover could take up to <b>${Math.round(pet.room * 100)} points</b> off that estimate, more than for any other animal in this shelter.</p></div></div>
+    A better cover could take up to <b>${Math.round(pet.room * 100)} points</b> off that estimate${pet === offered[0] ? ', more than for any other animal in this shelter' : ''}.</p>
+    <div class="second-pick" role="group" aria-label="Animals with the most to gain from a new cover">${offered.map((p, i) =>
+      `<button class="ghost${p === pet ? ' on' : ''}" data-second="${i}" aria-pressed="${p === pet}">${esc(p.name)} · ${p.Type === 1 ? 'dog' : 'cat'}</button>`).join('')}</div></div></div>
     <label class="drop" for="second-in"><input type="file" id="second-in" accept="image/*"><b>${icon('camera')} Add your new photo of ${esc(pet.name)}</b><span>It is checked on this device and never uploaded.</span></label>
     <div id="second-out" role="status">${result}</div>`;
   $('#second-in').addEventListener('change', e => check(e.target.files[0]));
+  for (const button of $$('[data-second]', $('#second'))) button.onclick = () => { pet = offered[+button.dataset.second]; render(); };
 }
 
 async function check(file) {

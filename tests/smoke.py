@@ -118,6 +118,10 @@ async def run(browser, width, height, mobile):
             await page.wait_for_selector('#second-out .second-result', timeout=60000)
             out = await text('#second-out')
             check(f'{label}: Second Look, {what}', expect in out, out[:200])
+        await page.click('#second [data-second="1"]')
+        other = await page.inner_text('#second h3')
+        await page.click('#second [data-second="0"]')
+        check(f'{label}: Second Look lets the volunteer pick another animal', other != await page.inner_text('#second h3') and 'Second Look: retake' in other, other)
         pending = "JSON.parse(localStorage.fb_quest || '{}').pending || 0"
         before = await page.evaluate(pending)
         await hand_in(dark, 'a dark photo is not counted', 'darker than 99%')
