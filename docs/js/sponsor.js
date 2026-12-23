@@ -53,6 +53,11 @@ export const goalOf = pet => Math.max(30, Math.round(pet.need * EXTRA_DAYS * CAR
 /** Money still unused when a pet goes home moves to the animal with the highest risk that is not fully funded yet. */
 function rollOver(pet) {
   const funded = store.get('fb_fund', {}), ledger = store.get('fb_ledger', []), gone = store.get('fb_home', []);
+  const pledges = store.get('fb_pledge', {});
+  if (pledges[pet.name]) {   // the pledge is charged now: the shelter receives the fee and the adopter pays nothing
+    ledger.push({id: `FB-A${Date.now().toString(36).toUpperCase().slice(-5)}`, pet: pet.name, amount: pledges[pet.name], method: `Adoption fee, charged because ${pet.name} was adopted`, t: Date.now()});
+    delete pledges[pet.name]; store.set('fb_pledge', pledges); store.set('fb_ledger', ledger);
+  }
   const amount = funded[pet.name] || 0, next = pets.find(p => p !== pet && !gone.includes(p.name) && (funded[p.name] || 0) < goalOf(p));
   gone.push(pet.name); store.set('fb_home', gone);
   if (amount && next) {
@@ -62,7 +67,7 @@ function rollOver(pet) {
   }
   render();
 }
-const boostsFor = (goal, pet) => ['cover photo check', pet?.Fee > 0 && 'adoption fee covered', goal >= 120 && 'featured week', goal >= 200 && 'vet check'].filter(Boolean);
+const boostsFor = goal => ['cover photo check', goal >= 120 && 'featured week', goal >= 200 && 'vet check'].filter(Boolean);
 
 // A gift is asked for as one whole thing the animal gets, never as a bare amount: in a study with 8,673 people a whole
 // monthly unit raised 57% more than asking for cash, and a small daily unit raised less (Epperson, reported by the
@@ -71,8 +76,8 @@ const UNITS = [[10, 'A deworming dose'], [20, 'A week of food'], [50, 'A vaccina
 const FINISH_UNDER = 50;   // a goal this close gets a one-tap "finish it" unit
 
 function render() {
-  const funded = store.get('fb_fund', {}), ledger = store.get('fb_ledger', []);
-  const expected = pets.reduce((sum, p) => sum + p.risk, 0), raised = ledger.reduce((sum, gift) => sum + gift.amount, 0);
+  const funded = store.get('fb_fund', {}), ledger = store.get('fb_ledger', []), pledges = store.get('fb_pledge', {});
+  const expected = pets.reduce((sum, p) => sum + p.risk, 0), raised = ledger.reduce((sum, gift) => sum + (gift.pledge ? 0 : gift.amount), 0);
   $('#sp-stats').innerHTML = stat(pets.length, 'animals in the shelter') + stat(expected.toFixed(1), 'expected to wait 100+ days') +
     stat(pets.filter(p => p.risk > FLAG_ABOVE).length, 'flagged for a boost') + stat(`RM ${fmt(raised)}`, 'raised so far', 'sandbox, no real money');
   const gone = store.get('fb_home', []), waiting = pets.filter(p => !gone.includes(p.name));
@@ -80,44 +85,27 @@ function render() {
     const i = pets.indexOf(pet), got = funded[pet.name] || 0, goal = goalOf(pet), done = got >= goal;
     return `<article class="card pet">${portrait(pet, 'banner')}
       <div class="pet-head"><div><b>${pet.name}</b><small>${pet.Type === 1 ? 'Dog' : 'Cat'} · ${ageText(pet.Age)} · about ${Math.round(pet.days)} days expected</small></div>${chip(pet.risk, `${Math.round(pet.risk * 100)}% · ${riskLevel(pet.risk)}`)}</div>
-      <div class="tags" aria-label="The goal covers extra care and">${boostsFor(goal, pet).map(b => `<span>${b}</span>`).join('')}<span>extra care</span></div>
+      <div class="tags" aria-label="The goal covers extra care and">${boostsFor(goal).map(b => `<span>${b}</span>`).join('')}<span>extra care</span></div>
       <div><div class="goal"><span><b>RM ${fmt(got)}</b> raised</span><span>goal RM ${fmt(goal)}</span></div>
       <div class="meter" role="img" aria-label="RM ${got} of RM ${goal} raised"><i style="width:${Math.min(100, got / goal * 100)}%"></i></div></div>
+      ${pet.Fee > 0 ? `<p class="fee">${icon(pledges[pet.name] ? 'check' : 'heart')} ${pledges[pet.name] ? `<b>Free to adopt:</b> a sponsor covers the RM ${pet.Fee} adoption fee.`
+        : `Adoption fee <b>RM ${pet.Fee}</b>. A sponsor can cover it and pays only if ${pet.name} is adopted.`}</p>` : ''}
       ${got && !done && goal - got <= FINISH_UNDER ? `<p class="finish">${icon('check')} <b>RM ${goal - got}</b> completes ${pet.name}'s goal.</p>` : ''}
       <button class="act" data-pet="${i}" ${done ? 'disabled' : ''}>${done ? `${icon('check')} Fully funded` : `Sponsor ${pet.name}`}</button>
-      ${got ? `<button class="ghost" data-home="${i}">${pet.name} went home early</button>` : ''}</article>`;
+      ${pet.Fee > 0 && !pledges[pet.name] ? `<button class="ghost" data-fee="${i}">Cover the RM ${pet.Fee} adoption fee</button>` : ''}
+      ${got || pledges[pet.name] ? `<button class="ghost" data-home="${i}">${pet.name} went home early</button>` : ''}</article>`;
   }).join('');
   $('#sp-ledger').innerHTML = !ledger.length ? '' : `<h3>Transparent ledger</h3><table class="stack">
     <tr><th>Receipt</th><th>Pet</th><th class="num">Amount</th><th>Method</th><th>Goes to</th></tr>
-    ${ledger.slice(-6).reverse().map(gift => `<tr><td>${esc(gift.id)}</td><td>${esc(gift.pet)}</td><td class="num">RM ${fmt(gift.amount)}</td><td>${esc(gift.method)}</td><td>Shelter account (simulated)</td></tr>`).join('')}</table>`;
+    ${ledger.slice(-6).reverse().map(gift => `<tr><td>${esc(gift.id)}</td><td>${esc(gift.pet)}</td><td class="num">RM ${fmt(gift.amount)}</td><td>${esc(gift.method)}</td><td>${gift.pledge ? 'Not charged yet' : 'Shelter account (simulated)'}</td></tr>`).join('')}</table>`;
   listeners.forEach(fn => fn(pets));
 }
 
-/** Sandbox checkout in a modal dialog: focus is trapped inside, Escape closes, focus returns to the opener. */
-function openCheckout(pet) {
-  const goal = goalOf(pet), left = goal - (store.get('fb_fund', {})[pet.name] || 0);
+/** A modal dialog: focus is trapped inside, Escape closes, focus returns to the opener. Returns the function that closes it. */
+function openDialog(html) {
   const modal = $('#modal'), opener = document.activeElement;
   modal.classList.add('on');
-  modal.innerHTML = `<div class="card dialog" role="dialog" aria-modal="true" aria-labelledby="pay-title">
-    <h3 id="pay-title">Sponsor ${pet.name}</h3>
-    <p>${pet.name} has a <b>${Math.round(pet.risk * 100)}%</b> chance of waiting more than 100 days. RM ${left} is still needed for a ${boostsFor(goal, pet).join(' + ')} and extra care.</p>
-    <div class="amounts units">${UNITS.map(([a, unit]) => `<button class="amt${a === 20 ? ' on' : ''}" data-amount="${a}"><b>${unit}</b><small>RM ${a}</small></button>`).join('')}
-      ${left <= FINISH_UNDER && !UNITS.some(([a]) => a === left) ? `<button class="amt finish" data-amount="${left}"><b>Finish ${pet.name}'s goal</b><small>RM ${left}</small></button>` : ''}</div>
-    <details class="other"><summary>Give another amount</summary><input id="amt-custom" type="number" min="1" max="1000" placeholder="RM" aria-label="Other amount in RM"></details>
-    <p class="note">Example prices: each shelter sets what a unit costs.</p>
-    <label>Pay with <select id="pay-m"><option>DuitNow QR</option><option>FPX online banking</option><option>Card</option></select></label>
-    <p class="note">If ${pet.name} goes home before the money is used, what is left moves to the next longest-waiting animal of the same shelter, and the ledger shows it.</p>
-    <p class="note">${icon('lock')} Sandbox checkout: no real money moves. In production the payment goes straight to the shelter's own account; Fur Boost never holds funds.</p>
-    <p id="pay-err" role="alert"></p>
-    <div class="actions"><button class="act" id="pay-go">Pay (sandbox)</button><button class="ghost" id="pay-x">Cancel</button></div></div>`;
-
-  let amount = 20;
-  const presets = $$('.amt', modal), clearPresets = () => presets.forEach(b => b.classList.remove('on'));
-  for (const button of presets) {
-    button.onclick = () => { clearPresets(); button.classList.add('on'); amount = +button.dataset.amount; $('#amt-custom').value = ''; };
-  }
-  $('#amt-custom').oninput = e => { clearPresets(); amount = +e.target.value; };
-
+  modal.innerHTML = `<div class="card dialog" role="dialog" aria-modal="true" aria-labelledby="pay-title">${html}</div>`;
   const close = () => {
     modal.classList.remove('on'); modal.innerHTML = '';
     document.removeEventListener('keydown', onKey);
@@ -131,9 +119,66 @@ function openCheckout(pet) {
     else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
   };
   document.addEventListener('keydown', onKey);
+  modal.onclick = e => { if (e.target === modal) close(); };
+  return close;
+}
+
+/**
+ * A sponsor covers the adoption fee. Nothing is charged until the animal is adopted: then the shelter receives the fee it would
+ * have asked the adopter for, and the adopter pays nothing. If the animal is never adopted the sponsor never pays.
+ * Why the fee: inside the same rescuer, listings with no fee wait 100+ days less often (train/levers.py).
+ */
+function openPledge(pet) {
+  const close = openDialog(`<h3 id="pay-title">Cover ${pet.name}'s adoption fee</h3>
+    <p>${pet.name}'s shelter asks <b>RM ${pet.Fee}</b> from the adopter. You can take that on, so ${pet.name} is listed as free to adopt.</p>
+    <ul class="pledge"><li>${icon('check')} You pay <b>only on the day ${pet.name} is adopted</b>. No adoption, no charge.</li>
+    <li>${icon('check')} The shelter still receives its fee, from you instead of the adopter.</li>
+    <li>${icon('check')} Nothing is left over to move or refund.</li></ul>
+    <p class="note">In PetFinder.my's past listings, animals of the same rescuer listed with no fee were still waiting after 100 days less often. That is a comparison, not an experiment; the table in How it works has the figures and their limits.</p>
+    <p class="note">${icon('lock')} Sandbox: no real money moves and no card is stored.</p>
+    <div class="actions"><button class="act" id="pay-go">Pledge RM ${pet.Fee} (sandbox)</button><button class="ghost" id="pay-x">Cancel</button></div>`);
+  $('#pay-x').onclick = close;
+  $('#pay-go').focus();
+  $('#pay-go').onclick = () => {
+    const pledges = store.get('fb_pledge', {}), ledger = store.get('fb_ledger', []);
+    pledges[pet.name] = pet.Fee;
+    const id = `FB-P${Date.now().toString(36).toUpperCase().slice(-5)}`;
+    ledger.push({id, pet: pet.name, amount: pet.Fee, method: 'Pledge for the adoption fee', pledge: true, t: Date.now()});
+    store.set('fb_pledge', pledges); store.set('fb_ledger', ledger);
+    $('#modal .dialog').innerHTML = `<h3>Thank you!</h3><p>Pledge <b>${id}</b>: RM ${pet.Fee} for ${pet.name}'s adoption fee (sandbox).</p>
+      <p>${pet.name} is now free to adopt. You will be charged only if ${pet.name} goes home.</p>
+      <div class="actions"><button class="act" id="pay-x">Done</button></div>`;
+    $('#pay-x').onclick = close;
+    $('#pay-x').focus();
+    render();
+  };
+}
+
+/** Sandbox checkout for care units. */
+function openCheckout(pet) {
+  const goal = goalOf(pet), left = goal - (store.get('fb_fund', {})[pet.name] || 0);
+  const modal = $('#modal');
+  const close = openDialog(`<h3 id="pay-title">Sponsor ${pet.name}</h3>
+    <p>${pet.name} has a <b>${Math.round(pet.risk * 100)}%</b> chance of waiting more than 100 days. RM ${left} is still needed for a ${boostsFor(goal).join(' + ')} and extra care.</p>
+    <div class="amounts units">${UNITS.map(([a, unit]) => `<button class="amt${a === 20 ? ' on' : ''}" data-amount="${a}"><b>${unit}</b><small>RM ${a}</small></button>`).join('')}
+      ${left <= FINISH_UNDER && !UNITS.some(([a]) => a === left) ? `<button class="amt finish" data-amount="${left}"><b>Finish ${pet.name}'s goal</b><small>RM ${left}</small></button>` : ''}</div>
+    <details class="other"><summary>Give another amount</summary><input id="amt-custom" type="number" min="1" max="1000" placeholder="RM" aria-label="Other amount in RM"></details>
+    <p class="note">Example prices: each shelter sets what a unit costs. These units pay for care while ${pet.name} waits; in the listings, vet care does not go with a shorter wait, and a better cover and a waived fee do.</p>
+    <label>Pay with <select id="pay-m"><option>DuitNow QR</option><option>FPX online banking</option><option>Card</option></select></label>
+    <p class="note">If ${pet.name} goes home before the money is used, what is left moves to the next longest-waiting animal of the same shelter, and the ledger shows it.</p>
+    <p class="note">${icon('lock')} Sandbox checkout: no real money moves. In production the payment goes straight to the shelter's own account; Fur Boost never holds funds.</p>
+    <p id="pay-err" role="alert"></p>
+    <div class="actions"><button class="act" id="pay-go">Pay (sandbox)</button><button class="ghost" id="pay-x">Cancel</button></div>`);
+
+  let amount = 20;
+  const presets = $$('.amt', modal), clearPresets = () => presets.forEach(b => b.classList.remove('on'));
+  for (const button of presets) {
+    button.onclick = () => { clearPresets(); button.classList.add('on'); amount = +button.dataset.amount; $('#amt-custom').value = ''; };
+  }
+  $('#amt-custom').oninput = e => { clearPresets(); amount = +e.target.value; };
+
   $('.amt.on', modal).focus();
   $('#pay-x').onclick = close;
-  modal.onclick = e => { if (e.target === modal) close(); };
 
   $('#pay-go').onclick = () => {
     if (!(amount >= 1 && amount <= 1000) || amount !== Math.round(amount)) {
@@ -159,8 +204,9 @@ function openCheckout(pet) {
 export function initSponsor(model) {
   pets = makeShelter(model);
   $('#sp-list').addEventListener('click', e => {
-    const button = e.target.closest('[data-pet]'), home = e.target.closest('[data-home]');
+    const button = e.target.closest('[data-pet]'), home = e.target.closest('[data-home]'), fee = e.target.closest('[data-fee]');
     if (button) openCheckout(pets[button.dataset.pet]);
+    if (fee) openPledge(pets[fee.dataset.fee]);
     if (home) rollOver(pets[home.dataset.home]);
   });
   render();

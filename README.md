@@ -11,7 +11,7 @@ Everything runs in the browser, with no server and no tracking. The first visit 
 
 ## Modules
 - **Profile Doctor** (premium for shelters): reads the form, the description and the cover photo, estimates the chance a listing is still waiting after 100 days, shows which parts of the listing move the estimate compared with a typical one, and ranks edits to try. One-click examples fill the form, and **My shelter list** ranks the listings a shelter saves, flags who to boost first with a 20% budget and exports the list as CSV (kept on the device). A built-in A/B plan measures whether an edit really helps. The **cover photo picker** scores a pet's photos on the device, stars the one to lead with and says what moving it to the front is worth, using the figure measured on real listings (see "The same animal, a different cover"); the photo it stars feeds the risk estimate.
-- **Sponsor a Long-Stayer** (fundraising): ranks a shelter's animals by risk each week. A boost starts with a check of the cover photo, because in the data a better picture goes with a shorter wait and more page views alone do not (see "Is it the page views or the picture?"). Each goal is priced from the animal alone (age, breed, health, care: need × expected extra days in care), never from how the listing is written, so deleting photos or the description cannot raise the money a listing asks for. If a pet goes home before its money is used, what is left moves to the next longest-waiting animal of the same shelter and the ledger shows it. The sandbox checkout issues a receipt and writes to a transparent ledger. No real money moves. The animals are drawn portraits built from each listing, so the demo shows no real pet and no competition photo.
+- **Sponsor a Long-Stayer** (fundraising): ranks a shelter's animals by risk each week. A boost starts with a check of the cover photo, because in the data a better picture goes with a shorter wait and more page views alone do not (see "Is it the page views or the picture?"). A sponsor can also **cover the adoption fee** of a paid listing as a pledge that is charged only on the day the animal is adopted: the shelter still gets its fee, the adopter pays nothing, and nothing is spent if there is no adoption (see "What a boost can buy that shortens the wait"). Each goal is priced from the animal alone (age, breed, health, care: need × expected extra days in care), never from how the listing is written, so deleting photos or the description cannot raise the money a listing asks for. If a pet goes home before its money is used, what is left moves to the next longest-waiting animal of the same shelter and the ledger shows it. The sandbox checkout issues a receipt and writes to a transparent ledger. No real money moves. The animals are drawn portraits built from each listing, so the demo shows no real pet and no competition photo.
 - **Paw Quest** (community): missions that release a sponsor's matching pool only for verified actions. The main one, **Second Look**, asks a volunteer to go through a long-stayer's photos and say which should lead: the cover counts about three times as much as any other photo, and only one listing in three leads with its best-scoring one. The photo network on the device checks two things a script cannot click through: at least two of the photos can be judged (not too dark, blurry or small), and they are different pictures that were not handed in before. It then names the cover and the measured gain, or says the current cover is fine. The device cannot tell whether it is the right animal, so the paws still wait for the shelter. A behaviour model, a daily cap and verification keep scripts out; the tab shows the stress test, including the attacks the model misses.
 - **Impact**: a calculator built on the measured targeting gain (1.92× more long-stayers reached inside the same shelter), the measured curve at every budget against two simpler rules (with a 20% budget the ranking reaches 38% of a shelter's long-stayers, boosting the oldest first 29%, random choice 20%), and funds raised per 1,000 monthly users.
 - **How it works**: the model's validation, a calibration chart and the step-by-step table below, all drawn from the model files.
@@ -170,6 +170,32 @@ What it is worth, said plainly:
 - It is a comparison, not an experiment. A rescuer who picks covers well may do other things well for that animal.
 
 So the app no longer says a better cover could take "up to N points" off an estimate. The photo picker and Second Look quote this figure, capped at the range seen in the listings, and call close scores a tie. The gain per animal is small; it is also free, needs no new photo, and PetFinder.my can check it directly: among listings whose cover is not their best-scoring photo, put that photo first on a random half and compare who is still waiting after 100 days. A gain of 1.7 points needs about 11,000 listings in each half to be seen four times out of five, and a gain of 1 point about 32,000.
+
+### What a boost can buy that shortens the wait
+
+A boost should pay for something that gets the animal home sooner. So everything a rescuer or a sponsor can change on a listing was compared inside the same rescuer, with the animal's age, species, breed, sex, colour, size, coat and health held fixed (11,210 listings, 1,812 rescuers; `python train/levers.py docs/model/levers.json oof.npy`).
+
+| What can be changed | Chance of waiting 100+ days | Reading |
+|---|---|---|
+| No adoption fee, against a fee | −5.2 points (±1.9) | Shorter wait |
+| Vaccinated | +1.9 (±1.6) | No difference seen |
+| Dewormed | +1.7 (±1.5) | No difference seen |
+| Sterilised | +9.7 (±2.5) | Longer wait |
+| Listed as a group | +0.8 (±1.1) | No difference seen |
+| Has a name | +1.0 (±2.4) | No difference seen |
+| More photos (per 2.7 times as many) | −1.6 (±1.1) | No difference seen |
+| Has a video | −1.0 (±2.2) | No difference seen |
+| Longer description (per 2.7 times as many words) | −0.1 (±0.9) | No difference seen |
+| A better photo in the cover slot (per standard deviation, see above) | −3.9 (±1.3) | Shorter wait |
+
+Two things go with a shorter wait: which photo leads, and the adoption being free. Vet care shows nothing, and sterilised animals wait longer, which is more likely about which animals a rescuer sterilises than about the operation. Vet care is still worth funding for the animal; it is just not what gets it home sooner, and the checkout now says so.
+
+That is why a sponsor can cover the adoption fee, as a pledge charged only on adoption. The limits, stated plainly:
+
+- 16% of listings ask a fee (median RM 100), so this lever exists for one animal in six.
+- Small fees make no clear difference (+2.8 points, ±2.7, for fees up to RM 50 against free); larger ones do (+7.6, ±3.1, for RM 51 to 150).
+- Split into the lower and the higher half of predicted risk, the effect keeps its sign and is no longer clear (−2.3, ±1.6, and −3.8, ±3.0).
+- It is a comparison, not an experiment: a rescuer may waive the fee for animals that would have gone quickly anyway. Sponsored and waived fees are common in shelters elsewhere; what is added here is who gets it (the animals the model ranks as likely to wait) and when the money moves (only on adoption).
 
 ### What other studies found, checked here
 

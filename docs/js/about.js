@@ -148,6 +148,28 @@ function renderCover(c, baseRate) {
     `With ${Math.round(100 * baseRate)}% waiting that long, a gain of ${mean.toFixed(1)} points needs about ${perArm(mean).toLocaleString('en-US')} listings in each half to be seen four times out of five, and a gain of 1 point about ${perArm(1).toLocaleString('en-US')}.`;
 }
 
+/** Everything a rescuer or a sponsor can change on a listing, compared inside the same rescuer (train/levers.py), plus the cover slot. */
+function renderLevers(l, c) {
+  const signed = e => `${e.points < 0 ? '−' : '+'}${Math.abs(e.points).toFixed(1)} points (±${e.se.toFixed(1)})`;
+  const verdict = e => Math.abs(e.points) <= 2 * e.se ? 'No difference seen' : e.points < 0 ? 'Shorter wait' : 'Longer wait';
+  const v = l.levers, swap = c.long_stay_score.three_plus.cover_minus_second;
+  const rows = [
+    ['No adoption fee', v.free, 'against a listing that asks a fee'], ['Vaccinated', v.vacc, 'against not vaccinated'], ['Dewormed', v.deworm, 'against not dewormed'],
+    ['Sterilised', v.steril, 'against not sterilised'], ['Listed as a group', v.group, 'against one animal per listing'], ['Has a name', v.named, 'against no name'],
+    ['More photos', v.lphotos, 'per 2.7 times as many'], ['Has a video', v.video, 'against none'], ['Longer description', v.lwords, 'per 2.7 times as many words'],
+  ];
+  $('#levers').innerHTML = '<tr><th scope="col">What can be changed</th><th scope="col">Compared</th><th scope="col">Chance of waiting 100+ days</th><th scope="col">Reading</th></tr>' +
+    rows.map(([name, e, how]) => `<tr><td>${name}</td><td>${how}</td><td>${signed(e)}</td><td>${verdict(e)}</td></tr>`).join('') +
+    `<tr><td>A better photo in the cover slot</td><td>per standard deviation, against the same photo in second place</td><td>${signed({points: -swap.points, se: swap.se})}</td><td>Shorter wait</td></tr>`;
+  const f = l.fee, halves = Object.values(f.halves), band = f.paid_bands_vs_free;
+  $('#levers-note').textContent = `A boost should pay for something that shortens the wait, so everything a rescuer or a sponsor can change was compared inside the same rescuer, with the animal's age, species, breed, sex, colour, size, coat and health held fixed ` +
+    `(${l.listings.toLocaleString('en-US')} listings, ${l.rescuers.toLocaleString('en-US')} rescuers). Two things go with a shorter wait: which photo leads, and the adoption being free. Vaccination, deworming, a name, a video and a longer text show nothing. ` +
+    'Sterilised animals wait longer, which is more likely about which animals a rescuer sterilises than about the operation. So vet care is care: it is worth funding for the animal, and it is not what gets it home sooner. ' +
+    `That is why a sponsor here can cover the adoption fee, charged only on the day of the adoption. The limits: ${Math.round(100 * f.paid_share)}% of listings ask a fee (median RM ${f.median_fee_rm}); small fees up to RM 50 make no clear difference ` +
+    `(${signed(band.up_to_50)}) and larger ones do (${signed(band['51_to_150'])} for RM 51 to 150); and split into the lower and the higher half of predicted risk the effect keeps its sign but is no longer clear ` +
+    `(${halves.map(signed).join(' and ')}). These are comparisons, not experiments: a rescuer may waive the fee for animals that would have gone quickly anyway.`;
+}
+
 /** Three findings from studies on other platforms, repeated on these listings inside the same rescuer (train/outside.py). */
 function renderOutside(o) {
   const signed = (points, se) => `${points < 0 ? '−' : '+'}${Math.abs(points).toFixed(1)} points (±${se.toFixed(1)})`, w = o.words.families;
@@ -169,8 +191,9 @@ function renderOutside(o) {
     `and a one-in-five budget reaches ${pc(m.black.long_stayers_reached)} of their long-stayers against ${pc(m.other.long_stayers_reached)} for the rest. These are comparisons, not experiments: a rescuer may waive the fee for a different kind of animal.`;
 }
 
-export function initAbout(model, ladder, leakage, audit, twins, tried, traffic, outside, coverSwap, baseRate) {
+export function initAbout(model, ladder, leakage, audit, twins, tried, traffic, outside, coverSwap, baseRate, levers) {
   renderCover(coverSwap, baseRate);
+  renderLevers(levers, coverSwap);
   renderOutside(outside);
   renderAudit(model, audit, twins);
   renderTraffic(traffic);

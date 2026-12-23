@@ -409,5 +409,6 @@ body { background:
 .other { margin: 0 0 .8rem; font-size: .9rem; }
 .other summary { cursor: pointer; color: var(--ink-2); min-height: 32px; }
 .other input { margin-top: .4rem; max-width: 9rem; }
-.finish { margin: 0; font-size: .9rem; }
+.finish, .fee { margin: 0; font-size: .9rem; }
+.pledge { list-style: none; margin: 0 0 .8rem; padding: 0; display: grid; gap: .35rem; }
 .second-tip { margin: .5rem 0 0; }

@@ -1,0 +1,94 @@
+{
+ "listings": 11210,
+ "rescuers": 1812,
+ "levers": {
+  "free": {
+   "points": -5.16,
+   "se": 1.95
+  },
+  "vacc": {
+   "points": 1.91,
+   "se": 1.55
+  },
+  "vacc_unsure": {
+   "points": -2.17,
+   "se": 2.97
+  },
+  "deworm": {
+   "points": 1.69,
+   "se": 1.48
+  },
+  "deworm_unsure": {
+   "points": 4.89,
+   "se": 3.25
+  },
+  "steril": {
+   "points": 9.66,
+   "se": 2.53
+  },
+  "steril_unsure": {
+   "points": 1.43,
+   "se": 2.98
+  },
+  "group": {
+   "points": 0.83,
+   "se": 1.11
+  },
+  "named": {
+   "points": 0.96,
+   "se": 2.41
+  },
+  "lphotos": {
+   "points": -1.62,
+   "se": 1.14
+  },
+  "video": {
+   "points": -1.0,
+   "se": 2.17
+  },
+  "lwords": {
+   "points": -0.13,
+   "se": 0.88
+  }
+ },
+ "rescuers_with_both": {
+  "free": 361,
+  "vacc": 669,
+  "deworm": 702,
+  "steril": 574,
+  "group": 833,
+  "named": 269,
+  "video": 194
+ },
+ "fee": {
+  "paid_share": 0.1554,
+  "paid_listings": 2330,
+  "median_fee_rm": 100.0,
+  "paid_bands_vs_free": {
+   "up_to_50": {
+    "points": 2.82,
+    "se": 2.71
+   },
+   "51_to_150": {
+    "points": 7.57,
+    "se": 3.06
+   },
+   "over_150": {
+    "points": 5.63,
+    "se": 3.2
+   }
+  },
+  "halves": {
+   "lower-risk half": {
+    "points": -2.31,
+    "se": 1.58,
+    "listings": 5591
+   },
+   "higher-risk half": {
+    "points": -3.83,
+    "se": 3.05,
+    "listings": 4793
+   }
+  }
+ }
+}
