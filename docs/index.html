@@ -164,7 +164,7 @@
   <div class="card split">
     <div id="imp-chart"></div>
     <div><h3>Reached at every budget</h3>
-    <p>The curve behind the calculator, measured on the same held-out data, inside the same shelter.</p>
+    <p>The curve behind the calculator, measured on the same held-out data, inside the same shelter. It is the curve of the first published run.</p>
     <p class="note">Boosting the oldest animals first is the rule of thumb a shelter could use without a model. It beats random choice, and the ranking beats it at every budget.</p></div>
   </div>
   <h3 class="section">Where RM 1,000 of boosts lands</h3>
@@ -188,7 +188,7 @@
   <div class="grid three">
     <div class="card"><h3 id="how-data"><span data-icon="database"></span>Data</h3><p>PetFinder.my adoption records (14,993 listings), used under the competition's non-commercial terms. No data ships with this site, only the trained models.</p></div>
     <div class="card"><h3 id="how-model"><span data-icon="model"></span>Model</h3><p>LightGBM with 29 inputs a shelter can type in, plus two scores worked out on your device: one from the words of the description and one from the cover photo. AUC <b id="auc"></b> with a cover photo and <b id="auc-np"></b> without one.</p></div>
-    <div class="card"><h3 id="how-validation"><span data-icon="check"></span>Honest validation</h3><p>5-fold cross-validation grouped by rescuer, so no shelter is in both train and test, and the two scores are built inside each fold. Words added once the outcome is known, such as "adopted", are never read.</p></div>
+    <div class="card"><h3 id="how-validation"><span data-icon="check"></span>Honest validation</h3><p>5-fold cross-validation grouped by rescuer, with accounts that share a cover photo or a copied description kept in one fold. So no shelter is in both train and test, and the two scores are built inside each fold. Words added once the outcome is known, such as "adopted", are never read.</p></div>
     <div class="card"><h3 id="how-browser"><span data-icon="laptop"></span>Runs in your browser</h3><p>The risk model (400 trees, 238 KB) and the description model (2,000 words and word pairs, 53 KB) are scored by plain JavaScript, so the page is usable after about 0.3 MB of compressed downloads (0.8 MB uncompressed). The photo model, a small vision transformer, runs with ONNX Runtime Web. Model and runtime are about 26 MB, fetched only when you add photos and kept in the browser's cache.</p></div>
     <div class="card"><h3 id="how-private"><span data-icon="lock"></span>Private and free to run</h3><p>Nothing you type or upload is sent anywhere. Saved listings, demo gifts and Paw Quest activity stay in this browser until you press Reset demo; Copy and Share hand text to your clipboard or the app you choose. No account, no cookies, no tracking. No app server: static files only. Hosting cost: RM 0 on GitHub Pages.</p></div>
     <div class="card"><h3 id="how-suggestions"><span data-icon="search"></span>Honest suggestions</h3><p>Listings with more photos wait less, but comparing pets from the <i>same</i> shelter the gap almost vanishes (−9.2 pp raw, +0.1 pp within shelter). So Profile Doctor labels its tips as hypotheses, not promises.</p></div>

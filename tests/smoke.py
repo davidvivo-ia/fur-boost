@@ -48,10 +48,14 @@ async def run(browser, width, height, mobile):
 
     # Overview: numbers are filled from the model files.
     # Expected values are worked out here from the same files, so a retrained model does not need a new test.
-    meta, impact = [await page.evaluate("f => fetch('model/' + f).then(r => r.json())", f) for f in ('model_meta.json', 'impact.json')]
+    meta, impact, head = [await page.evaluate("f => fetch('model/' + f).then(r => r.json())", f) for f in ('model_meta.json', 'impact.json', 'headline.json')]
     reach, frac = impact['within']['20']
+    # The Overview and the calculator lead with the cross-validated figures of headline.json; impact.json is the first published run.
+    cv, locked = head['cross_validated'], head['locked']
     kpi = await text('#home-kpi')
-    check(f'{label}: overview shows AUC, reach, funds and cost', all(s in kpi for s in ['%.2f' % meta['auc'], '%.2f×' % impact['within_shelter_lift_20'], 'RM 485', 'RM 0']), kpi)
+    check(f'{label}: overview shows AUC, reach, funds and cost', all(s in kpi for s in ['(AUC %.2f)' % cv['auc']['value'], '%.2f on rescuers it never saw' % locked['auc']['value'], '%.2f×' % cv['reach20_x']['value'],
+                                                                                    '%.2f× on rescuers it never saw' % locked['reach20_x']['value'], 'RM 485', 'RM 0'])
+          and '%.2f×' % impact['within_shelter_lift_20'] not in kpi, kpi)
     check(f'{label}: overview introduces the top animal and lists 3 more', await page.locator('#home-top .row').count() == 3 and 'Meet ' in await text('#home-meet'))
     check(f'{label}: every pet has a drawn portrait', await page.locator('#home-top svg.portrait').count() == 3)
 
@@ -288,8 +292,11 @@ async def run(browser, width, height, mobile):
     # Impact and funds calculators.
     await page.click('nav button[data-tab=impact]')
     imp = await text('#imp-out')
-    long = 100 * impact['within_base_rate']; per = round(round(100 * frac) * 60 / (long * reach * 0.25))   # defaults: 100 animals, 20% budget, RM 60, 25%
-    check(f'{label}: impact shows the measured gain', '%.2f×' % impact['within_shelter_lift_20'] in imp and f'RM {per:,}' in imp, imp[:200])
+    # defaults: 100 animals, 20% budget, RM 60, 25%, evidence cross-validated (the first published reach rescaled to the cross-validated gain)
+    long = 100 * impact['within_base_rate']; scaled = reach * cv['reach20_x']['value'] / impact['within_shelter_lift_20']
+    per = round(round(100 * frac) * 60 / (long * scaled * 0.25))
+    check(f'{label}: impact shows the measured gain', '%.2f×' % cv['reach20_x']['value'] in imp.split('Three tests')[0] and f'RM {per:,}' in imp
+          and await page.input_value('#imp [name=v]') == 'cv', imp[:200])
     chart = await page.evaluate("({lines: document.querySelectorAll('#imp-chart path.line').length, rows: document.querySelectorAll('#imp-chart table tr').length, label: document.querySelector('#imp-chart svg').getAttribute('aria-label')})")
     old20 = round(100 * impact['within_oldest_first']['20'][0])
     check(f'{label}: the gain chart draws three rules and a table of the same numbers', chart['lines'] == 3 and chart['rows'] == 12 and f'{old20}% boosting the oldest' in chart['label'], str(chart))
@@ -436,12 +443,14 @@ async def regressions(browser, width, height, mobile):
 
     # One number per fact: the reach is the stored figure on every screen, and where two figures differ the page says why.
     page = await open_page(*size)
-    lift = '%.2f×' % impact['within_shelter_lift_20']
+    head = await page.evaluate("fetch('model/headline.json').then(r => r.json())")
+    lift = '%.2f×' % head['cross_validated']['reach20_x']['value']
     kpi = await page.inner_text('#home-kpi')
     await page.click('nav button[data-tab=impact]')
     imp, fun = await page.inner_text('#imp-out'), await page.inner_text('#fun-out')
     await page.click('nav button[data-tab=about]')
-    check(f'{label}: Overview, Impact and How it works show the same reach', lift in kpi and lift in imp and lift in await page.inner_text('#ladder'), f'{lift} | {kpi} | {imp[:200]}')
+    check(f'{label}: Overview, Impact and How it works show the same reach', lift in kpi and lift in imp.split('Three tests')[0] and lift in await page.inner_text('#headline tr.here')
+          and lift in await page.inner_text('#ladder-note'), f'{lift} | {kpi} | {imp[:200]}')
     median = 'RM %d' % round(funnel['net_to_shelters_rm'][1])
     check(f'{label}: the Overview and the funds calculator say which figure is the simulated median', median in kpi and 'typical month in our simulation' in kpi and 'RM 504' in fun
           and median in await page.inner_text('#fun-point') and 'median' in await page.inner_text('#fun-point'), fun[:300])

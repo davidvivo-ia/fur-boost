@@ -7,7 +7,7 @@
  * downloaded with visible progress and kept in the Cache API, so a later visit does not download it again. The
  * backbone file takes pixels from 0 to 1 and normalises them itself.
  */
-import {$, esc, icon} from './dom.js';
+import {$, esc, icon, plural} from './dom.js';
 
 const SIDE = 224;                      // the model reads a 224 x 224 crop
 const MAX_PHOTOS = 6;
@@ -337,12 +337,29 @@ export const swapSource = () => `Measured on ${swap.long_stay_score.three_plus.l
  * What the picker left out, in words: files that are not images, photos beyond the first MAX_PHOTOS, and files the
  * browser could not open. Empty when nothing was.
  */
-function skippedNote(notImages, extra, unread) {
+function skippedText(notImages, extra, unread) {
   const parts = [];
   if (notImages) parts.push(`${notImages === 1 ? '1 file is not an image and was' : `${notImages} files are not images and were`} left out.`);
   if (extra) parts.push(`Only the first ${MAX_PHOTOS} photos are scored; ${extra === 1 ? '1 more was' : `${extra} more were`} left out.`);
-  if (unread.length) parts.push(`${unread.map(esc).join(', ')} could not be opened by this browser and ${unread.length === 1 ? 'was' : 'were'} left out. Save HEIC photos as JPEG or PNG first.`);
-  return parts.length ? `<p class="wide skipped">${icon('alert')} ${parts.join(' ')}</p>` : '';
+  if (unread.length) parts.push(`${unread.join(', ')} could not be opened by this browser and ${unread.length === 1 ? 'was' : 'were'} left out. Save HEIC photos as JPEG or PNG first.`);
+  return parts.join(' ');
+}
+
+/** The same words as a paragraph of the picker. */
+const skippedNote = (...left) => (skippedText(...left) ? `<p class="wide skipped">${icon('alert')} ${esc(skippedText(...left))}</p>` : '');
+
+/**
+ * The one line a screen reader hears when the photos are scored: how many, and which one to lead with. Photos are
+ * numbered in the order they were added and named by their file, because the cards on screen are in cover order.
+ */
+function resultLine(added, {lead, current, clear}) {
+  const scored = `${plural(added.length, 'photo')} scored.`, named = photo => `photo ${added.indexOf(photo) + 1}, ${photo.name}`;
+  return !lead ? `${scored} None can be judged as a cover.`
+    : added.length < 2 ? `${scored} Add the listing's other photos to see which one should lead.`
+    : !current ? `${scored} Lead with ${named(lead)}. The photo you added first cannot be judged.`
+    : lead === current ? `${scored} Keep ${named(lead)}, as the cover.`
+    : !clear ? `${scored} ${named(lead).replace('p', 'P')} and photo 1 score almost the same, so either can lead.`
+    : `${scored} Lead with ${named(lead)}.`;
 }
 
 /**
@@ -375,7 +392,8 @@ export function initPhotoPicker(onCover, coverSwap) {
   swap = coverSwap;
   const out = $('#ph-out'), drop = $('label[for=ph-in]'), species = $('[name=Type]');
   $('#photo-tool > p').textContent = 'Add 2 to 6 photos of one pet, current cover first. The best cover is starred; nothing is uploaded.';
-  // Progress is announced through the page's #ph-status when it has one, otherwise through a node of the picker's own.
+  // Progress, the result and failures are announced through the page's #ph-status when it has one, otherwise through a node
+  // of the picker's own. #ph-out is no live region, so each of them is heard once.
   if (!$('#ph-status')) out.insertAdjacentHTML('afterend', '<p class="ph-live" id="ph-live" role="status"></p>');
   const status = $('#ph-status') ?? $('#ph-live');
   let starred = null;         // the photo the picker stars, whose species is compared with the form's
@@ -404,9 +422,12 @@ export function initPhotoPicker(onCover, coverSwap) {
 
   async function run(selection) {
     const token = ++runs, all = [...selection], images = all.filter(isPhotoFile), files = images.slice(0, MAX_PHOTOS), unread = [];
-    const skipped = () => skippedNote(all.length - images.length, images.length - files.length, unread);
+    const left = () => [all.length - images.length, images.length - files.length, unread], skipped = () => skippedNote(...left());
+    /** Says one line through the status node. The same words as last time are written again, so they are heard again. */
+    const say = text => { status.textContent = ''; status.textContent = text; };
     if (!files.length) {
       show(skipped());
+      say(skippedText(...left()));
       onCover(null);
       return;
     }
@@ -416,10 +437,10 @@ export function initPhotoPicker(onCover, coverSwap) {
     try {
       const added = await scorePhotos(files, {onProgress: progress, onSkip: name => unread.push(name), stale: () => token !== runs});
       if (token !== runs) return releasePhotos(added);
-      status.textContent = '';   // the result is read from #ph-out, which is a live region of its own
       sizeNote();
       if (!added.length) {
         show(`${skipped()}<p class="wide">Could not score any of these files, so the risk estimate does not use a cover photo.</p>`);
+        say(`No photo could be scored. ${skippedText(...left())}`);
         onCover(null);
         return;
       }
@@ -452,14 +473,15 @@ export function initPhotoPicker(onCover, coverSwap) {
           <p class="note">${esc(appealHead.note)}</p></details>`, added);
       starred = lead;
       speciesNote();
+      say([resultLine(added, {lead, current, clear}), skippedText(...left()), $('.ph-species', out).textContent].filter(Boolean).join(' '));
       onCover(lead ? {risk: lead.risk, name: lead.name} : null);
     } catch (error) {
       if (token !== runs) return;
       console.warn(error);
-      status.textContent = '';
       show(`${skipped()}<p class="wide ph-fail">${icon('alert')} ${failureText(error)} The risk estimate does not use a cover photo.</p>
         <p class="wide"><button type="button" class="ghost" id="ph-retry">Retry</button></p>`);
       $('#ph-retry').onclick = () => { $('#ph-in').focus(); run(all); };   // the button is about to go: focus moves to the file field
+      say(`${failureText(error)} The risk estimate does not use a cover photo. Press Retry to try again.`);
       onCover(null);
     }
   }

@@ -57,7 +57,8 @@ def phone(browser):
     defaults = {'Breed1': 307, 'Gender': 1, 'Color1': 1, 'MaturitySize': 2, 'FurLength': 1, 'Health': 1, 'Quantity': 1, 'State': 41326, 'videos': 0, 'rescuer_listings': 1, 'vacc_yes': 0}
     check('the folded fields and the optional essentials keep their defaults', all(form[k] == v for k, v in defaults.items()), str({k: form[k] for k in defaults}))
     words = page.evaluate("document.querySelector('#doctor').textContent")
-    check('"Listings by this shelter" reads "Your other listings on the site"', 'Your other listings on the site' in words and 'Listings by this shelter' not in words)
+    check('"Listings by this shelter" reads "How many pets you have listed on the site, counting this one"',
+          'How many pets you have listed on the site, counting this one' in words and 'Listings by this shelter' not in words and 'Your other listings' not in words)
     check('the pill says "Free in this demo", not "Premium for shelters"', 'Free in this demo' in page.inner_text('#doctor h2') and 'Premium for shelters' not in words)
     check('the A/B button is gone', page.locator('#ab').count() == 0 and 'A/B' not in page.inner_text('#doc-out'))
     check('the result card is not a live region; a one-line region stands beside it',

@@ -66,7 +66,8 @@ def phone(browser, problems):
     check('the other fields stay in a closed "More details"', not page.evaluate("document.querySelector('#more-details').open")
           and sorted(folded) == sorted(['Breed1', 'Gender', 'Color1', 'MaturitySize', 'FurLength', 'Health', 'Quantity', 'State', 'videos']), str(folded))
     hint = page.inner_text('#listings-hint')
-    check('the listings field is explained in one plain line tied to the field', page.is_visible('#listings-hint') and hint.count('.') <= 2 and 'Count this one too' in hint
+    check('the listings field is explained in one plain line tied to the field', page.is_visible('#listings-hint') and hint.count('.') <= 2 and hint == 'Count every pet you have ever listed there, adopted or not. A first listing is 1.'
+          and page.inner_text('label:has([name=rescuer_listings])').strip() == 'How many pets you have listed on the site, counting this one'
           and page.get_attribute('[name=rescuer_listings]', 'aria-describedby') == 'listings-hint', hint)
     check('the form has an accessible name', page.get_attribute('#pf', 'aria-label') == 'Listing to check')
     colours = page.evaluate("[...document.querySelectorAll('[name=Color1] option')].map(o => +o.value)")
@@ -133,7 +134,8 @@ def phone(browser, problems):
     page.focus(f'#sl-out [data-edit="{ids[2]}"]'); page.keyboard.press('Enter')
     name = by_id[ids[2]]['name']
     current = page.evaluate("[...document.querySelectorAll('#sl-out [aria-current=true]')].map(r => r.innerText)")
-    check('reopening a saved animal focuses a named form', focused(page) == '#pf' and page.get_attribute('#pf', 'aria-label') == f'Listing to check: editing {name}', focused(page))
+    check('reopening a saved animal focuses the first field of a named form, and a status line says which animal is open',
+          page.evaluate("document.activeElement === document.querySelector('#pf').elements.Type") and f'Editing {name}: saving updates this animal.' in page.inner_text('#save-msg') and page.get_attribute('#pf', 'aria-label') == f'Listing to check: editing {name}', focused(page))
     check('the open row carries aria-current and says so in words', len(current) == 1 and name in current[0] and 'open in the form' in current[0].lower(), str(current))
     page.focus('#save-as-new'); page.keyboard.press('Enter')
     check('"Save as a new animal" keeps the focus on the save button', focused(page) == '#save-listing' and page.locator('#sl-out [aria-current]').count() == 0
@@ -141,7 +143,8 @@ def phone(browser, problems):
 
     # Remove and Clear with the keyboard.
     page.focus(f'#sl-out [data-remove="{ids[0]}"]'); page.keyboard.press('Enter')
-    check('Remove moves the focus to the list heading, not to the page', len(stored(page)) == 4 and focused(page) == 'list heading', focused(page))
+    check('Remove moves the focus to Remove of the animal that took its place, not to the page', len(stored(page)) == 4
+          and focused(page) == 'data-remove=' + page.get_attribute('#sl-out [data-remove] >> nth=0', 'data-remove') and ids[0] not in focused(page), focused(page))
     page.focus('#sl-clear'); page.keyboard.press('Enter')
     asked = page.inner_text('#sl-out .confirm')
     check('"Clear the list" asks first, inside the page, with the focus on the safe answer', len(stored(page)) == 4 and 'Remove all 4 animals' in asked and focused(page) == '#sl-clear-no'
@@ -149,7 +152,7 @@ def phone(browser, problems):
     page.keyboard.press('Enter')
     check('"Keep the list" keeps it and returns the focus to "Clear the list"', len(stored(page)) == 4 and focused(page) == '#sl-clear' and page.locator('#sl-out .confirm').count() == 0, focused(page))
     page.keyboard.press('Enter'); page.focus('#sl-clear-yes'); page.keyboard.press('Enter')
-    check('"Yes, clear the list" empties it and moves the focus to the list heading', stored(page) == [] and 'No animals yet' in page.inner_text('#sl-out') and focused(page) == 'list heading', focused(page))
+    check('"Yes, clear the list" empties it and moves the focus to the save button, the way to start a new list', stored(page) == [] and 'No animals yet' in page.inner_text('#sl-out') and focused(page) == '#save-listing', focused(page))
     page.context.close()
 
     # A tampered listing (Type neither 1 nor 2) is dropped by the shape check; an older true/false follow-up is still read.

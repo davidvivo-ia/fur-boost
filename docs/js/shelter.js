@@ -22,7 +22,23 @@ const FORM_NAME = 'Listing to check';
 const OUTCOMES = [['waiting', 'Still waiting'], ['adopted', 'Adopted'], ['returned', 'Returned after adoption'], ['transferred', 'Transferred'], ['died', 'Died']];
 const FOCUS_KEYS = ['data-edit', 'data-outcome', 'data-remove', 'id'];   // what names a control of the list across a redraw
 
-let model, editingId = null;   // editingId: the saved animal now open in the form, or null for a new listing
+let model, sayTimer, editingId = null;   // editingId: the saved animal now open in the form, or null for a new listing
+
+/** "3 animals in your list." */
+const inList = total => `${total ? plural(total, 'animal') : 'No animals'} in your list.`;
+
+/**
+ * Says one line through #sl-status, the only live region of the list: what just happened and how long the list is now.
+ * The list itself is not a live region, so the line is heard once. The same words as last time are written afresh.
+ */
+function announce(text) {
+  const status = $('#sl-status');
+  if (!status) return;
+  clearTimeout(sayTimer);
+  if (status.textContent !== text) { status.textContent = text; return; }
+  status.textContent = '';
+  sayTimer = setTimeout(() => { status.textContent = text; }, 150);
+}
 
 const label = listing => listing.name.trim() || `Unnamed ${listing.Type === 1 ? 'dog' : 'cat'}`;
 
@@ -98,7 +114,8 @@ const clearControl = (total, asking) => (asking
 
 /**
  * Draws the list. The keyboard focus stays on the control it was on (the same control of the same animal); when
- * that control is gone, as after Remove, it moves to the heading of the list instead of falling to the page.
+ * that control is gone it moves to the heading of the list instead of falling to the page, and the caller then
+ * moves it to the control that comes next (see initShelterList).
  * @param {string} [message] what just happened, when it needs saying (a change that could not be stored)
  * @param {boolean} [askClear] true to ask whether the whole list should go; the focus moves to the safe answer
  */
@@ -152,13 +169,23 @@ function save(button) {
     list[at] = {...form, ...record};
     if (!store.set(KEY, list)) { failed(button); return; }
     button.innerHTML = `${icon('check')} Updated ${esc(label(list[at]))}`;
+    announce(`${label(list[at])} updated. ${inList(list.length)}`);
   } else {
     const listing = {...form, id: `${Date.now().toString(36)}-${list.length}`, savedAt: Date.now()};
-    if (list.some(kept => content(kept) === content(listing))) { button.innerHTML = `${icon('check')} Already in your list`; return; }
-    if (list.length >= MAX_ANIMALS) { button.textContent = `The list is full (${MAX_ANIMALS} animals)`; return; }
+    if (list.some(kept => content(kept) === content(listing))) {
+      button.innerHTML = `${icon('check')} Already in your list`;
+      announce(`${label(listing)} is already in your list, so nothing was added. ${inList(list.length)}`);
+      return;
+    }
+    if (list.length >= MAX_ANIMALS) {
+      button.textContent = `The list is full (${MAX_ANIMALS} animals)`;
+      announce(`The list is full, so ${label(listing)} was not saved. ${inList(list.length)}`);
+      return;
+    }
     list.push(listing);
     if (!store.set(KEY, list)) { failed(button); return; }
     button.innerHTML = `${icon('check')} Saved (${list.length} in your list)`;
+    announce(`${label(listing)} saved. ${inList(list.length)}`);
   }
   render();
 }
@@ -171,22 +198,37 @@ function reopen(id) {
   fillForm(listing, listing.photo_score === NO_PHOTO ? null : {risk: listing.photo_score, name: 'saved cover photo'});
   showSaveState();
   render();
+  // The first field takes the focus; #save-msg, a status line, has just said which animal is open and what saving does.
   const form = $('#pf');
-  form.tabIndex = -1;
-  form.focus({preventScroll: true});
+  form.elements.Type.focus({preventScroll: true});
   form.scrollIntoView({block: 'start'});
 }
 
-/** Stores a changed list and redraws; when the browser refuses, the list on screen stays as stored and says so. */
-function update(list) {
-  render(store.set(KEY, list) ? '' : STORAGE_FAILED);
+/**
+ * Stores a changed list, redraws and announces `said`; when the browser refuses, the list on screen stays as stored
+ * and says so, on screen and through the status line.
+ * @param {(total: number) => string} said what happened, given the new length of the list
+ */
+function update(list, said) {
+  const stored = store.set(KEY, list);
+  render(stored ? '' : STORAGE_FAILED);
   showSaveState();
+  announce(stored ? said(list.length) : STORAGE_FAILED);
 }
+
+/** Moves the keyboard focus to the first of these controls that is on the page; the heading of the list is the last resort. */
+const focusFirst = (...controls) => (controls.find(Boolean) ?? $('#shelter-list h3')).focus();
+
+/**
+ * Where a new list starts, for the focus once the list is empty and has no control left: the save button, or the
+ * first field of the form while the button is still hidden because nothing was typed yet.
+ */
+const startControl = () => ($('#save-listing').checkVisibility() ? $('#save-listing') : $('#pf').elements.Type);
 
 export function initShelterList(riskModel) {
   model = riskModel;
   const out = $('#sl-out');
-  $('#shelter-list h3').tabIndex = -1;   // the heading takes the focus when the control that had it is removed
+  $('#shelter-list h3').tabIndex = -1;   // takes the focus for a moment when the control that had it is removed
   $('#doc-out').addEventListener('click', e => {
     const button = e.target.closest('#save-listing');
     if (button) save(button);
@@ -195,6 +237,7 @@ export function initShelterList(riskModel) {
       showSaveState();
       render();
       $('#save-listing').focus();   // the link is gone: the button it changed is the next thing to press
+      announce('Saving now adds a new animal to your list.');
     }
   });
   onListingChange(({fresh}) => {
@@ -204,14 +247,32 @@ export function initShelterList(riskModel) {
   out.addEventListener('click', e => {
     const remove = e.target.closest('[data-remove]'), open = e.target.closest('[data-edit]');
     if (open) reopen(open.dataset.edit);
-    else if (remove) update(savedListings().filter(listing => listing.id !== remove.dataset.remove));
-    else if (e.target.closest('#sl-clear')) render('', true);
-    else if (e.target.closest('#sl-clear-yes')) update([]);
-    else if (e.target.closest('#sl-clear-no')) { render(); $('#sl-clear').focus(); }
+    else if (remove) {
+      const list = savedListings(), gone = list.find(listing => listing.id === remove.dataset.remove);
+      const at = [...out.querySelectorAll('[data-remove]')].indexOf(remove);
+      update(list.filter(listing => listing !== gone), total => `${gone ? label(gone) : 'Animal'} removed. ${inList(total)}`);
+      // The button is gone: Remove of the animal that took its place is next, or of the last one; with an empty list, where a new one starts.
+      const left = [...out.querySelectorAll('[data-remove]')];
+      focusFirst(left[Math.min(at, left.length - 1)], startControl());
+    } else if (e.target.closest('#sl-clear')) {
+      render('', true);
+      announce(`Remove all ${plural(savedListings().length, 'animal')} and their outcomes from this browser?`);
+    } else if (e.target.closest('#sl-clear-yes')) {
+      update([], () => `List cleared. ${inList(0)}`);
+      focusFirst($('#sl-clear'), startControl());
+    } else if (e.target.closest('#sl-clear-no')) {
+      render();
+      $('#sl-clear').focus();
+      announce(`List kept. ${inList(savedListings().length)}`);
+    }
   });
   out.addEventListener('change', e => {
     const {outcome: id} = e.target.dataset;
-    if (id !== undefined) update(savedListings().map(listing => (listing.id === id ? {...listing, outcome: e.target.value} : listing)));
+    if (id === undefined) return;
+    const list = savedListings().map(listing => (listing.id === id ? {...listing, outcome: e.target.value} : listing));
+    const changed = list.find(listing => listing.id === id), adopted = list.filter(listing => outcomeOf(listing) === 'adopted').length;
+    if (!changed) { render(); return; }
+    update(list, total => `Outcome for ${label(changed)}: ${OUTCOMES.find(([key]) => key === outcomeOf(changed))[1]}. ${adopted} of ${plural(total, 'saved animal')} adopted so far.`);
   });
   render();
 }

@@ -2,10 +2,13 @@
  * Impact tab: two calculators.
  *   1. What a boost budget achieves with and without the ranking. Who is reached is measured on held-out data,
  *      comparing animals inside the same shelter; how well a boost works is the visitor's assumption.
+ *      impact.json holds the first published run. The "Evidence" control rescales its gain to one of the stricter
+ *      tests of headline.json: every result of the calculator is linear in the share of long-stayers the ranking reaches.
  *   2. Funds raised per 1,000 monthly users, with the simulated range from train/funnel.py.
  */
 import {$, fieldNumber, fmt, plural, settleNumberFields} from './dom.js';
 import {lineChart} from './charts.js';
+import {loadHeadline} from './home.js';
 
 const BOOST_RM = 60;           // price of one boost in the funds calculator
 // Payment rails: what the shelter loses on each gift. FPX is a flat RM 1; a QR payment is 0.5% of the gift
@@ -18,6 +21,10 @@ const RAILS = {
 const MATCH_CAP_RM = 300;      // monthly cap of the corporate matching pool
 
 let impact, funnel;
+// The tests of the gain at a 20% budget the visitor can choose from, by the value of the Evidence control. Without
+// headline.json only the first published run (impact.json) is known.
+let evidence = {};
+
 
 const pct = share => `${Math.round(share * 100)}%`;
 
@@ -30,6 +37,22 @@ function liftAt(budget) {
   return budget === 20 ? impact.within_shelter_lift_20 : reach / boosted;
 }
 
+/** The Evidence control: a select at the end of the calculator's form, cross-validated by default. */
+function addEvidenceControl(h) {
+  const x = v => `${v.toFixed(2)}×`, range = m => `${x(m.ci95[0])} to ${x(m.ci95[1])}`;
+  const cv = h.cross_validated.reach20_x, lock = h.locked.reach20_x, first = impact.within_shelter_lift_20;
+  evidence = {
+    locked: {lift: lock.value, name: 'Cautious', tag: 'on rescuers it never saw'},
+    cv: {lift: cv.value, name: 'Cross-validated', tag: 'cross-validated'},
+    first: {lift: first, name: 'First published', tag: 'first published run'},
+  };
+  $('#imp').insertAdjacentHTML('beforeend', `<label>Evidence <select name="v">${Object.entries(evidence).map(([key, e]) =>
+    `<option value="${key}"${key === 'cv' ? ' selected' : ''}>${e.name} (${x(e.lift)})</option>`).join('')}</select></label>`);
+  evidence.note = `Three tests of the gain at a 20% budget. Cautious: ${x(lock.value)} (95% interval ${range(lock)}) on rescuers the model never saw. ` +
+    `Cross-validated: ${x(cv.value)} (${range(cv)}), with linked accounts kept together. First published run: ${x(first)}, with folds that split linked accounts and no fixed seed. ` +
+    'Only the 20% budget was tested the stricter ways. At other budgets the curve of the first published run is scaled by the same ratio.';
+}
+
 function renderImpact() {
   const form = $('#imp');
   const animals = fieldNumber(form.n), budget = +form.b.value, boostCost = fieldNumber(form.k);
@@ -38,7 +61,10 @@ function renderImpact() {
   $('#imp-e').textContent = pct(success);
 
   // impact.within[budget] = [share of long-stayers reached by the ranking, share of animals boosted]
-  const [reach, boosted] = impact.within[budget];
+  // The chosen test rescales the reach of the first published run by (its gain at 20%) / (the first published gain at 20%).
+  const chosen = evidence[form.v?.value] ?? {lift: impact.within_shelter_lift_20, tag: 'first published run'};
+  const scale = chosen.lift / impact.within_shelter_lift_20, [firstReach, boosted] = impact.within[budget], reach = firstReach * scale;
+  const measured = budget === 20 || scale === 1;
   const longStayers = animals * impact.within_base_rate, boosts = Math.round(animals * boosted);
   const withModel = longStayers * reach, atRandom = longStayers * boosted, spent = boosts * boostCost;
   const compareRow = (name, hit, cls) => `<div class="row"><span>${name}</span><div class="meter ${cls}"><i style="width:${hit / longStayers * 100}%"></i></div><span class="val">${hit.toFixed(1)}</span></div>`;
@@ -49,10 +75,11 @@ function renderImpact() {
     <div class="compare" role="img" aria-label="Long-stayers reached: ${atRandom.toFixed(1)} with random choice, ${withModel.toFixed(1)} with the Fur Boost ranking, out of ${longStayers.toFixed(0)}">${compareRow('Random choice', atRandom, 'ctx')}${compareRow('Fur Boost ranking', withModel, '')}</div>
     <p class="note">Long-stayers reached. Each track is all ${longStayers.toFixed(0)} expected long-stayers.</p>
     <div class="stats">
-      <div class="stat"><b>${liftAt(budget).toFixed(2)}×</b><span>more long-stayers reached with the same money</span><small><span class="tag m">Measured</span></small></div>
+      <div class="stat"><b>${(liftAt(budget) * scale).toFixed(2)}×</b><span>more long-stayers reached with the same money</span><small><span class="tag${measured ? ' m">Measured' : '">Scaled'}</span> ${chosen.tag}</small></div>
       <div class="stat"><b>RM ${fmt(spent / (withModel * success))}</b><span>per extra adoption with Fur Boost</span><small>RM ${fmt(spent / (atRandom * success))} when picked at random</small></div>
       <div class="stat"><b>${fmt(withModel * success * daysSaved)}</b><span>shelter days saved</span><small>${fmt(atRandom * success * daysSaved)} when picked at random</small></div>
     </div>
+    <p class="note" id="imp-ev">${evidence.note ?? 'The stricter tests could not be loaded. This is the first published run, with folds that split linked accounts and no fixed seed.'}</p>
     <details><summary>See the numbers as a table</summary><div class="scroll"><table><caption class="sr">Random choice against the Fur Boost ranking</caption><tr><th scope="col">Who gets the boosts</th><th scope="col" class="num">Long-stayers reached</th><th scope="col" class="num">Extra adoptions</th><th scope="col" class="num">Shelter days saved</th><th scope="col" class="num">Care cost saved</th></tr>${tableRow('Random choice', atRandom)}${tableRow('Fur Boost ranking', withModel)}</table></div></details>`;
   renderGainChart(budget);
 }
@@ -115,7 +142,7 @@ function renderAllocation() {
   $('#alloc').innerHTML = rules.map(([name, share], i) =>
     `<div class="row"><span>${name}</span><div class="meter${i ? ' ctx' : ''}"><i style="width:${share / top * 100}%"></i></div><span class="val">RM ${Math.round(1000 * share)}</span></div>`).join('');
   const [[, model], , , , [, random]] = rules;
-  $('#alloc-note').textContent = `Replayed on ${fmt(impact.pets)} held-out listings in ${fmt(impact.shelters)} shelters: each shelter boosts one animal in five. ` +
+  $('#alloc-note').textContent = `Replayed on ${fmt(impact.pets)} held-out listings in ${fmt(impact.shelters)} shelters (first published run): each shelter boosts one animal in five. ` +
     `Of every RM 1,000, RM ${Math.round(1000 * model)} reach an animal that really waited more than 100 days when the ranking chooses, against RM ${Math.round(1000 * random)} at random. ` +
     'The rest is not lost, it helps an animal that would have found a home anyway.';
 }
@@ -125,12 +152,15 @@ export function initImpact(impactData, funnelData) {
   impact = impactData;
   funnel = funnelData;
   $('#imp-n').textContent = `${fmt(impact.shelters)} shelters, ${fmt(impact.pets)} pets`;
-  $('#imp-np').textContent = `With no photos the 20% budget still reaches ${impact.within_shelter_lift_20_no_photo.toFixed(2)}× more than random choice.`;
+  $('#imp-np').textContent = `With no photos the 20% budget still reaches ${impact.within_shelter_lift_20_no_photo.toFixed(2)}× more than random choice (first published run).`;
   $('#imp').addEventListener('input', renderImpact);
   $('#fun').addEventListener('input', renderFunds);
   settleNumberFields($('#imp'));
   settleNumberFields($('#fun'));
-  renderImpact();
   renderFunds();
   renderAllocation();
+  loadHeadline().then(h => {
+    if (h) addEvidenceControl(h);
+    renderImpact();
+  });
 }

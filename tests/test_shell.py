@@ -84,7 +84,7 @@ with sync_playwright() as p:
     cv, lock = head['cross_validated'], head['locked']
     tested = lambda r: [between(r['auc'], auc), between(r['same_shelter_auc'], auc), between(r['brier'], auc), between(r['reach20_x'], times)]
     check('headline: the cross-validated row equals the file, with its intervals',
-          rows[2][0] == '5-fold, rescuers kept apart' and rows[2][1:5] == tested(cv), rows[2])
+          rows[2][0] == '5-fold, linked rescuers kept together' and rows[2][1:5] == tested(cv), rows[2])
     check('headline: the locked-rescuers row equals the file, with its intervals',
           rows[3][0] == 'One rescuer in five locked away, scored once' and rows[3][1:5] == tested(lock), rows[3])
     simpler = head['baselines'][:-1]
@@ -105,9 +105,13 @@ with sync_playwright() as p:
           f"uncertain because only {lock['shelters_10plus']} shelters of 10+ listings" in note and lock['shelters_10plus'] == 37, note)
     check('note: a plain logistic regression gets most of the way, with the gap and its interval',
           f"A plain logistic regression on the 29 form inputs gets most of the way: AUC {auc(logistic['auc'])}, so the app model adds {between(logistic['app_minus_this_auc'], auc)}" in note, note)
-    check('note: the published figure is the cross-validated one and the lock is a check, not a pre-registration',
-          'The published 0.784 is the cross-validated figure, not the locked one.' in note and 'not a pre-registration' in note
-          and page.text_content('#auc') == '0.784', note)
+    first = head['published_check']['model_meta_json']
+    old, hidden = head['cv_rescuer_folds_as_first_published'], next(b for b in head['baselines'] if 'photo hidden' in b['model'])
+    check('note: the first published figures are named as such, with why they were replaced, and the lock is a check, not a pre-registration',
+          f"The first published run gave AUC {auc(first['auc'])}, same-shelter AUC {auc(first['same_shelter_auc'])} and a reach of {times(first['reach20_x'])}. Its folds were grouped by rescuer only, "
+          f"so {count(old['listings_in_linked_groups_that_straddle_folds'])} listings sat in {old['linked_groups_that_straddle_folds']} groups of linked accounts that fell on both sides of a fold, and it set no seed." in note
+          and auc(first['auc']) == '0.784' and 'not a pre-registration' in note
+          and page.text_content('#auc') == auc(cv['auc']['value']) == '0.779' and page.text_content('#auc-np') == auc(hidden['auc']), note)
 
     # The fairness table and its note.
     rows, note, fair = rows_of(page, 'fair'), page.text_content('#fair-note'), head['fairness']
@@ -269,7 +273,8 @@ with sync_playwright() as p:
           'could not be loaded' in page.text_content('#headline-note') and page.locator('#headline tr').count() == 0 and page.locator('#fair tr').count() == 0)
     check('headline.json missing: the app starts and every other part fills',
           page.is_hidden('#load-error') and page.locator('.screen-error').count() == 0 and not page.errors and page.locator('#ladder tr').count() == 5
-          and page.locator('#levers tr').count() > 1 and page.locator('#home-kpi .stat').count() == 4 and page.text_content('#auc') == '0.784', page.errors)
+          and page.locator('#levers tr').count() > 1 and page.locator('#home-kpi .stat').count() == 4 and page.text_content('#auc') == '0.784 (first published run)'
+          and page.text_content('#home-kpi').lower().count('first published run') == 2, page.errors)
     page.context.close()
     browser.close()
 

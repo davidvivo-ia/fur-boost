@@ -3,16 +3,34 @@ import {$, agedPhrase, ageText, avatar, chip, esc, fmt, stat} from './dom.js';
 import {portrait} from './portrait.js';
 import {resetControl} from './reset.js';
 
+let headline;
+/**
+ * model/headline.json, the stricter evaluation, fetched once for the Overview tiles and the Impact calculator.
+ * Resolves to null when the file cannot be read: both then fall back to the first published run and say so.
+ */
+export const loadHeadline = () => headline ??= fetch('model/headline.json')
+  .then(response => response.ok ? response.json() : null).catch(() => null);
+
+/**
+ * The two model tiles lead with the cross-validated figures of headline.json (linked accounts kept together) and give the
+ * figure on the locked rescuers in the small line. meta and impact hold the first published run, used only as a labelled fallback.
+ */
 export function renderHomeNumbers({meta}, impact, funnel) {
   const [low, median, high] = funnel.net_to_shelters_rm;
   $('#k-base').textContent = `${Math.round(impact.base_rate * 100)}%`;
-  const timesIn100 = Math.round(meta.auc * 100);   // AUC: how often a long-stayer is ranked above an animal that is not one
-  $('#home-kpi').innerHTML =
-    stat(`${timesIn100} in 100`, `The model ranks a true long-stayer above another animal ${timesIn100} times in 100`,
-      `50 is a coin toss. Validated by rescuer, reading form, text and cover photo (AUC ${meta.auc.toFixed(2)})`) +
-    stat(`${impact.within_shelter_lift_20.toFixed(2)}×`, 'more long-stayers reached', 'same budget, inside the same shelter') +
-    stat(`RM ${fmt(median)}`, 'to shelters per 1,000 monthly users', `typical month in our simulation, range RM ${fmt(low)} to ${fmt(high)}`) +
-    stat('RM 0', 'hosting and AI running cost', 'everything runs in the browser');
+  loadHeadline().then(h => {
+    const cv = h?.cross_validated, lock = h?.locked;
+    const aucValue = cv ? cv.auc.value : meta.auc, reach = cv ? cv.reach20_x.value : impact.within_shelter_lift_20;
+    const timesIn100 = Math.round(aucValue * 100);   // AUC: how often a long-stayer is ranked above an animal that is not one
+    $('#home-kpi').innerHTML =
+      stat(`${timesIn100} in 100`, `The model ranks a true long-stayer above another animal ${timesIn100} times in 100`,
+        cv ? `50 is a coin toss. Cross-checked with linked accounts kept together (AUC ${aucValue.toFixed(2)}). ${lock.auc.value.toFixed(2)} on rescuers it never saw`
+          : `50 is a coin toss. First published run, validated by rescuer (AUC ${aucValue.toFixed(2)})`) +
+      stat(`${reach.toFixed(2)}×`, 'more long-stayers reached',
+        cv ? `same budget, inside the same shelter. ${lock.reach20_x.value.toFixed(2)}× on rescuers it never saw` : 'same budget, inside the same shelter (first published run)') +
+      stat(`RM ${fmt(median)}`, 'to shelters per 1,000 monthly users', `typical month in our simulation, range RM ${fmt(low)} to ${fmt(high)}`) +
+      stat('RM 0', 'hosting and AI running cost', 'everything runs in the browser');
+  });
 }
 
 /**

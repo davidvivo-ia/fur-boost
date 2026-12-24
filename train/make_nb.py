@@ -83,11 +83,11 @@ md(f"""
 
 | Figure, for the app model | Value | 95% interval |
 |---|---|---|
-| AUC in cross-validation: 5 folds grouped by rescuer, {HCV['listings']:,} listings | {HCV['auc']['value']:.3f} | {iv(HCV['auc'])} |
+| AUC in cross-validation: 5 folds grouped by rescuer, linked accounts kept in one fold, {HCV['listings']:,} listings | {HCV['auc']['value']:.3f} | {iv(HCV['auc'])} |
 | AUC on locked rescuers: one rescuer in five set aside and scored once, {HLK['listings']:,} listings | {HLK['auc']['value']:.3f} | {iv(HLK['auc'])} |
 | Long-stayers reached inside a shelter with a 20% budget, as a multiple of random choice ({HCV['shelters_10plus']} shelters with 10 or more listings) | {HCV['reach20_x']['value']:.2f}× | {iv(HCV['reach20_x'], '%.2f')} |
 
-These three figures are stored ones, from `train/headline.py` (`docs/model/headline.json`). That script refits the app model with a fixed seed, and its intervals resample whole rescuers {H['settings']['resamples']:,} times. The model the app ships was trained with no seed set and reads AUC {R_APP['auc']:.3f} and {R_APP['reach20']:.2f}× ({WI['interval_95']['reach20'][0]:.2f} to {WI['interval_95']['reach20'][1]:.2f} when whole shelters are resampled, `docs/model/within.json`). On the locked rescuers the reach is {HLK['reach20_x']['value']:.2f}× ({iv(HLK['reach20_x'], '%.2f')}).
+These three figures are stored ones, from `train/headline.py` (`docs/model/headline.json`). That script refits the app model with a fixed seed and keeps rescuer accounts that share a cover photo or a copied description in the same fold; its intervals resample whole rescuers {H['settings']['resamples']:,} times. The model the app ships was trained with no seed set, on folds grouped by rescuer only, and reads AUC {R_APP['auc']:.3f} and {R_APP['reach20']:.2f}× ({WI['interval_95']['reach20'][0]:.2f} to {WI['interval_95']['reach20'][1]:.2f} when whole shelters are resampled, `docs/model/within.json`). On the locked rescuers the reach is {HLK['reach20_x']['value']:.2f}× ({iv(HLK['reach20_x'], '%.2f')}).
 
 **Run time and inputs.** About 25 minutes on a Kaggle CPU. Inputs: the competition data (the PetFinder.my adoption table and the Pawpularity table) and two embedding outputs, from the notebooks [what the cover photo tells us]({KAGGLE_COVER}) and [every photo, six image networks]({KAGGLE_VIEWS}). Without the embeddings the notebook still runs and each cell says what it skipped.
 
@@ -129,7 +129,7 @@ md(f"""
 **What is seeded.**
 - *Splits.* The five folds grouped by rescuer (`GroupKFold`) involve no random draw. The random folds of the careless test in section 3 and the Pawpularity folds of section 8 use seed 0; the two extra splits of the full model use seeds 1 and 2.
 - *Models.* The LightGBM models of this notebook and of the scripts it runs set no `random_state`. LightGBM then uses its built-in default seeds, so a rerun on the same version repeats the figures: `train/headline.py` reran the app model that way and the largest gap to the published figures was {H['published_check']['largest_gap_to_model_meta']:.0e}. CatBoost in the full model uses seed 0, the text components (SVD) seed 0.
-- *Stored intervals.* `train/headline.py` sets LightGBM's `random_state` to {H['settings']['seed']} and resamples rescuers with seed {H['settings']['seed']}, which is why its AUC ({HCV['auc']['value']:.4f}) differs slightly from the shipped model's ({R_APP['auc']:.4f}).
+- *Stored intervals.* `train/headline.py` sets LightGBM's `random_state` to {H['settings']['seed']} and resamples rescuers with seed {H['settings']['seed']}. Its folds also keep rescuer accounts that share a cover photo or a copied description together, which is the main reason its AUC ({HCV['auc']['value']:.4f}) is lower than the shipped model's ({R_APP['auc']:.4f}): on folds grouped by rescuer only, the seeded run reads {H['cv_rescuer_folds_as_first_published']['auc']['value']:.4f}.
 - *Other random draws.* Tie-breaks in the budget replays (seeds 0 and 1), the permutation test of section 11 (seed 0, {LVJ['fee']['robustness']['permutations']:,} shuffles), the bot simulation (seed 7) and the funds simulation (seed 11).
 - *Not controlled.* The number of CPU threads and the library versions of the Kaggle image.
 """)
@@ -239,9 +239,9 @@ plt.title('Calibration by decile (out of fold)'); plt.show()
 """)
 md("""
 ### Baselines: how much of this does a simple model get?
-A score means little without the simplest things it could be compared with. The table is stored: `train/headline.py` scored each baseline out of fold on the same five rescuer-grouped folds. The last two rows are the app model of section 4.
+A score means little without the simplest things it could be compared with. The table is stored: `train/headline.py` scored each baseline out of fold on the same five folds, grouped by rescuer with accounts that share a cover photo or a copied description kept together. That is stricter than the folds of the live cells, so the form-only LightGBM row reads a little lower here than in the cell above. The last two rows are the app model of section 4.
 """)
-code(stored('BASELINES', 'headline', 'baseline table for the long-stay target, every model out of fold on the same 5 rescuer-grouped folds (script: train/headline.py).',
+code(stored('BASELINES', 'headline', 'baseline table for the long-stay target, every model out of fold on the same 5 folds, grouped by rescuer with linked accounts kept together (script: train/headline.py).',
             HEADLINE_WHY, HEADLINE_HOW, pick=lambda h: h['baselines']) + """
 
 bl_gap = lambda b: '%.3f (%.3f to %.3f)' % (b['app_minus_this_auc']['value'], *b['app_minus_this_auc']['ci95']) if b.get('app_minus_this_auc', {}).get('value') else ''
@@ -390,7 +390,7 @@ display(pd.DataFrame([(n, lk_fmt(cvr[k], f), lk_fmt(lkr[k], f)) for n, k, f in L
                         ('Listings scored', '%d' % cvr['listings'], '%d' % lkr['listings']), ('Rescuers', '%d' % cvr['rescuers'], '%d' % lkr['rescuers']),
                         ('Shelters with 10 or more listings', '%d' % cvr['shelters_10plus'], '%d' % lkr['shelters_10plus']),
                         ('Share that waited 100+ days', '%.1f%%' % (100 * cvr['long_stay_rate']), '%.1f%%' % (100 * lkr['long_stay_rate']))],
-                     columns=['Stored figure (95% interval)', 'Cross-validation, 5 folds grouped by rescuer', 'Locked rescuers, scored once']).set_index('Stored figure (95% interval)'))
+                     columns=['Stored figure (95% interval)', 'Cross-validation, 5 folds grouped by rescuer (linked accounts together)', 'Locked rescuers, scored once']).set_index('Stored figure (95% interval)'))
 display(Markdown(f'''**Reading these stored figures.**
 - **The model is weaker on the locked rescuers.** AUC {lkr['auc']['value']:.3f} against {cvr['auc']['value']:.3f} in cross-validation, and the reach with a 20% budget is {lkr['reach20_x']['value']:.2f}× against {cvr['reach20_x']['value']:.2f}×. The intervals overlap, so the size of the drop is not settled, but every locked figure is the lower one.
 - **The same-shelter figure is uncertain.** It is {lkr['same_shelter_auc']['value']:.3f} with an interval from {lkr['same_shelter_auc']['ci95'][0]:.3f} to {lkr['same_shelter_auc']['ci95'][1]:.3f}: only {lkr['shelters_10plus']} locked shelters have 10 or more listings ({lkr['listings_in_shelters_10plus']:,} listings), against {cvr['shelters_10plus']} in cross-validation.
@@ -952,11 +952,13 @@ md("## B. Export of the form-only model (ONNX)\nKept as the baseline. The model 
 code("""
 # LIVE: exports the form-only model m_all (fitted in section 7) to ONNX and checks the exported scores against LightGBM
 try:
+    warnings.filterwarnings('ignore', message='Since version 1.10, it is not needed to import enable_iterative_imputer')   # scikit-learn 1.10 notice, raised by the converter's import
     import onnxmltools, onnxruntime as ort
     from onnxmltools.convert.common.data_types import FloatTensorType
     onx = onnxmltools.convert_lightgbm(m_all, initial_types=[('x', FloatTensorType([None, len(COLS)]))], zipmap=False, target_opset=15)
     open('longstay.onnx', 'wb').write(onx.SerializeToString())
-    s = ort.InferenceSession('longstay.onnx')
+    quiet = ort.SessionOptions(); quiet.log_severity_level = 3    # errors only: the converter declares the label output with length 1, and ONNX Runtime notes that a batch of 500 is longer
+    s = ort.InferenceSession('longstay.onnx', quiet)
     diff = np.abs(s.run(None, {'x': X.values[:500]})[1][:, 1] - m_all.predict_proba(X.iloc[:500])[:, 1]).max()
     print('ONNX size %.0f KB, max difference vs LightGBM %.1e' % (os.path.getsize('longstay.onnx') / 1024, diff))
 except ImportError:

@@ -52,7 +52,7 @@ const CARE_FIELDS = ['vacc_yes', 'deworm_yes', 'steril_yes'];
 const MAX_LENGTH = {name: 60, desc: 5000};   // characters; longer text is cut when typed, pasted or read from storage
 
 /** The words of this screen for a part of the listing the model names differently. */
-const PART_LABELS = {'Listings by this shelter': 'Your other listings on the site'};
+const PART_LABELS = {'Listings by this shelter': 'How many pets you have listed on the site'};
 
 const COPY_LINE = 34;      // characters that fit on one line of the copy box on a 360px screen
 const RENDER_DELAY = 80;   // ms without typing before the result is redrawn
@@ -146,9 +146,9 @@ function arrangeForm() {
   more.innerHTML = `<summary>More details (optional)</summary>
     <p class="note">Breed, colour, size, health, state and more. Until you change one, the estimate uses the starting value shown here.</p>`;
   labelOf('Fee').firstChild.textContent = 'Adoption fee (RM) ';
-  labelOf('rescuer_listings').firstChild.textContent = 'Your other listings on the site ';
+  labelOf('rescuer_listings').firstChild.textContent = 'How many pets you have listed on the site, counting this one ';
   listings.className = 'field';
-  listings.innerHTML = '<p class="note" id="listings-hint">Animals you have listed on the adoption site. Count this one too, so a first listing is 1.</p>';
+  listings.innerHTML = '<p class="note" id="listings-hint">Count every pet you have ever listed there, adopted or not. A first listing is 1.</p>';
   form.elements.rescuer_listings.setAttribute('aria-describedby', 'listings-hint');
   listings.prepend(labelOf('rescuer_listings'));
   care.className = 'wide care';

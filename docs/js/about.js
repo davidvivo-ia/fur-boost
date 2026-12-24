@@ -4,11 +4,19 @@ import {lineChart} from './charts.js';
 
 const auc = value => value.toFixed(3);
 
-function renderCalibration({meta}) {
+/** Words that mark a figure of the older run (model_meta.json, impact.json, within.json, ladder.json) wherever one is shown. */
+const FIRST = 'first published run';
+
+/**
+ * The Model card quotes the cross-validated AUC of headline.json, with the cover photo and with the photo hidden. Without
+ * that file it shows the first published figures and says so. The calibration chart is drawn from the first published scores.
+ */
+function renderCalibration({meta}, h) {
   const {pred, obs} = meta.calibration, middle = pred.length >> 1, last = pred.length - 1;
-  $('#auc').textContent = auc(meta.auc);
-  $('#auc-np').textContent = auc(meta.auc_no_photo);
-  $('#cal').textContent = `predicted ${pred[middle].toFixed(2)} → observed ${obs[middle].toFixed(2)} in a middle tenth, ${pred[last].toFixed(2)} → ${obs[last].toFixed(2)} in the riskiest tenth`;
+  const hidden = h?.baselines.find(b => b.model.includes('photo hidden'));
+  $('#auc').textContent = h ? auc(h.cross_validated.auc.value) : `${auc(meta.auc)} (${FIRST})`;
+  $('#auc-np').textContent = h && hidden ? auc(hidden.auc) : `${auc(meta.auc_no_photo)} (${FIRST})`;
+  $('#cal').textContent = `(scores of the ${FIRST}) predicted ${pred[middle].toFixed(2)} → observed ${obs[middle].toFixed(2)} in a middle tenth, ${pred[last].toFixed(2)} → ${obs[last].toFixed(2)} in the riskiest tenth`;
   const percent = v => `${Math.round(v)}%`;
   lineChart($('#cal-chart'), {
     series: [
@@ -30,20 +38,22 @@ function renderCalibration({meta}) {
 function renderHeadline(h) {
   const x = v => `${v.toFixed(2)}×`, pct = v => `${Math.round(100 * v)}%`, count = n => n.toLocaleString('en-US');
   const range = ([low, high], f) => `${f(low)} to ${f(high)}`, withRange = (m, f) => `<span>${f(m.value)} <span class="ci">(${range(m.ci95, f)})</span></span>`;
-  const cv = h.cross_validated, lock = h.locked, cells = values => values.map(v => `<td class="num">${v}</td>`).join('');
+  const cv = h.cross_validated, lock = h.locked, published = h.published_check.model_meta_json, cells = values => values.map(v => `<td class="num">${v}</td>`).join('');
   const tested = (label, r, gap, cls = '') => `<tr${cls}><td>${label}</td>${cells([withRange(r.auc, auc), withRange(r.same_shelter_auc, auc), withRange(r.brier, auc), withRange(r.reach20_x, x), gap])}</tr>`;
   const baseline = b => `<tr><td>${esc(b.model)}</td>${cells([auc(b.auc), auc(b.same_shelter_auc), auc(b.brier), x(b.reach20_x), b.app_minus_this_auc ? withRange(b.app_minus_this_auc, auc) : 'cannot rank'])}</tr>`;
   $('#headline').innerHTML = '<tr><th>Model and test</th><th class="num">AUC</th><th class="num">Same-shelter AUC</th><th class="num">Brier score (lower is better)</th><th class="num">Reach, 20% budget</th><th class="num">App model\'s AUC minus this one</th></tr>' +
     '<tr class="group"><th colspan="6" scope="rowgroup">The app model, tested two ways (95% interval in brackets)</th></tr>' +
-    tested('<b>5-fold, rescuers kept apart</b>', cv, 'the app model itself', ' class="here"') +
+    tested('<b>5-fold, linked rescuers kept together</b>', cv, 'the app model itself', ' class="here"') +
     tested('One rescuer in five locked away, scored once', lock, 'another test, no gap taken') +
     '<tr class="group"><th colspan="6" scope="rowgroup">Simpler models on the same 5 folds</th></tr>' + h.baselines.slice(0, -1).map(baseline).join('');
   const logistic = h.baselines.find(b => b.model.includes('one-hot'));
+  const straddle = h.cv_rescuer_folds_as_first_published;
   $('#headline-note').textContent = `On the locked rescuers the model is weaker: AUC ${auc(lock.auc.value)} (95% interval ${range(lock.auc.ci95, auc)}) against ${auc(cv.auc.value)} cross-validated, ` +
     `same-shelter AUC ${auc(lock.same_shelter_auc.value)} (${range(lock.same_shelter_auc.ci95, auc)}) against ${auc(cv.same_shelter_auc.value)}, and a reach of ${x(lock.reach20_x.value)} (${range(lock.reach20_x.ci95, x)}) against ${x(cv.reach20_x.value)}. ` +
     `The same-shelter figure on the locked rescuers is uncertain because only ${lock.shelters_10plus} shelters of 10+ listings fall in that fifth. ` +
     `A plain logistic regression on the 29 form inputs gets most of the way: AUC ${auc(logistic.auc)}, so the app model adds ${auc(logistic.app_minus_this_auc.value)} (${range(logistic.app_minus_this_auc.ci95, auc)}). ` +
-    `The published ${auc(h.published_check.model_meta_json.auc)} is the cross-validated figure, not the locked one. ` +
+    `The ${FIRST} gave AUC ${auc(published.auc)}, same-shelter AUC ${auc(published.same_shelter_auc)} and a reach of ${x(published.reach20_x)}. Its folds were grouped by rescuer only, so ${count(straddle.listings_in_linked_groups_that_straddle_folds)} listings sat in ` +
+    `${straddle.linked_groups_that_straddle_folds} groups of linked accounts that fell on both sides of a fold, and it set no seed. The first row keeps linked accounts together, fixes the seed and replaces it. ` +
     'The lock was set aside after the model had been designed, so it is a check, not a pre-registration. Intervals: whole rescuers resampled.';
 
   const fair = h.fairness, groups = fair.subgroups, first = groups.filter(g => g.split === groups[0].split), total = key => first.reduce((sum, g) => sum + g[key], 0);
@@ -64,16 +74,18 @@ function renderHeadline(h) {
 }
 
 /** The measured steps from the form-only model to the full offline model (train/full_model.py writes ladder.json). */
-function renderLadder({meta}, ladder) {
+function renderLadder({meta}, ladder, h) {
   const app = meta.results['form + text + cover photo'], full = ladder.ladder.at(-1), splits = Object.values(ladder.summary).at(-1);
   const history = Object.values(ladder.history).map(v => v.auc).sort();
   const row = (name, r, cls = '') => `<tr${cls}><td>${name}</td><td class="num">${auc(r.auc)}</td><td class="num">${auc(r.within_auc)}</td><td class="num">${r.reach20.toFixed(2)}×</td></tr>`;
-  $('#ladder').innerHTML = '<tr><th>Model</th><th class="num">AUC</th><th class="num">Same-shelter AUC</th><th class="num">Reach, 20% budget</th></tr>' +
+  $('#ladder').innerHTML = `<tr><th>Model (every row: ${FIRST})</th>` + '<th class="num">AUC</th><th class="num">Same-shelter AUC</th><th class="num">Reach, 20% budget</th></tr>' +
     row('Form only (29 inputs)', meta.results['form only (version 1)'] || ladder.ladder[0]) +
-    row('<b>This app</b>: form + description + cover photo, scored in your browser', app, ' class="here"') +
+    row(`<b>This app</b>, ${FIRST}: form + description + cover photo, scored in your browser`, app, ' class="here"') +
     row('Full model, offline: a large image network on every photo, shelter profile, two boosted models', full) +
     `<tr><td>Scenario: the platform adds how each rescuer's other listings ended</td><td class="num">${history[0].toFixed(2)} to ${history[1].toFixed(2)}</td><td class="num">no gain</td><td class="num">no gain</td></tr>`;
-  $('#ladder-note').textContent = 'Every number comes from 5-fold cross-validation grouped by rescuer. Same-shelter AUC compares only animals of the same shelter, which is what a shelter\'s ranking needs. ' +
+  $('#ladder-note').textContent = `Every number in this table comes from the ${FIRST}: 5 folds grouped by rescuer only, with no fixed seed. ` +
+    (h ? `Tested with linked accounts kept together, this app scores AUC ${auc(h.cross_validated.auc.value)}, same-shelter AUC ${auc(h.cross_validated.same_shelter_auc.value)} and a reach of ${h.cross_validated.reach20_x.value.toFixed(2)}×: see the headline table above. ` : '') +
+    'Same-shelter AUC compares only animals of the same shelter, which is what a shelter\'s ranking needs. ' +
     `Split three different ways, the full model averages AUC ${auc(splits.auc.mean)} (${auc(splits.auc.min)} to ${auc(splits.auc.max)}). ` +
     'Its image network can read, so a separate test checked that it is not reading words such as "ADOPTED" written on photos: only 95 of 58,311 photos carry any. ' +
     'The last row is a scenario, not a test: the data has no dates, so each rescuer\'s listings were split at random into two halves and a pet saw only how the other half ended. ' +
@@ -81,22 +93,24 @@ function renderLadder({meta}, ladder) {
 }
 
 /** How much the same-shelter numbers rest on a few shelters: weights, shelter bootstrap, without the five largest (train/within.py). */
-function renderWithin(w) {
+function renderWithin(w, h) {
   const p = w.point, ci = w.interval_95, d5 = w.without_five_largest, rm = v => `RM ${Math.round(1000 * v)}`, x = v => `${v.toFixed(2)}×`;
   const row = (label, key, f) => `<tr><td>${label}</td><td class="num">${f(p[key])}</td><td class="num">${f(ci[key][0])} to ${f(ci[key][1])}</td><td class="num">${f(d5[key])}</td></tr>`;
-  $('#within').innerHTML = '<tr><th scope="col">Inside the same shelter</th><th scope="col" class="num">App model</th><th scope="col" class="num">95% interval, whole shelters resampled</th><th scope="col" class="num">Without the five largest shelters</th></tr>' +
-    row('<b>Same-shelter AUC as published</b>: every pair counts once', 'within_auc', auc).replace('<tr>', '<tr class="here">') +
+  $('#within').innerHTML = '<tr><th scope="col">Inside the same shelter</th><th scope="col" class="num">App model, first published run</th><th scope="col" class="num">95% interval, whole shelters resampled</th><th scope="col" class="num">Without the five largest shelters</th></tr>' +
+    row('<b>Same-shelter AUC, first published run</b>: every pair counts once', 'within_auc', auc).replace('<tr>', '<tr class="here">') +
     row('Same-shelter AUC, every listing counts once', 'auc_listing_weighted', auc) + row('Same-shelter AUC, every shelter counts once', 'auc_mean_of_shelters', auc) +
-    row('<b>Reach with a 20% budget</b>, against random choice', 'reach20', x) +
+    row('<b>Reach with a 20% budget</b>, first published run, against random choice', 'reach20', x) +
     row('Of RM 1,000 in boosts, reaches a long-stayer: this ranking', 'ranking', rm) + row('Of RM 1,000: oldest animals first', 'oldest_first', rm) +
     row('Of RM 1,000: random choice', 'random', rm) + row('Of RM 1,000: this ranking minus oldest first', 'ranking_minus_oldest', rm);
   const pct = v => `${Math.round(100 * v)}%`, n = v => v.toLocaleString('en-US');
   $('#within-note').textContent = `The same-shelter numbers come from the ${n(w.shelters)} shelters with 10 or more listings (${n(w.listings)} listings), and they pool every pair of one long-stayer and one other animal of the same shelter. ` +
     `Large shelters with both kinds of animal therefore dominate: one shelter supplies ${pct(w.pairs.largest_shelter_share)} of the pairs and five supply ${pct(w.pairs.largest_five_share)}, as much weight as about ${Math.round(w.pairs.effective_shelters)} equal shelters, ` +
     `while ${w.shelters_with_one_outcome} shelters (${n(w.listings_in_them)} listings) have only long-stayers or none and say nothing about the ordering. ` +
-    `Counting every listing once the AUC is ${auc(p.auc_listing_weighted)}, and counting every shelter once ${auc(p.auc_mean_of_shelters)}, so a typical shelter should expect less than the headline ${auc(p.within_auc)}. ` +
-    `The reach of ${x(p.reach20)} could be anywhere from ${x(ci.reach20[0])} to ${x(ci.reach20[1])}. What does hold across the resampling is the order of the rules: the ranking beats oldest-first by ` +
-    `${rm(ci.ranking_minus_oldest[0])} to ${Math.round(1000 * ci.ranking_minus_oldest[1])} per RM 1,000. Scores: the app model's held-out predictions.`;
+    `Counting every listing once the AUC is ${auc(p.auc_listing_weighted)}, and counting every shelter once ${auc(p.auc_mean_of_shelters)}, so a typical shelter should expect less than the ${auc(p.within_auc)} of the ${FIRST}. ` +
+    `The reach of ${x(p.reach20)} (${FIRST}) could be anywhere from ${x(ci.reach20[0])} to ${x(ci.reach20[1])}. What does hold across the resampling is the order of the rules: the ranking beats oldest-first by ` +
+    `${rm(ci.ranking_minus_oldest[0])} to ${Math.round(1000 * ci.ranking_minus_oldest[1])} per RM 1,000. Scores: the app model's held-out predictions in the ${FIRST}.` +
+    (h ? ` The headline table above gives the stricter test, with linked accounts kept together: same-shelter AUC ${auc(h.cross_validated.same_shelter_auc.value)}, ` +
+      `${auc(h.cross_validated.same_shelter_auc_unweighted_shelter_mean)} counting every shelter once, and a reach of ${x(h.cross_validated.reach20_x.value)}.` : '');
 }
 
 /** The app model's held-out predictions split by species, age, rescuer size and cover photo (train/app_model_v2.py writes meta.subgroups). */
@@ -112,10 +126,10 @@ function renderSubgroups({meta}) {
   };
   const name = g => (phrase[g.split] || (x => `${x.split.toLowerCase()}: ${x.group.toLowerCase()}`))(g);
   let split = '';
-  $('#subgroups').innerHTML = '<tr><th>Group</th><th class="num">Listings</th><th class="num">Waited 100+ days</th><th class="num">Predicted</th><th class="num">AUC</th></tr>' +
+  $('#subgroups').innerHTML = '<tr><th>Group (first published run)</th><th class="num">Listings</th><th class="num">Waited 100+ days</th><th class="num">Predicted</th><th class="num">AUC</th></tr>' +
     groups.map(g => (g.split === split ? '' : `<tr class="group"><th colspan="5" scope="rowgroup">${esc(split = g.split)}</th></tr>`) +
       `<tr><td>${esc(g.group)}</td><td class="num">${g.n.toLocaleString('en')}</td><td class="num">${percent(g.observed)}</td><td class="num">${percent(g.predicted)}</td><td class="num">${auc(g.auc)}</td></tr>`).join('');
-  $('#subgroups-note').textContent = 'Same held-out predictions as above, split four ways. The estimate stays close to reality in every group: the widest gap is ' +
+  $('#subgroups-note').textContent = `The held-out predictions of the ${FIRST}, split four ways. ` + 'The estimate stays close to reality in every group: the widest gap is ' +
     `${(100 * gap(widest)).toFixed(1)} points, for ${name(widest)}. The ordering is weakest for ${name(weakest[0])} (AUC ${auc(weakest[0].auc)}) and ${name(weakest[1])} (AUC ${auc(weakest[1].auc)}), ` +
     'so inside those groups the ranking separates animals less well. ' +
     `And it is a ranking, not a verdict: of the listings placed in the lowest third, ${Math.round(100 * meta.thirds[0])}% still waited 100+ days, against ${Math.round(100 * meta.thirds[2])}% in the highest third.`;
@@ -128,11 +142,12 @@ function renderSubgroups({meta}) {
 function renderChecks({meta}, leakage) {
   const dup = meta.duplicates, count = n => n.toLocaleString('en'), ours = leakage.rungs.length - 1;
   $('#checks').innerHTML = '<tr><th>How the form-only model is tested</th><th class="num">AUC</th></tr>' +
-    leakage.rungs.map((r, i) => `<tr${i === ours ? ' class="here"' : ''}><td>${i === ours ? `<b>${esc(r.name)}</b>: how every number on this site is measured` : esc(r.name)}</td><td class="num">${auc(r.auc)}</td></tr>`).join('');
+    leakage.rungs.map((r, i) => `<tr${i === ours ? ' class="here"' : ''}><td>${i === ours ? `<b>${esc(r.name)}</b>: how the ${FIRST} was measured; the headline table also keeps linked accounts in one fold` : esc(r.name)}</td><td class="num">${auc(r.auc)}</td></tr>`).join('');
   $('#checks-note').textContent = `One rescuer often posts many animals. Split the listings at random and ${Math.round(100 * leakage.seen_share)}% of the test listings come from a rescuer the model has already seen, ` +
     `so it can learn who posted, and the same model looks ${(leakage.rungs[1].auc - leakage.rungs[ours].auc).toFixed(2)} better than it will be for a new shelter. ` +
     `A second check looked for the same cover photo on two listings: ${count(dup.listings)} of ${count(dup.covers)} listings share one, and ${count(dup.listings_two_rescuers)} of those were posted by two different rescuers, ` +
-    `so they can sit on both sides of a grouped split. Without them the app model's AUC is ${auc(dup.auc_without)}, against ${auc(dup.auc)} with every listing.`;
+    `so they can sit on both sides of a grouped split. Without them the app model's AUC is ${auc(dup.auc_without)}, against ${auc(dup.auc)} with every listing (both in the ${FIRST}). ` +
+    'The headline table goes further and keeps every such pair of accounts in one fold.';
 }
 
 /**
@@ -157,7 +172,7 @@ function renderAudit({meta}, audit, twins) {
     `Resampling whole rescuers 1,000 times puts the published AUC between ${auc(low)} and ${auc(high)}; on the locked rescuers it is between ${auc(lockLow)} and ${auc(lockHigh)}. ` +
     `With shuffled photos the score falls back to ${auc(run('photos shuffled').auc)}, the level of the model with no photos (${auc(noPhoto)}), so the gain comes from what is in the pictures. ` +
     `Knowing nothing about the rescuer costs ${(run('as published').auc - run('nothing on rescuer').auc).toFixed(3)}: the number of listings is counted over the whole table, which a live platform would only know up to today. ` +
-    `For the model in this app the same input is worth ${(meta.auc - meta.no_rescuer.auc).toFixed(3)} (AUC ${auc(meta.no_rescuer.auc)} without it) and nothing inside a shelter, where the reach stays at ${meta.no_rescuer.reach20.toFixed(2)}×. ` +
+    `For the model in this app the same input is worth ${(meta.auc - meta.no_rescuer.auc).toFixed(3)} in the ${FIRST} (AUC ${auc(meta.no_rescuer.auc)} without it, ${auc(meta.auc)} with it) and nothing inside a shelter, where the reach stays at ${meta.no_rescuer.reach20.toFixed(2)}×. ` +
     `Last, ${count(twins.covers_with_twin)} cover photos also appear among the Pawpularity photos that train the appeal score. Retrained without them, a more appealing cover still goes with ` +
     `${points(t[1])} of long-stay risk inside the same rescuer (${points(t[0])} before), and ${points(t[2])} when those listings are left out as well.`;
 }
@@ -167,7 +182,7 @@ function renderTried(tried) {
   const signed = v => (v < 0 ? '−' : '+') + Math.abs(v).toFixed(3);
   $('#tried').innerHTML = '<tr><th scope="col">Idea</th><th scope="col">AUC</th><th scope="col">Gain</th><th scope="col">Noise (1 SE)</th><th scope="col">Kept</th></tr>' +
     tried.tried.map(t => `<tr><td>${esc(t.change[0].toUpperCase() + t.change.slice(1))}</td><td>${t.auc.toFixed(3)}</td><td>${signed(t.gain)}</td><td>${t.se.toFixed(3)}</td><td>${t.adopted ? 'Yes' : 'No'}</td></tr>`).join('');
-  $('#tried-note').textContent = `Each idea was run once on the published folds and compared with the same model without it (AUC ${tried.base_auc.toFixed(3)} for one LightGBM). ` +
+  $('#tried-note').textContent = `Each idea was run once on the folds of the first published run and compared with the same model without it (AUC ${tried.base_auc.toFixed(3)} for one LightGBM). ` +
     'The noise comes from resampling whole rescuers 300 times. The rule was set before looking: keep an idea only if it gains more than twice its noise. ' +
     `${tried.tried.filter(t => t.adopted).length} of ${tried.tried.length} passed, so the published model stays as it is and no number here was picked for looking best.`;
 }
@@ -408,12 +423,12 @@ export function initAbout(model, checks, coverSwap, baseRate) {
   const {headline, ladder, leakage, audit, twins, tried, traffic, outside, levers, within, cover_check: coverCheck} = checks;
   initContents();
   initFolds();
-  renderCalibration(model);
+  renderCalibration(model, headline);
   part('subgroups', [], () => renderSubgroups(model));
   part('cover', [], () => renderCover(coverSwap, baseRate));
   part('headline', [headline], () => renderHeadline(headline), ['fair']);
-  part('ladder', [ladder], () => renderLadder(model, ladder));
-  part('within', [within], () => renderWithin(within));
+  part('ladder', [ladder], () => renderLadder(model, ladder, headline));
+  part('within', [within], () => renderWithin(within, headline));
   part('checks', [leakage], () => renderChecks(model, leakage));
   part('audit', [audit, twins], () => renderAudit(model, audit, twins));
   part('traffic', [traffic], () => renderTraffic(traffic), ['traffic-limits']);
