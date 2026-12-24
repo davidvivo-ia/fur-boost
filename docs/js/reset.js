@@ -1,7 +1,8 @@
 /**
  * Reset demo: puts the demo back to its first state by clearing what this app stored in the browser (gifts, pledges,
- * animals that left the list, the outcomes staff recorded for them, the simulated days, paws, saved listings).
- * Every key the app stores starts with PREFIX, so a new one is cleared too. The theme choice is kept.
+ * animals that left the list, the outcomes staff recorded for them and the record that undoes the last one, the staff
+ * view switch, the simulated days, paws, saved listings).
+ * Every key the app stores starts with PREFIX, so a new one (fb_undo, fb_staff) is cleared too. The theme choice is kept.
  * The question is asked inside the page.
  */
 import {$, store} from './dom.js';

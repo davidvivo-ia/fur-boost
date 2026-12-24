@@ -2,7 +2,7 @@
  * Fur Boost: start-up. Loads the model files, then hands each screen its data.
  * Everything runs in the browser; the only network requests are for this site's own static files.
  */
-import {$, hydrateIcons, icon, store} from './dom.js';
+import {$, $$, hydrateIcons, icon, store} from './dom.js';
 import {loadModel} from './model.js';
 import {initTabs, onTabShown} from './tabs.js';
 import {getCover, initDoctor, readForm, setCover} from './doctor.js';
@@ -23,7 +23,7 @@ const getJson = async name => {
 };
 
 // Files that only "How it works" reads. When one fails, its table says so and the rest of the app still starts.
-const OPTIONAL = ['ladder', 'leakage', 'audit', 'twins', 'tried', 'traffic', 'outside', 'levers', 'within', 'cover_check'];
+const OPTIONAL = ['headline', 'ladder', 'leakage', 'audit', 'twins', 'tried', 'traffic', 'outside', 'levers', 'within', 'cover_check'];
 const getOptional = name => getJson(name).catch(error => {
   console.warn(error);
   return null;
@@ -47,6 +47,22 @@ function initTheme() {
 }
 
 /**
+ * The stacked tables (the shelter list and the ledger) hide their header row on a phone. Every cell gets the name of its
+ * column in data-label, which style.css reads out before the value, each time one of the two is drawn again.
+ */
+function labelStackedTables() {
+  const label = () => {
+    for (const table of $$('table.stack')) {
+      const columns = [...table.rows[0].cells].map(th => th.textContent.trim());
+      for (const td of $$('td', table)) if (columns[td.cellIndex]) td.dataset.label ||= columns[td.cellIndex];
+    }
+  };
+  const redrawn = new MutationObserver(label);
+  for (const id of ['#sl-out', '#sp-ledger']) redrawn.observe($(id), {childList: true, subtree: true});
+  label();
+}
+
+/**
  * Starts one screen. A screen that fails says so in its own tab and the others still start.
  * @param {string} tab id of the tab the screen lives in  @param {() => void} init
  */
@@ -63,6 +79,7 @@ async function start() {
   initTheme();
   initTabs();
   initReset();
+  labelStackedTables();
   onTabShown(hideToast);
 
   const [model, bot, impact, funnel, coverSwap, ...optional] = await Promise.all([loadModel(getJson),

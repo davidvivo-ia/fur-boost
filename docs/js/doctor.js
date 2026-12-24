@@ -43,14 +43,21 @@ const EDITS = [
   {label: 'Deworm and say so', apply: p => !p.deworm_yes && {...p, deworm_yes: 1}},
 ];
 
-/** Fields shown on first view; the rest sit in "More details (optional)" and keep their starting values. */
-const ESSENTIAL_FIELDS = ['Type', 'name', 'Age', 'photos', 'Fee', 'desc'];
+/**
+ * Fields shown on first view, in this order; the rest sit in "More details (optional)" and keep their starting values.
+ * The rescuer's listing count and the three care ticks are here because a wrong default moved the estimate the most.
+ */
+const ESSENTIAL_FIELDS = ['Type', 'name', 'Age', 'photos', 'Fee', 'rescuer_listings'];
+const CARE_FIELDS = ['vacc_yes', 'deworm_yes', 'steril_yes'];
+const MAX_LENGTH = {name: 60, desc: 5000};   // characters; longer text is cut when typed, pasted or read from storage
 
 /** The words of this screen for a part of the listing the model names differently. */
 const PART_LABELS = {'Listings by this shelter': 'Your other listings on the site'};
 
 const COPY_LINE = 34;      // characters that fit on one line of the copy box on a 360px screen
 const RENDER_DELAY = 80;   // ms without typing before the result is redrawn
+const ANNOUNCE_GAP = 1000; // ms at least between two announcements of the estimate to a screen reader
+const EMPTY_STATE = 'Type a listing or pick an example to see the chance of a long wait, the edits to try and a description to copy.';
 
 /** One-click examples, all made up, so a first-time visitor sees the tool react without typing. */
 const EXAMPLES = [
@@ -70,7 +77,7 @@ const EXAMPLES = [
 
 let model, averageRisk, cover = null;   // cover: {risk, name} of the starred cover photo, set by the photo picker
 let touched = false;                    // true once something was typed, an example chosen or a saved animal reopened
-let renderTimer = 0;
+let renderTimer = 0, announceTimer = 0, announcedAt = 0;
 const changeListeners = [];
 
 /** Calls `fn({fresh})` whenever the listing in the form changes; `fresh` is true when an example replaced it. */
@@ -89,13 +96,14 @@ export function readForm() {
   for (const field of $('#pf').elements) {
     if (field.name) listing[field.name] = fieldValue(field);
   }
+  for (const [name, length] of Object.entries(MAX_LENGTH)) listing[name] = listing[name].slice(0, length);
   listing.has_name = listing.name.trim() ? 1 : 0;
   listing.photo_score = cover ? cover.risk : NO_PHOTO;
   return listing;
 }
 
 function fillBreeds() {
-  $('[name=Breed1]').innerHTML = BREEDS[$('[name=Type]').value].map(([code, name]) => `<option value="${code}">${name}</option>`).join('');
+  $('[name=Breed1]').innerHTML = BREEDS[$('[name=Type]').value].map(([code, name]) => `<option value="${code}">${esc(name)}</option>`).join('');
 }
 
 /**
@@ -109,7 +117,8 @@ export function fillForm(fields, coverPhoto = null) {
   fillBreeds();
   for (const field of form.elements) {
     if (!(field.name in fields)) continue;
-    if (field.type === 'checkbox') field.checked = !!fields[field.name]; else field.value = fields[field.name];
+    if (field.type === 'checkbox') field.checked = !!fields[field.name];
+    else field.value = field.name in MAX_LENGTH ? fields[field.name].slice(0, MAX_LENGTH[field.name]) : fields[field.name];
     if (field.type === 'number') fieldNumber(field);
   }
   cover = coverPhoto;
@@ -122,18 +131,33 @@ function loadExample({fields}) {
   changeListeners.forEach(fn => fn({fresh: true}));
 }
 
-/** Moves the fields that matter most to the top and folds the others away. The fields keep their names and values. */
+/**
+ * Moves the fields that matter most to the top and folds the others away. The fields keep their names and values.
+ * The form also gets a name for screen readers and the length limits of its two text fields.
+ */
 function arrangeForm() {
   const form = $('#pf'), labelOf = name => form.elements[name].closest('label');
   const essentials = document.createElement('fieldset'), more = document.createElement('details');
+  const listings = document.createElement('div'), care = document.createElement('div');
+  form.setAttribute('aria-label', 'Listing to check');
+  for (const [name, length] of Object.entries(MAX_LENGTH)) form.elements[name].maxLength = length;
   essentials.innerHTML = '<legend>The essentials</legend>';
   more.id = 'more-details';
   more.innerHTML = `<summary>More details (optional)</summary>
     <p class="note">Breed, colour, size, health, state and more. Until you change one, the estimate uses the starting value shown here.</p>`;
   labelOf('Fee').firstChild.textContent = 'Adoption fee (RM) ';
   labelOf('rescuer_listings').firstChild.textContent = 'Your other listings on the site ';
-  essentials.append(...ESSENTIAL_FIELDS.map(labelOf));
+  listings.className = 'field';
+  listings.innerHTML = '<p class="note" id="listings-hint">Animals you have listed on the adoption site. Count this one too, so a first listing is 1.</p>';
+  form.elements.rescuer_listings.setAttribute('aria-describedby', 'listings-hint');
+  listings.prepend(labelOf('rescuer_listings'));
+  care.className = 'wide care';
+  care.setAttribute('role', 'group');
+  care.setAttribute('aria-label', 'Care already given');
+  care.append(...CARE_FIELDS.map(labelOf));
+  essentials.append(...ESSENTIAL_FIELDS.map(name => (name === 'rescuer_listings' ? listings : labelOf(name))), care, labelOf('desc'));
   const optional = $$('fieldset', form);
+  $('legend', optional[1]).textContent = 'Health';
   $('legend', optional[2]).textContent = 'On the site';
   more.append(...optional);
   form.append(essentials, more);
@@ -200,8 +224,36 @@ function scheduleRender() {
   renderTimer = setTimeout(render, RENDER_DELAY);
 }
 
+/**
+ * Tells a screen reader the estimate in one line: only when the line differs from the last one, and at most once
+ * every ANNOUNCE_GAP, so typing a description is not read out key by key.
+ */
+function announce(text) {
+  clearTimeout(announceTimer);
+  const region = $('#doc-live'), wait = announcedAt + ANNOUNCE_GAP - Date.now();
+  if (region.textContent === text) return;
+  if (wait > 0) {
+    announceTimer = setTimeout(announce, wait, text);
+    return;
+  }
+  region.textContent = text;
+  announcedAt = Date.now();
+}
+
+/** Before anything is typed there is no estimate to show: the card and the dock say what the form will give. */
+function renderEmpty() {
+  $('#doc-body').innerHTML = `<div id="doc-empty"><span class="eyebrow">Your result appears here</span><p>${EMPTY_STATE}</p></div>`;
+  $('#risk-dock').innerHTML = '<span>Fill in the form to see the estimate</span>';
+}
+
 function render() {
   clearTimeout(renderTimer);
+  $('#doc-out .result-foot').hidden = !touched;   // nothing to save yet
+  if (!touched) {
+    renderEmpty();
+    updateLayout();
+    return;
+  }
   const listing = readForm();
   const wait = model.curve(listing);
   const risk = model.risk(listing), withoutCover = model.risk({...listing, photo_score: NO_PHOTO});
@@ -226,13 +278,12 @@ function render() {
     <p class="note gloss">Points are percentage points: 70% to 65% is 5 points.</p>
     ${explanation(listing)}
     <h3>Edits to try</h3>
-    ${tips.length ? `<div class="rows">${tips.map(tip => `<div class="row"><span>${tip.label}</span><div class="meter"><i style="width:${Math.max(4, tip.drop / biggest * 100)}%"></i></div><span class="val">−${points(tip.drop)}</span></div>`).join('')}</div>` : '<p>No edit moves the estimate. The profile is already complete.</p>'}
+    ${tips.length ? `<div class="rows">${tips.map(tip => `<div class="row"><span>${esc(tip.label)}</span><div class="meter"><i style="width:${Math.max(4, tip.drop / biggest * 100)}%"></i></div><span class="val">−${points(tip.drop)}</span></div>`).join('')}</div>` : '<p>No edit moves the estimate. The profile is already complete.</p>'}
     <details class="why"><summary>Why "try" and not "do"?</summary><p class="note">Bars are the model's estimate of the drop in risk. In the data, shelters that post more photos are also better at adoption overall; within the same shelter the effect is much smaller. So an edit is something to try, not a promise. Your shelter list below keeps your own record of who was adopted.</p></details>
     ${copyBlock(listing, tips)}`;
 
-  $('#risk-dock').innerHTML = touched ? `<b>${pct}%</b><span>${riskLevel(risk)} risk of a long wait<br>Show the edits to try</span>`
-    : '<span>Fill in the form to see the estimate</span>';
-  if (touched) $('#doc-live').textContent = `${pct}% chance of waiting 100+ days, ${riskLevel(risk).toLowerCase()} risk.${tips.length ? ` Top edit to try: ${tips[0].label}.` : ''}`;
+  $('#risk-dock').innerHTML = `<b>${pct}%</b><span>${riskLevel(risk)} risk of a long wait<br>Show the edits to try</span>`;
+  announce(`${pct}% chance of waiting 100+ days, ${riskLevel(risk).toLowerCase()} risk.${tips.length ? ` Top edit to try: ${tips[0].label}.` : ''}`);
   updateLayout();
 }
 
@@ -255,10 +306,11 @@ function updateLayout() {
 
 /**
  * While someone edits the form the risk number can scroll out of view (always on a phone, and on a short laptop
- * screen when typing the description), so a dock repeats the live risk until the number is visible again.
+ * screen when typing the description), so a dock repeats the live risk until the number is visible again. Before
+ * the form is touched it stands in for the empty result the same way, without a number.
  */
 function updateDock() {
-  const dock = $('#risk-dock'), number = $('#doc-out .risk');
+  const dock = $('#risk-dock'), number = $('#doc-out .risk') ?? $('#doc-empty');
   const headerBottom = $('header').getBoundingClientRect().bottom;
   const inView = box => box.top >= headerBottom - 4 && box.bottom <= innerHeight;
   const formBox = $('#pf').getBoundingClientRect();
@@ -291,6 +343,7 @@ export function initDoctor(riskModel, baseRatePct) {
     <p class="note" id="save-msg" role="status"></p></div>`;
   card.insertAdjacentHTML('afterend', '<p id="doc-live" class="sr-only" role="status"></p>');
   $('#doctor h2 .pill').textContent = 'Free in this demo';
+  $('#risk-dock').removeAttribute('aria-label');   // the label hid the estimate the button shows
   arrangeForm();
   fillBreeds();
   $('#pf').addEventListener('input', e => {

@@ -7,7 +7,6 @@
 .pet .staff { align-self: flex-start; min-height: 32px; font-size: .8rem; color: var(--ink-2); }
 #sp-mine:empty, #sp-staff:empty, #sp-news:empty { display: none; }
 #sp-mine h3, #sp-staff h3 { margin-top: 0; }
-#sp-staff { border-style: dashed; background: var(--surface-2); }
 #sp-news { font-weight: 600; margin: .4rem 0 .8rem; }
 .mine, .pending { list-style: none; margin: 0; padding: 0; }
 .mine li, .pending li { padding: .5rem 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
@@ -34,3 +33,26 @@ fieldset.sp-outcomes { border: 0; background: none; margin: 0 0 .8rem; padding: 
 /* The sticky bar sits on the dialog's lower edge, so no text shows in the padding under it. */
 .dialog > .actions, .dialog > .foot { bottom: -1.1rem; }
 @media (max-width: 480px) { .amounts.units .amt { flex: 1 1 5.5rem; padding: .4rem .6rem; } }
+/* sponsor, round 3: staff view, consent, share, selected marks and 44 px targets */
+.pet .staff, .pending .staff, #sp-all, .mine .share .link { display: inline-flex; align-items: center; min-height: 44px; }
+#sp-mine details > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
+#sp-rules { margin: 0 0 1rem; }
+.mine .where { font-weight: 600; color: var(--ink); }
+.mine .share { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .8rem; }
+.mine .shared:empty { display: none; }
+#sp-view { border-style: dashed; background: var(--surface-2); margin-top: 1rem; }
+#sp-view .switch { flex-direction: row; align-items: center; gap: .6rem; min-height: 44px; font-weight: 700; color: var(--ink); cursor: pointer; }
+#sp-view .switch input { width: 1.4rem; height: 1.4rem; min-height: 0; margin: 0; padding: 0; flex: none; accent-color: var(--brand); }
+#sp-view > .note { margin: 0; }
+#sp-staff:not(:empty) { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+#sp-staff .last { margin: 0 0 .6rem; }
+.pending .tools { display: flex; flex-wrap: wrap; gap: 0 1rem; }
+#sp-ledger tr.reversed td:nth-child(4) { text-decoration: line-through; }
+.amt .tick { display: none; width: 1.1em; height: 1.1em; margin-right: .3rem; vertical-align: -.15em; }
+.amt[aria-pressed=true] .tick { display: inline-block; }
+.amt[aria-pressed=true] { border-width: 3px; }
+.amounts.units .amt { position: relative; padding-right: 1.9rem; }
+.amounts.units .amt .tick { position: absolute; top: .4rem; right: .4rem; margin: 0; }
+.dialog .rest { margin: -.4rem 0 .8rem; font-weight: 600; }
+.dialog [aria-invalid=true] { outline: 2px solid var(--crit-ink); outline-offset: 2px; }
+#pay-err:not(:empty)::before { content: '! '; font-weight: 800; }

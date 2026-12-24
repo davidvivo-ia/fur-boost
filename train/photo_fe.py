@@ -1,10 +1,10 @@
 # Does the cover photo's appeal score predict a long stay beyond the form fields, inside the same rescuer?
-import pandas as pd, numpy as np, json, sys
+import pandas as pd, numpy as np, json, os, sys
 E = sys.argv[1] if len(sys.argv) > 1 else 'emb'
 exec(open('src/export_app.py').read().split("X = feats(d); y =")[0])
 y = (d.AdoptionSpeed.values == 4).astype(float); ok = np.load(f'{E}/adopt_ok.npy').astype(bool)
 o = np.load('oof_photo.npy'); base = o[:, 0]
-hd = json.load(open('/home/claude/repo/docs/model/photo_head.json'))
+hd = json.load(open(os.environ.get('PHOTO_HEAD') or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'docs', 'model', 'photo_head.json')))  # PHOTO_HEAD overrides the repository's file
 appeal = np.load(f'{E}/adopt_mobilenet_v3_small.npy').astype(np.float32) @ np.array(hd['w'], dtype=np.float32) + hd['b']
 df = pd.DataFrame({'r': d.RescuerID.values, 'y': y, 'base': base, 'appeal': appeal, 'photos': d.PhotoAmt.values, 'type': d.Type.values, 'age': d.Age.values})[ok]
 df['z'] = (df.appeal - df.appeal.mean()) / df.appeal.std()

@@ -16,7 +16,7 @@
 .quest textarea { resize: vertical; }
 .q-quote { margin: 0; padding: .5rem .7rem; border-left: 3px solid var(--line); background: var(--surface-2); border-radius: 0 8px 8px 0; font-size: .88rem; overflow-wrap: anywhere; }
 .q-dates { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
-.q-note { margin: 0; color: var(--crit-ink); font-weight: 600; font-size: .9rem; }
+.q-note { margin: 0; color: var(--crit-ink); font-weight: 600; font-size: .9rem; overflow-wrap: anywhere; }
 .q-note:empty { display: none; }
 .q-copy { position: fixed; top: 0; left: -999px; width: 1px; height: 1px; }
 
@@ -28,8 +28,23 @@
 .q-feed .confirmed .ic { color: var(--good-ink); }
 .q-feed .void { color: var(--ink-2); }
 .q-feed .none { display: block; color: var(--ink-2); }
-#q-judges > summary { font-size: 1rem; min-height: 32px; }
+#q-judges > summary { font-size: 1rem; min-height: 44px; display: flex; align-items: center; }
 #q-judges #q-test { margin-top: 1rem; }
 #q-bot-out { font-weight: 600; }
 #q-bot-out:empty { display: none; }
 @media (max-width: 640px) { .q-strip { grid-template-columns: 1fr 1fr; justify-content: stretch; } }
+
+/* Forms of the missions: every control is at least 44 px tall, and a field with an error shows it */
+.quest select, .quest input, .quest textarea { min-height: 44px; }
+.quest [aria-invalid=true]:not(fieldset) { border-color: var(--crit-ink); box-shadow: 0 0 0 2px var(--crit-ink); }
+.q-days { display: grid; grid-template-columns: 1fr; gap: .3rem; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+.q-days legend { padding: 0; margin-bottom: .2rem; font-size: .85rem; font-weight: 600; color: var(--ink-2); }
+.q-days[aria-invalid=true] .q-day { border-color: var(--crit-ink); }
+.q-day { flex-direction: row; align-items: center; gap: .6rem; min-height: 44px; padding: .3rem .7rem; border: 1px solid var(--field-line); border-radius: 9px; background: var(--field); color: var(--ink); font-size: .92rem; cursor: pointer; }
+.q-day input { width: 1.2rem; height: 1.2rem; min-height: 0; padding: 0; flex: none; accent-color: var(--brand); }
+.q-day:has(input:checked) { border-color: var(--brand-ink); background: var(--brand-tint); }
+.q-day:has(input:disabled) { cursor: default; color: var(--ink-2); background: var(--surface-2); }
+.q-live { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+#qmsg:empty { display: none; }
+#q-missions:focus { outline: none; }
+#q-verify, #q-bot { min-height: 44px; }

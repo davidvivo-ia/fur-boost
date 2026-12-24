@@ -2,12 +2,15 @@
 
 Serve docs/ locally, then run:  python tests/smoke.py http://localhost:8765/
 (The scorer itself also has unit tests that need no browser:  node --test)
-Needs Playwright for Python. Set CHROME to a Chrome/Chromium binary if Playwright has no bundled browser,
-and AXE to a local axe.min.js to add the accessibility scan.
+Needs Playwright for Python and AXE set to a local axe.min.js for the accessibility scan (without it the scan fails, it is not skipped).
+The browser is chosen in tests/common.py: CHROME, else /usr/bin/google-chrome, else Playwright's own Chromium.
+The pages are opened with bypass_csp, because the scan and Playwright's string predicates are scripts from outside the site;
+the Content-Security-Policy itself is tested, without the bypass, in tests/test_shell.py.
 """
-import asyncio, json, os, re, sys, tempfile
+import asyncio, json, re, sys, tempfile
 from pathlib import Path
 from playwright.async_api import async_playwright
+from common import AXE, AXE_MISSING, finish, launch
 
 URL = sys.argv[1] if len(sys.argv) > 1 else 'http://localhost:8765/'
 PHOTOS = sorted(str(p) for p in (Path(__file__).parent.parent / 'video' / 'photos').glob('*.jpg'))
@@ -19,7 +22,7 @@ results = []
 
 
 def check(name, ok, detail=''):
-    results.append(ok)
+    results.append(bool(ok))
     print(('PASS ' if ok else 'FAIL ') + name + (f'  [{detail}]' if detail and not ok else ''))
 
 
@@ -34,7 +37,7 @@ async def record_adopted(page, target):
 
 async def run(browser, width, height, mobile):
     label = 'mobile' if mobile else 'desktop'
-    page = await browser.new_page(viewport={'width': width, 'height': height}, has_touch=mobile)
+    page = await browser.new_page(bypass_csp=True, viewport={'width': width, 'height': height}, has_touch=mobile)
     errors = []
     page.on('pageerror', lambda e: errors.append(str(e)))
     page.on('console', lambda m: errors.append(m.text) if m.type == 'error' and 'VerifyOutputSizes' not in m.text else None)
@@ -63,6 +66,10 @@ async def run(browser, width, height, mobile):
 
     # Profile Doctor: the risk reacts to the form.
     await page.click('nav button[data-tab=doctor]')
+    check(f'{label}: Profile Doctor starts with an empty state: no estimate and no Save button until the form is touched',
+          await page.locator('#doc-out .risk').count() == 0 and await page.locator('#doc-empty').count() == 1 and not await page.is_visible('#save-listing'))
+    await page.fill('[name=photos]', '1')   # the untouched form has no estimate
+    await page.wait_for_selector('#doc-out .risk')
     before = await text('#doc-out .risk')
     await page.fill('[name=photos]', '5')
     await page.wait_for_function("b => document.querySelector('#doc-out .risk').textContent !== b", arg=before)
@@ -147,7 +154,8 @@ async def run(browser, width, height, mobile):
             return out
         await page.click('#second [data-second="1"]')
         other = await page.inner_text('#second h3')
-        await page.click('#second [data-second="0"]')
+        await page.click('#second [data-second="2"]')   # a cat: the fixtures are cat photos, and photos of the wrong species are refused
+        check(f'{label}: Second Look is on a cat for the cat photos', '· cat' in await page.inner_text('#second [data-second].on'), await page.inner_text('#second [data-second].on'))
         check(f'{label}: Second Look lets the volunteer pick another animal', other != await page.inner_text('#second h3') and 'Second Look: choose' in other, other)
         pending = "JSON.parse(localStorage.fb_quest || '{}').pending || 0"
         before = await page.evaluate(pending)
@@ -174,6 +182,8 @@ async def run(browser, width, height, mobile):
         await page.click('#pay-go'); await page.click('#pay-x')
         cards, ledger = await text('#sp-list'), await text('#sp-ledger')
         check(f'{label}: a pledge marks the fee as sponsored and moves no money', 'Fee sponsored (RM 150)' in cards and 'Not charged yet' in ledger and await raised() == before_raised, ledger[:200])
+        check(f'{label}: no card has a "Record outcome" control until the staff view is switched on', await page.locator('#sp-list [data-home]').count() == 0)
+        await page.check('#sp-staff-on')
         await record_adopted(page, page.locator('#sp-list article', has_text='Fee sponsored').locator('[data-home]'))
         due = await text('#sp-ledger')
         await page.click('#sp-later')
@@ -211,10 +221,13 @@ async def run(browser, width, height, mobile):
     await page.fill('#amt-custom', '0'); await page.click('#pay-go')
     check(f'{label}: an invalid amount is refused', 'between RM 1' in await text('#pay-err'))
     await page.click('.amt >> nth=2'); await page.click('#pay-go')
+    check(f'{label}: a gift is refused until the donor says where it goes if the animal is adopted first', 'Choose what happens to your gift' in await text('#pay-err') and 'Receipt' not in await text('#modal'), await text('#pay-err'))
+    await page.check('[name=moved][value=next]'); await page.click('#pay-go')
     check(f'{label}: a receipt is shown', 'Receipt' in await text('#modal'))
     await page.click('#pay-x')
     check(f'{label}: the gift appears in the ledger and totals', 'RM 50' in await text('#sp-ledger') and total(await text('#sp-stats')) == raised_before + 50, await text('#sp-stats'))
     first = await text('#sp-list .pet b >> nth=0')
+    await page.check('#sp-staff-on')
     await record_adopted(page, page.locator('#sp-list [data-home] >> nth=0'))
     check(f'{label}: when a pet goes home early its money moves to the next animal', f'Moved from {first}' in await text('#sp-ledger') and first != await text('#sp-list .pet b >> nth=0') and 'RM 50' in await text('#sp-list .pet >> nth=0'))
 
@@ -233,10 +246,22 @@ async def run(browser, width, height, mobile):
 
     # Paw Quest: human clicks count, the cap holds, verification pays, a script is paused.
     await page.click('nav button[data-tab=quest]')
-    for i in range(6):
-        if i < 4:
-            await page.select_option('#q-share-pet', index=i)
-        button = page.locator('[data-mission=share]' if i < 4 else '[data-mission=photoday]').first
+    # A share counts once per animal and twice a day 20 s apart, so the day is filled with one share, the three photo-day dates
+    # and a foster offer; one more action (a share for another animal) is then refused by the daily limit.
+    # The Second Look hand-in above already counted as one of today's five, so here the route is one action shorter.
+    today_before = await page.evaluate("JSON.parse(localStorage.fb_quest || '{}').today || 0")
+    foster = await page.evaluate("[3, 5].map(n => { const d = new Date(Date.now() + n * 864e5); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(v => String(v).padStart(2, '0')).join('-'); })")
+    route = ['share', 'photoday', 'photoday', 'photoday', 'foster', 'share'][:6 - today_before]
+    last = len(route) - 2   # the last action that counts
+    check(f'{label}: the day starts with the Second Look hand-in as its only counted action', today_before == 1 and last >= 2, str(today_before))
+    for i, mission in enumerate(route):
+        if mission == 'share':
+            await page.select_option('#q-share-pet', index=1 if i else 0)
+        elif mission == 'photoday':
+            await page.check('#q-days input:not(:disabled)')
+        else:
+            await page.fill('#q-foster-from', foster[0]); await page.fill('#q-foster-to', foster[1])
+        button = page.locator(f'[data-mission={mission}]').first
         await button.evaluate("b => b.scrollIntoView({block: 'center', behavior: 'instant'})")
         box = await button.bounding_box()
         x, y = box['x'] + 20 + 9 * i, box['y'] + 8 + 3 * i
@@ -247,9 +272,13 @@ async def run(browser, width, height, mobile):
             await page.mouse.click(x, y)
         if mobile and i == 2:
             check('mobile: a toast confirms the action when the status card is off screen', 'on' in (await page.get_attribute('#toast', 'class') or ''))
-        await page.wait_for_timeout(350 + 170 * i)
+        await page.wait_for_timeout(350 + 170 * i)   # a person's pauses differ: the behaviour check reads the gaps between presses
+        if i == last:
+            counted = await page.evaluate("JSON.parse(localStorage.fb_quest || '{}').today || 0")
+            check(f'{label}: every action up to the fifth of the day counts', counted == 5 and counted - today_before == last + 1 and 'Thanks' in await text('#qmsg'), f'{today_before} -> {counted}: ' + await text('#qmsg'))
     log = await text('#q-log')
-    check(f'{label}: the daily cap stops the sixth action', '5 of 5' in log and 'Daily limit' in log, log[:200])
+    check(f'{label}: the daily cap stops the sixth action', '5 of 5' in log and 'Daily limit' in await text('#qmsg')
+          and await page.evaluate("JSON.parse(localStorage.fb_quest || '{}').today") == 5, log[:200])
     await page.click('#q-verify')
     log = await text('#q-log')
     check(f'{label}: verification releases the matching pool', 'RM 10' in log and 'Verified' in log, log[:200])
@@ -304,15 +333,17 @@ async def run(browser, width, height, mobile):
     check(f'{label}: the theme button switches to dark and remembers it', dark['theme'] == 'dark' and dark['bg'] == 'rgb(22, 18, 15)' and 'dark' in dark['saved'], str(dark))
 
     # Accessibility scan (WCAG 2 A and AA) on every tab, in both themes.
-    axe = os.environ.get('AXE')
-    if axe:
-        await page.add_script_tag(path=axe)
+    if not AXE:
+        check(f'{label}: the WCAG A/AA scan ran', False, AXE_MISSING)
+    else:
+        await page.add_script_tag(path=AXE)
         for theme in ['dark', 'light']:
             if theme == 'light':
                 await page.click('#theme')
             for tab in ['home', 'doctor', 'sponsor', 'quest', 'impact', 'about']:
                 await page.click(f'nav button[data-tab={tab}]')
-                await page.wait_for_timeout(300)
+                await page.wait_for_selector(f'#{tab}.on')
+                await page.wait_for_timeout(300)   # the tab fades in: colours are final only afterwards
                 r = await page.evaluate("axe.run(document, {runOnly: ['wcag2a', 'wcag2aa']}).then(r => r.violations.map(v => v.id + ' x' + v.nodes.length + ': ' + v.nodes[0].html.slice(0, 90)))")
                 check(f'{label}: no WCAG A/AA violations on {tab} ({theme})', not r, '; '.join(r))
     check(f'{label}: no JavaScript errors', not errors, '; '.join(errors)[:300])
@@ -321,7 +352,7 @@ async def run(browser, width, height, mobile):
 
 async def open_page(browser, width, height, mobile, storage=None, path=''):
     """A new page in a new browser context (so with its own storage). `storage` is put in localStorage before the first load only."""
-    page = await browser.new_page(viewport={'width': width, 'height': height}, has_touch=mobile)
+    page = await browser.new_page(bypass_csp=True, viewport={'width': width, 'height': height}, has_touch=mobile)
     page.problems = []
     page.on('pageerror', lambda e: page.problems.append(str(e)))
     page.on('console', lambda m: page.problems.append(m.text) if m.type == 'error' else None)
@@ -354,9 +385,10 @@ async def regressions(browser, width, height, mobile):
     locked = await page.evaluate("getComputedStyle(document.documentElement).overflowY")
     check(f'{label}: the page behind the checkout does not scroll', locked == 'hidden', locked)
     check(f'{label}: the Pay button is in view without scrolling the checkout', await page.evaluate(in_view, '#pay-go'))
-    await page.click('#pay-go'); await page.click('#pay-x')
+    await page.check('[name=moved][value=next]'); await page.click('#pay-go'); await page.click('#pay-x')
     focus = await page.evaluate("({tag: document.activeElement.tagName, pet: document.activeElement.dataset.pet, scroll: getComputedStyle(document.documentElement).overflowY})")
     check(f'{label}: closing a paid checkout returns focus to the Sponsor button and frees the page', focus['pet'] == '0' and focus['scroll'] != 'hidden', str(focus))
+    await page.check('#sp-staff-on')
     await record_adopted(page, page.locator('#sp-list [data-home] >> nth=0'))
     stats, ledger = await page.inner_text('#sp-stats'), await page.inner_text('#sp-ledger')
     check(f'{label}: money moved to the next animal is not counted as raised twice', total(stats) == 20 and f'Moved from {first}' in ledger, stats)
@@ -368,6 +400,7 @@ async def regressions(browser, width, height, mobile):
     await page.click('#sp-list [data-pet] >> nth=0')
     await page.click('.other summary'); await page.fill('#amt-custom', '1000')
     cap = await page.inner_text('#pay-cap')
+    await page.check('[name=moved][value=next]')
     await page.press('#amt-custom', 'Enter')
     receipt = await page.inner_text('#modal')
     check(f'{label}: a gift above the goal is cut to what is left, says so, and Enter pays', f'RM {left}' in cap and 'Receipt' in receipt and f'only RM {left} was left' in receipt
@@ -410,7 +443,7 @@ async def regressions(browser, width, height, mobile):
     await page.click('nav button[data-tab=about]')
     check(f'{label}: Overview, Impact and How it works show the same reach', lift in kpi and lift in imp and lift in await page.inner_text('#ladder'), f'{lift} | {kpi} | {imp[:200]}')
     median = 'RM %d' % round(funnel['net_to_shelters_rm'][1])
-    check(f'{label}: the Overview and the funds calculator say which figure is the simulated median', median in kpi and 'median' in kpi and 'RM 504' in fun
+    check(f'{label}: the Overview and the funds calculator say which figure is the simulated median', median in kpi and 'typical month in our simulation' in kpi and 'RM 504' in fun
           and median in await page.inner_text('#fun-point') and 'median' in await page.inner_text('#fun-point'), fun[:300])
     rates = ['%d%%' % round(100 * impact[k]) for k in ('within_base_rate', 'base_rate')]
     await page.click('nav button[data-tab=impact]')
@@ -495,7 +528,9 @@ async def regressions(browser, width, height, mobile):
         cards = await page.evaluate("""[...document.querySelectorAll('#ph-out .ph')].filter(c => !c.querySelector('.warn')).map(c =>
             ({appeal: +c.textContent.match(/Appeal score (-?\\d+)/)[1], told: !!c.querySelector('.two-scores')}))""")
         differ = [any(b['appeal'] > a['appeal'] for b in cards[i + 1:]) or any(a['appeal'] > b['appeal'] for b in cards[:i]) for i, a in enumerate(cards)]
-        check('desktop: a card whose appeal score disagrees with its cover rank says these are two scores', [c['told'] for c in cards] == differ and len(cards) >= 2, str(cards))
+        notes = await page.locator('#ph-out > .two-scores').count()
+        check('desktop: when a card\'s appeal score disagrees with its cover rank, the list says once that these are two scores', notes == (1 if any(differ) else 0) and len(cards) >= 2
+              and await page.locator('#ph-out .two-scores').count() == notes, f'{notes} {cards}')
         await page.wait_for_function("document.querySelector('#doc-out .reads').textContent.includes('the cover photo')")
         await page.set_input_files('#ph-in', [str(folder / 'broken.jpg')])
         await page.wait_for_function("document.querySelector('#ph-out').textContent.includes('Could not score')", timeout=60000)
@@ -516,14 +551,14 @@ async def regressions(browser, width, height, mobile):
         state = await page.evaluate("""({error: !document.querySelector('#load-error').hidden, failed: document.querySelectorAll('.screen-error').length,
             kpi: document.querySelectorAll('#home-kpi .stat').length, pets: document.querySelectorAll('#sp-list .pet').length,
             list: document.querySelector('#sl-out').textContent, quest: document.querySelector('#q-log').textContent, stats: document.querySelector('#sp-stats').textContent,
-            risk: document.querySelector('#doc-out .risk')?.textContent, charts: document.querySelectorAll('#imp-chart svg, #cal-chart svg').length})""")
+            risk: document.querySelectorAll('#doc-out .risk').length, empty: document.querySelectorAll('#doc-empty').length, charts: document.querySelectorAll('#imp-chart svg, #cal-chart svg').length})""")
         check(f'{label}: damaged storage {i + 1} of {len(damaged)} leaves every screen working', not state['error'] and not state['failed'] and state['kpi'] == 4 and state['pets'] == 8
-              and 'No animals yet' in state['list'] and 'NaN' not in state['quest'] + state['stats'] and 'RM 0' in state['stats'] and state['risk'].endswith('%')
+              and 'No animals yet' in state['list'] and 'NaN' not in state['quest'] + state['stats'] and 'RM 0' in state['stats'] and state['risk'] == 0 and state['empty'] == 1
               and state['charts'] == 2 and not page.problems, f'{state} {page.problems}'[:400])
         await page.close()
 
     # One screen that cannot start says so in its own tab; the others still work.
-    page = await browser.new_page(viewport={'width': width, 'height': height}, has_touch=mobile)
+    page = await browser.new_page(bypass_csp=True, viewport={'width': width, 'height': height}, has_touch=mobile)
     await page.route('**/model/botfilter.json', lambda route: route.fulfill(content_type='application/json', body='{}'))
     await page.goto(URL); await page.wait_for_selector('#home-kpi .stat', state='attached')
     state = await page.evaluate("""({error: !document.querySelector('#load-error').hidden, quest: document.querySelectorAll('#quest .screen-error').length,
@@ -535,14 +570,13 @@ async def regressions(browser, width, height, mobile):
 
 async def main():
     async with async_playwright() as p:
-        chrome = os.environ.get('CHROME')
-        browser = await p.chromium.launch(**({'executable_path': chrome, 'args': ['--no-sandbox']} if chrome else {}))
+        browser = await launch(p)
+        check('fixtures: the three photos of video/photos and the three of tests/fixtures are there', len(PHOTOS) >= 3 and all(Path(f).is_file() for f in (OTHER, TAIL, RESAVED)), str(PHOTOS))
         await run(browser, 1280, 800, False)
         await run(browser, 390, 844, True)
         await regressions(browser, 1280, 800, False)
         await regressions(browser, 390, 844, True)
         await browser.close()
-    print(f'\n{sum(results)} of {len(results)} checks passed')
-    sys.exit(0 if all(results) else 1)
+    finish(results)
 
 asyncio.run(main())

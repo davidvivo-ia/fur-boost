@@ -1,13 +1,14 @@
-"""Sponsor tab, round 1: staff-recorded outcomes, pooled pledges, donor labels, ledger dates, "Your gifts" and the demo checkout.
+"""Sponsor tab, the flows: staff-recorded outcomes, pooled pledges, donor labels, ledger dates, "Your gifts" and the demo checkout.
 
-Serve docs/ locally, then run:  python tests/r1_sponsor.py http://localhost:8765/
-Needs Playwright for Python. Set CHROME to a Chrome/Chromium binary (default /usr/bin/google-chrome).
+Serve docs/ locally, then run:  python tests/test_sponsor_flows.py http://localhost:8765/
+Needs Playwright for Python; the browser is chosen in tests/common.py. The pages are opened with bypass_csp, as in the other
+flow files; the Content-Security-Policy itself is tested in tests/test_shell.py.
 """
-import json, os, re, sys
+import json, re, sys
 from playwright.sync_api import sync_playwright
+from common import finish, launch
 
 URL = sys.argv[1] if len(sys.argv) > 1 else 'http://localhost:8765/'
-CHROME = os.environ.get('CHROME', '/usr/bin/google-chrome')
 NAMES = ['Mochi', 'Bobby', 'Coco', 'Lucky', 'Oreo', 'Milo', 'Kiki', 'Snowy', 'Brownie', 'Tiger', 'Lily', 'Max', 'Putih', 'Comel',
          'Ginger', 'Rocky', 'Bella', 'Tompok', 'Luna', 'Bujang', 'Choco', 'Leo', 'Mimi', 'Sandy']
 DATE = r'\d{4}'   # a ledger date carries its year, in whatever order the locale writes it
@@ -23,7 +24,7 @@ class Tab:
     """One visitor with empty storage, on the Sponsor tab."""
 
     def __init__(self, browser, width=1366, height=768, storage=None):
-        self.context = browser.new_context(viewport={'width': width, 'height': height})
+        self.context = browser.new_context(bypass_csp=True, viewport={'width': width, 'height': height})
         self.page = self.context.new_page()
         self.errors = []
         self.page.on('pageerror', lambda e: self.errors.append(str(e)))
@@ -58,10 +59,15 @@ class Tab:
     def fee_pet(self):
         return self.page.locator('#sp-list article:has([data-fee]) .pet-head b').first.inner_text()
 
+    def staff(self):
+        """Switches the shelter staff view on: only then do the cards carry a "Record outcome" control."""
+        self.page.check('#sp-staff-on')
+
     def gift(self, name, amount):
         self.card(name).locator('[data-pet]').click()
         self.page.click('.other summary')
         self.page.fill('#amt-custom', str(amount))
+        self.page.check('[name=moved][value=next]')   # the donor's choice is required: here the gift moves to the next animal
         self.page.click('#pay-go')
         self.page.click('#pay-x')
 
@@ -98,9 +104,12 @@ def donor_cards(browser):
     small = tab.page.locator('#sp-list .wait small').first
     check('cards: the percentage stays in smaller text beside the label', re.fullmatch(r'\d+% chance', small.inner_text()) is not None
           and small.evaluate('el => parseFloat(getComputedStyle(el).fontSize) < parseFloat(getComputedStyle(el.closest(".pet")).fontSize)'), small.inner_text())
-    check('cards: the public one-click "went home early" button is gone', 'went home early' not in cards and tab.page.locator('#sp-list [data-home]').count() == 8
-          and all(t == 'Record outcome (shelter staff)' for t in tab.page.locator('#sp-list [data-home]').all_inner_texts()))
-    check('your gifts: hidden until this device has given', not tab.page.is_visible('#sp-mine') and not tab.page.is_visible('#sp-staff'))
+    check('cards: the public one-click "went home early" button is gone, and no card has a staff control while the staff view is off',
+          'went home early' not in cards and tab.page.locator('#sp-list [data-home]').count() == 0 and 'Record outcome' not in cards and not tab.page.is_checked('#sp-staff-on'))
+    check('your gifts: hidden until this device has given', not tab.page.is_visible('#sp-mine'))
+    tab.staff()
+    check('cards: with the staff view switched on every card has "Record outcome (shelter staff)"', tab.page.locator('#sp-list [data-home]').count() == 8
+          and all(t == 'Record outcome (shelter staff)' for t in tab.page.locator('#sp-list [data-home]').all_inner_texts()) and tab.stored('fb_staff') is True)
     source = tab.page.evaluate("fetch('js/sponsor.js').then(r => r.text())")
     check('wording: the word "sandbox" is gone from the sponsor module and the tab', 'sandbox' not in source.lower() and 'sandbox' not in (cards + tab.text('#sp-stats')).lower())
     check('cards: no page errors', not tab.errors, '; '.join(tab.errors)[:200])
@@ -115,6 +124,7 @@ def staff_outcome_and_rollover(browser):
     tab.gift(second, goals[second] - 30)
     raised = tab.raised()
     check('rollover: the test gifts fill the first goal and leave RM 30 of the second', raised == goals[first] + goals[second] - 30, str(raised))
+    tab.staff()
 
     tab.card(first).locator('[data-home]').click()
     dialog = tab.text('#modal')
@@ -158,6 +168,7 @@ def staff_outcome_and_rollover(browser):
         localStorage.fb_ledger = JSON.stringify([{id: 'FB-T1', pet: name, amount: 20, method: 'Card', t: 1700000000000}]); }""", target)
     tab.page.reload()
     tab.page.wait_for_selector('#sp-list .pet')
+    tab.staff()
     tab.outcome(tab.card(target).locator('[data-home]'), 'transferred', spent=0)
     last = tab.stored('fb_ledger')[-1]
     check('rollover: with no room anywhere the gift goes to the care fund, not back to the departed animal', target not in tab.stored('fb_fund') and last['pet'] == 'Shelter care fund'
@@ -174,14 +185,14 @@ def pledges(browser):
     check('pledge: the dialog starts with "Demo: no real money moves."', dialog.strip().startswith('DEMO: NO REAL MONEY MOVES.') or dialog.strip().startswith('Demo: no real money moves.'), dialog[:60])
     check('pledge: chips offer RM 20, RM 50 and the rest of the fee', tab.page.locator('.amt').all_inner_texts() == ['RM 20', 'RM 50', 'The rest: RM 150'])
     check('pledge: the dialog is honest about charging later', 'card authorisation or an e-mandate' in dialog and 'FPX and DuitNow QR are pay-now' in dialog
-          and tab.page.locator('#pay-m option').all_inner_texts() == ['Card (authorised now, charged later)', 'Bank e-mandate (direct debit)'], dialog[-400:])
+          and tab.page.locator('#pay-m option').all_inner_texts() == ['Card saved now, charged later (the charge can fail)', 'Bank e-mandate (direct debit)'], dialog[-400:])
     check('pledge: the screening sentence is kept', 'The shelter meets and screens the adopter exactly as before. Only who pays the fee changes.' in dialog)
     tab.page.click('.amt[data-amount="20"]')
     tab.page.click('#pay-go')
     tab.page.click('#pay-x')
     text = card.inner_text()
     check('pledge: a part pledge shows "RM 20 of RM 150 pledged" and does not say the fee is covered', 'RM 20 of RM 150 pledged' in text and 'Fee sponsored' not in text
-          and 'Free to adopt' not in text and 'adopter still pays' in text, text)
+          and 'Free to adopt' not in text and 'The adopter pays the remaining RM 130 unless more is pledged.' in text, text)
     check('pledge: the card says when a pledge lapses', 'lapses after 90 days if not adopted' in text)
     tab.pledge(pet, 50)
     card.locator('[data-fee]').click()
@@ -195,6 +206,7 @@ def pledges(browser):
     check('pledge: a pledge moves no money', tab.raised() == 0 and tab.text('#sp-ledger').count('Not charged yet') == 3)
 
     # Adopted: the pledge is due, then charged after the return window, on its own row.
+    tab.staff()
     tab.outcome(card.locator('[data-home]'), 'adopted')
     ledger = tab.text('#sp-ledger')
     check('adopted: the pledge rows turn to "Due" and nothing is charged yet', ledger.count('Due: charged on') == 3 and 'Not charged yet' not in ledger and tab.raised() == 0
@@ -215,6 +227,7 @@ def returned_cancelled_lapsed(browser):
     tab = Tab(browser)
     pet = tab.fee_pet()
     tab.pledge(pet)
+    tab.staff()
     tab.outcome(tab.card(pet).locator('[data-home]'), 'adopted')
     tab.page.click('#sp-staff [data-back]')
     check('returned: only "returned" can be chosen for an adopted animal', tab.page.is_checked('[name=outcome][value=returned]')
@@ -236,6 +249,7 @@ def returned_cancelled_lapsed(browser):
     tab = Tab(browser)
     pet = tab.fee_pet()
     tab.pledge(pet, 50)
+    tab.staff()
     tab.card(pet).locator('[data-unpledge]').click()
     asked = tab.text('#modal')
     tab.page.click('#pay-x')
@@ -301,6 +315,10 @@ def checkout(browser):
     tab.page.click('.does summary')
     check('checkout: the collapsed section holds the vet-care sentence', 'vet care does not go with a shorter wait' in tab.text('.does'))
     tab.page.click('#pay-go')
+    check('checkout: paying is refused until the donor chooses where the gift goes if the animal is adopted first', 'Choose what happens to your gift' in tab.text('#pay-err')
+          and 'Receipt' not in tab.text('#modal') and tab.stored('fb_ledger') is None, tab.text('#pay-err'))
+    tab.page.check('[name=moved][value=next]')
+    tab.page.click('#pay-go')
     receipt = tab.text('#modal')
     check('checkout: the receipt is a demo receipt', 'Receipt' in receipt and 'demo, no real charge' in receipt and 'sandbox' not in receipt.lower() and receipt.strip().lower().startswith('demo: no real money moves.'), receipt[:200])
     tab.page.click('#pay-x')
@@ -321,6 +339,7 @@ def narrow(browser):
     tab.card(pet).locator('[data-fee]').click()
     check('360px: the pledge dialog has no sideways scroll', tab.overflow('.dialog') <= 0 and tab.overflow() <= 0, f'{tab.overflow(".dialog")}px')
     tab.page.keyboard.press('Escape')
+    tab.staff()
     tab.card(pet).locator('[data-home]').click()
     check('360px: the staff dialog has no sideways scroll', tab.overflow('.dialog') <= 0 and tab.overflow() <= 0, f'{tab.overflow(".dialog")}px')
     tab.page.check('[name=outcome][value=adopted]')
@@ -333,15 +352,14 @@ def narrow(browser):
 
 def main():
     with sync_playwright() as p:
-        browser = p.chromium.launch(executable_path=CHROME, args=['--no-sandbox'])
+        browser = launch(p)
         for scenario in [donor_cards, staff_outcome_and_rollover, pledges, returned_cancelled_lapsed, ledger_rows, checkout, narrow]:
             try:
                 scenario(browser)
             except Exception as e:   # a broken step fails its scenario and the others still run
                 check(f'{scenario.__name__}: ran to the end', False, str(e).splitlines()[0][:200])
         browser.close()
-    print(f'{sum(results)} of {len(results)} checks passed')
-    sys.exit(0 if all(results) else 1)
+    finish(results)
 
 
 if __name__ == '__main__':

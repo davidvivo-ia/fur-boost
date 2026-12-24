@@ -8,8 +8,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Unit tests of the scorer
-        run: node --test
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -18,9 +16,14 @@ jobs:
           pip install playwright
           playwright install --with-deps chromium
           npm install --no-save axe-core
-      - name: Browser smoke test (desktop and phone, both themes)
+      # tests/run_all.py runs the unit tests of the scorer (node --test), then tests/smoke.py and every tests/test_*.py,
+      # and fails when any check fails. The browser is CHROME if set, else /usr/bin/google-chrome, else the Chromium
+      # installed above (tests/common.py). Without AXE the accessibility scans fail: they are never skipped.
+      - name: Unit tests of the scorer, then every browser test (desktop and phone, both themes)
+        env:
+          AXE: node_modules/axe-core/axe.min.js
+          NO_PROXY: localhost
         run: |
           python -m http.server 8765 -d docs &
           sleep 2
-          AXE=node_modules/axe-core/axe.min.js python tests/smoke.py http://localhost:8765/
-          for t in tests/r1_*.py tests/r2_*.py; do python $t http://localhost:8765/; done
+          python tests/run_all.py http://localhost:8765/

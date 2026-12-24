@@ -1,18 +1,19 @@
 """
 Layout, copy and loading checks for Fur Boost on phones, tablets and with enlarged text.
 
-    NO_PROXY=localhost CHROME=/usr/bin/google-chrome python3 tests/r1_layout.py http://localhost:8765/
+    NO_PROXY=localhost python3 tests/test_layout.py http://localhost:8765/
 
+The pages are opened with bypass_csp (Playwright's string predicates are evaluated as scripts); the policy itself is tested in tests/test_shell.py.
 Prints "ok name" or "FAIL name" for every check and exits non-zero when one fails.
 """
-import os
 import re
 import sys
 
 from playwright.sync_api import sync_playwright
 
+from common import finish, launch
+
 URL = sys.argv[1] if len(sys.argv) > 1 else 'http://localhost:8765/'
-CHROME = os.environ.get('CHROME', '/usr/bin/google-chrome')
 TABS = ['home', 'doctor', 'sponsor', 'quest', 'impact', 'about']
 STACKED = ['within', 'cover-check', 'levers']
 results = []
@@ -25,7 +26,7 @@ def check(name, ok, detail=''):
 
 def open_page(browser, width, height, scheme='light', text=100, path='', routes=None):
     """A fresh page with the app started. `text` is the reader's font size in percent; `routes` maps a URL glob to an HTTP status."""
-    page = browser.new_page(viewport={'width': width, 'height': height}, color_scheme=scheme, has_touch=width < 700, reduced_motion='reduce')
+    page = browser.new_page(bypass_csp=True, viewport={'width': width, 'height': height}, color_scheme=scheme, has_touch=width < 700, reduced_motion='reduce')
     page.problems, page.fetched = [], []
     page.on('pageerror', lambda e: page.problems.append(str(e)))
     page.on('console', lambda m: page.problems.append(m.text) if m.type in ('error', 'warning') else None)
@@ -41,7 +42,8 @@ def open_page(browser, width, height, scheme='light', text=100, path='', routes=
 
 def show(page, tab):
     page.click(f'nav button[data-tab={tab}]')
-    page.wait_for_timeout(250)
+    page.wait_for_selector(f'#{tab}.on')
+    page.wait_for_timeout(250)   # the layout of the tab settles (fonts, charts) before it is measured
 
 
 def luminance(rgb):
@@ -112,7 +114,7 @@ def copy_checks(browser):
     gone = [old for old in ('A/B', 'sandboxed', 'public ledger', 'so a worse listing cannot ask for more', 'Hosting cost: $0', '0.4 MB', '0.6 MB', 'kept by your browser') if old in static]
     gone += [old for old in ('23 MB',) if old in page.evaluate("document.getElementById('about').textContent")]
     kept = ['Save each animal and record whether it was adopted, so you can see what worked for you.', 'Payments are simulated: no real money moves.',
-            'not from how the listing is written', 'A boost starts with a cover photo check. A sponsor can also pay the adoption fee, charged only after the pet is adopted.',
+            'not from how the listing is written', 'A boost starts with a cover photo check. A sponsor can also pay the adoption fee, charged 14 days after adoption, if the pet is not returned.',
             'Hosting cost: RM 0', 'See every gift in the ledger (kept on this device in the demo)', '0.3 MB', '0.8 MB', 'about 26 MB', "kept in the browser's cache"]
     check('claims that no longer hold are gone and their replacements are in', not gone and all(new in static for new in kept), f'still there: {gone}; missing: {[new for new in kept if new not in static]}')
     for tab in ('sponsor', 'quest', 'impact'):
@@ -135,7 +137,8 @@ def about_checks(browser):
     page.wait_for_selector('#cover-check caption', state='attached')
     ids = page.evaluate("[...document.querySelectorAll('#about h3')].map(h => h.id)")
     links = page.evaluate("[...document.querySelectorAll('#how-contents a')].map(a => a.getAttribute('href').slice(1))")
-    check('every h3 of How it works has an id and every section has a chip in the contents list', len(ids) == 17 and all(ids) and len(set(ids)) == 17
+    sections = page.evaluate("[...document.querySelectorAll('#about h3.section')].map(h => h.id)")
+    check('every h3 of How it works has an id and every section has a chip in the contents list', len(ids) == 18 and all(ids) and len(set(ids)) == 18 and sections == ids[6:]
           and set(ids[6:]) <= set(links) and all(link in ids for link in links), f'{ids} {links}')
     folds = page.evaluate("[...document.querySelectorAll('#about details.fold')].map(d => d.open)")
     check('the long sections are folded on a phone', len(folds) >= 5 and not any(folds), str(folds))
@@ -150,7 +153,7 @@ def about_checks(browser):
     page.wait_for_timeout(900)
     check('"Back to contents" returns to the contents list', page.evaluate(IN_VIEW, '#how-contents') and page.evaluate('document.activeElement.id') == 'how-contents')
     backs = page.evaluate("document.querySelectorAll('#about .back a').length")
-    check('every section has a "Back to contents" link', backs == 11, str(backs))
+    check('every section has a "Back to contents" link', backs == 12 == len(sections), str(backs))
 
     page.evaluate("document.querySelectorAll('#about details.fold').forEach(d => { d.open = true; })")
     stacked = page.evaluate("""ids => ids.map(id => { const table = document.getElementById(id), cell = table.querySelector('td:nth-child(2)');
@@ -251,12 +254,16 @@ def loading_checks(browser):
 
     page = open_page(browser, 360, 780, routes={'**/model/tried.json': 404})
     state = page.evaluate("""({error: !document.querySelector('#load-error').hidden, failed: document.querySelectorAll('.screen-error').length, kpi: document.querySelectorAll('#home-kpi .stat').length,
-        pets: document.querySelectorAll('#sp-list .pet').length, risk: document.querySelector('#doc-out .risk')?.textContent || '', tried: document.querySelectorAll('#tried tr').length,
+        pets: document.querySelectorAll('#sp-list .pet').length, risk: document.querySelectorAll('#doc-out .risk').length, empty: document.querySelectorAll('#doc-out #doc-empty').length, tried: document.querySelectorAll('#tried tr').length,
         note: document.querySelector('#tried-note').textContent, ladder: document.querySelectorAll('#ladder tr').length, levers: document.querySelectorAll('#levers tr').length,
         chart: document.querySelectorAll('#cal-chart svg').length, handle: typeof window.furBoost})""")
     check('with one optional file missing (404) the app starts and only that table says so',
-          state == {'error': False, 'failed': 0, 'kpi': 4, 'pets': state['pets'], 'risk': state['risk'], 'tried': 0, 'note': 'This check could not be loaded. Reload the page to see it.',
-                    'ladder': 5, 'levers': 11, 'chart': 1, 'handle': 'object'} and state['pets'] > 0 and state['risk'].endswith('%'), str(state))
+          state == {'error': False, 'failed': 0, 'kpi': 4, 'pets': state['pets'], 'risk': 0, 'empty': 1, 'tried': 0, 'note': 'This check could not be loaded. Reload the page to see it.',
+                    'ladder': 5, 'levers': 11, 'chart': 1, 'handle': 'object'} and state['pets'] > 0, str(state))
+    show(page, 'doctor')
+    page.fill('[name=photos]', '3')
+    page.wait_for_selector('#doc-out .risk')
+    check('with one optional file missing (404) Profile Doctor still gives an estimate once the form is touched', re.fullmatch(r'\d+%', page.inner_text('#doc-out .risk').strip()) is not None, page.inner_text('#doc-out .risk'))
     page.close()
 
     page = open_page(browser, 360, 780, routes={'**/model/longstay_trees.json': 404})
@@ -266,7 +273,7 @@ def loading_checks(browser):
 
 def main():
     with sync_playwright() as p:
-        browser = p.chromium.launch(executable_path=CHROME, args=['--no-sandbox'])
+        browser = launch(p)
         overflow_checks(browser)
         first_screen_checks(browser)
         copy_checks(browser)
@@ -274,8 +281,7 @@ def main():
         control_checks(browser)
         loading_checks(browser)
         browser.close()
-    print(f'\n{sum(results)} of {len(results)} checks passed')
-    sys.exit(0 if all(results) else 1)
+    finish(results)
 
 
 main()

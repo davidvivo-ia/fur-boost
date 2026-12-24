@@ -1,23 +1,23 @@
 """Checks for the photo model download, the Second Look mission and the Paw Quest micro-tasks.
 
-Serve docs/ locally, then run:  NO_PROXY=localhost python3 tests/r1_quest.py http://localhost:8765/
+Serve docs/ locally, then run:  NO_PROXY=localhost python3 tests/test_quest_flows.py http://localhost:8765/
+The pages are opened with bypass_csp (Playwright's string predicates are evaluated as scripts); the policy itself is tested in tests/test_shell.py.
 Prints "ok name" or "FAIL name" for each check and exits non-zero when one fails.
 """
-import json, os, re, sys, tempfile
+import json, re, sys, tempfile
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+from common import finish, launch
 
 URL = sys.argv[1] if len(sys.argv) > 1 else 'http://localhost:8765/'
 FIX = Path(__file__).parent / 'fixtures'
 CLOSE, OTHER, TAIL = (str(FIX / f) for f in ('cat_close_resaved.jpg', 'cat_other.jpg', 'cat_tail.jpg'))
-CHROME = os.environ.get('CHROME', '/usr/bin/google-chrome')
 MODEL = '**/model/photo_backbone.onnx'
-failed = []
+results = []
 
 
 def check(name, ok, detail=''):
-    if not ok:
-        failed.append(name)
+    results.append(bool(ok))
     print(('ok   ' if ok else 'FAIL ') + name + (f'  [{str(detail)[:300]}]' if detail and not ok else ''))
 
 
@@ -48,12 +48,12 @@ CLOCK = """(() => {
 })()"""
 QUEST = "JSON.parse(localStorage.fb_quest || '{}')"
 FEED = "document.querySelector('#q-feed-list').innerText"
-LONG_TEXT = ('She is a calm and gentle girl who loves sitting beside people in the evening, walks nicely on a lead, already knows her name, '
+LONG_TEXT = ('%s is a calm and gentle girl who loves sitting beside people in the evening, walks nicely on a lead, already knows her name, '
              'eats well, sleeps through the night and gets along with children, visitors and other quiet pets in a small flat or house.')
 
 
 def open_page(browser, script=None, **context):
-    ctx = browser.new_context(viewport={'width': 390, 'height': 844}, **context)
+    ctx = browser.new_context(bypass_csp=True, viewport={'width': 390, 'height': 844}, **context)
     page = ctx.new_page()
     page.errors = []
     page.on('pageerror', lambda e: page.errors.append(str(e)))
@@ -163,7 +163,17 @@ def second_checks(browser):
     page = open_page(browser)
     tab(page, 'quest')
     page.wait_for_selector('#second h3')
-    name = page.inner_text('#second [data-second="0"]').split(' · ')[0]
+    first = page.inner_text('#second [data-second="0"]')
+    page.set_input_files('#second-in', [TAIL, CLOSE])
+    page.wait_for_selector('#second-out .second-result', timeout=120000)
+    out = page.inner_text('#second-out')
+    check('second: photos of the wrong species are refused and nothing is counted (the first animal is a dog, the photos are of a cat)',
+          first.endswith('· dog') and f"These look like cat photos; {first.split(' · ')[0]} is a dog" in out and 'Not counted' in out and 'Sent to the shelter' not in out
+          and page.evaluate(QUEST).get('pending', 0) == 0 and page.evaluate('localStorage.fb_second') is None, out)
+    page.click('#second [data-second="2"]')   # a cat, for the cat photos of the fixtures
+    chip = page.inner_text('#second [data-second].on')
+    name = chip.split(' · ')[0]
+    check('second: the third animal on offer is a cat', chip.endswith('· cat'), chip)
     intro = page.inner_text('#second')
     check('second: says honestly where the photos come from', f'Ask the shelter for its other photos of {name}, or take new ones on your visit' in intro and 'made up' in intro, intro[:300])
 
@@ -203,6 +213,7 @@ def second_checks(browser):
     page.wait_for_selector('#home-kpi .stat', state='attached')
     tab(page, 'quest')
     page.wait_for_selector('#second-cap')
+    page.click('#second [data-second="2"]')   # a cat, for the cat photos
     before = page.inner_text('#second-cap') if page.is_visible('#second-cap') else ''
     page.set_input_files('#second-in', [TAIL, CLOSE])
     page.wait_for_selector('#second-out .second-result', timeout=120000)
@@ -244,9 +255,14 @@ def quest_checks(browser):
     human_click(page, '[data-mission=rewrite]')
     copied = page.inner_text('#q-rewrite-note')
     check('quest: Rewrite refuses a short text and a copy of the original', 'Too short' in short and copied != '' and 'Too short' not in copied and page.evaluate(QUEST)['pending'] == 10, f'{short} | {copied}')
-    page.fill('#q-rewrite-text', LONG_TEXT)
+    page.fill('#q-rewrite-text', LONG_TEXT.replace('%s', 'She'))
     human_click(page, '[data-mission=rewrite]')
-    check('quest: Rewrite hands in a fuller text and says how it was checked', page.evaluate(QUEST)['pending'] == 30 and 'new description handed in' in page.evaluate(FEED)
+    unnamed = page.inner_text('#q-rewrite-note')
+    pet = page.evaluate("document.querySelector('#q-rewrite-pet').value")
+    check('quest: Rewrite refuses a text that does not say who it is about', f'Nothing says who this is about. Use the name {pet}' in unnamed and page.evaluate(QUEST)['pending'] == 10, unnamed)
+    page.fill('#q-rewrite-text', LONG_TEXT % pet)
+    human_click(page, '[data-mission=rewrite]')
+    check('quest: Rewrite hands in a fuller text and says how it was checked', page.evaluate(QUEST)['pending'] == 30 and f'{pet}: new description handed in' in page.evaluate(FEED) and f'name {pet}' in page.inner_text('#qmsg')
           and 'description model is not used' in page.inner_text('#q-rewrite') and page.input_value('#q-rewrite-text') == '', page.evaluate(FEED))
 
     # Foster: a short form with dates and pet type, pending for the shelter.
@@ -266,10 +282,13 @@ def quest_checks(browser):
     paused = page.inner_text('#q-bot-out')
     check('quest: the simulated script is paused', 'Paused' in paused and 'bot score' in paused, paused)
     check('quest: the simulation restores the visitor\'s pending actions', page.evaluate('[localStorage.fb_quest, localStorage.fb_quest_feed]') == before and '3 of 5' in page.inner_text('#q-strip'), page.inner_text('#q-strip'))
+    page.check('#q-days input:not(:disabled)')   # a photo day needs a date
     human_click(page, '[data-mission=photoday]')
     check('quest: the next honest action after the simulation counts', page.evaluate(QUEST)['pending'] == 110 and 'Thanks' in page.inner_text('#qmsg'), page.inner_text('#qmsg'))
     human_click(page, '[data-mission=photoday]')
-    check('quest: the same mission counts once a day', 'Already counted today' in page.inner_text('#q-photoday-note') and page.evaluate(QUEST)['today'] == 4)
+    check('quest: a photo day counts once: a second press without a new date counts nothing, and the date signed up for cannot be chosen again',
+          'Choose one of the dates first' in page.inner_text('#q-photoday-note') and page.evaluate(QUEST)['today'] == 4 and page.evaluate(QUEST)['pending'] == 110
+          and page.locator('#q-days input:disabled').count() == 1 and 'you are signed up' in page.inner_text('#q-days'), page.inner_text('#q-photoday-note'))
 
     page.click('#q-verify')
     strip = page.inner_text('#q-strip')
@@ -301,6 +320,7 @@ def cap_checks(browser):
     page.reload()
     page.wait_for_selector('#home-kpi .stat', state='attached')
     tab(page, 'quest')
+    page.check('#q-days input:not(:disabled)')
     human_click(page, '[data-mission=photoday]')
     state = page.evaluate(QUEST)
     check('cap: the day ends at local midnight, not at midnight UTC', state['day'] == '2026-12-24' and state['today'] == 1 and state['pending'] == 80 and not page.is_visible('#q-cap'), state)
@@ -309,10 +329,12 @@ def cap_checks(browser):
     page.reload()
     page.wait_for_selector('#home-kpi .stat', state='attached')
     tab(page, 'quest')
+    page.check('#q-days input:not(:disabled)')
     human_click(page, '[data-mission=photoday]')
     stopped = page.inner_text('#qmsg'), page.is_visible('#q-cap'), page.is_visible('#second-cap'), page.evaluate(QUEST)['pending']
     check('cap: at the limit every mission says so, before and after the click', 'Daily limit reached: come back tomorrow' in stopped[0] and stopped[1:] == (True, True, 80), stopped)
     page.evaluate('shiftClock(24 * 3600 * 1000)')
+    page.check('#q-days input:not(:disabled)')
     human_click(page, '[data-mission=photoday]')
     state = page.evaluate(QUEST)
     check('cap: the limit is re-checked on every action, so a new day counts without a reload', state['day'] == '2026-12-25' and state['today'] == 1 and state['pending'] == 110
@@ -321,12 +343,11 @@ def cap_checks(browser):
 
 
 with sync_playwright() as p:
-    chrome = p.chromium.launch(executable_path=CHROME, args=['--no-sandbox'])
+    chrome = launch(p)
     block('photo', photo_checks, chrome)
     block('second', second_checks, chrome)
     block('quest', quest_checks, chrome)
     block('cap', cap_checks, chrome)
     chrome.close()
 
-print(f'{len(failed)} failed' if failed else 'all passed')
-sys.exit(1 if failed else 0)
+finish(results)

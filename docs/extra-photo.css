@@ -14,3 +14,11 @@
 .second-rank li::before { content: counter(rank); font-weight: 800; color: var(--ink-2); text-align: center; }
 .second-rank img { width: 3.2rem; height: 3.2rem; object-fit: cover; border-radius: 8px; }
 .second-result > div { min-width: 0; overflow-wrap: anywhere; }
+
+/* Progress while the photo model downloads and scores; the picker's and Second Look's lines for screen readers */
+.ph-progress { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.ph-progress [hidden] { display: none; }
+.ph-progress progress { width: min(12rem, 100%); height: .6rem; accent-color: var(--brand-ink); }
+.ph-live { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+.ph-species { color: var(--ink); }
+.ph-species:not([hidden])::before { content: "Check: "; font-weight: 700; }

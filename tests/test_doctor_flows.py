@@ -1,14 +1,16 @@
-"""Round 1 checks for Profile Doctor, the shelter list, the Overview tiles and the shared helpers in dom.js.
+"""Flows of Profile Doctor, the shelter list, the Overview tiles and the shared helpers in dom.js.
 
-Serve docs/ locally, then run:  NO_PROXY=localhost python3 tests/r1_doctor.py http://localhost:8765/
+Serve docs/ locally, then run:  NO_PROXY=localhost python3 tests/test_doctor_flows.py http://localhost:8765/
+The pages are opened with bypass_csp (Playwright's string predicates are evaluated as scripts); the policy itself is tested in tests/test_shell.py.
 Prints "ok name" or "FAIL name" for each check and exits non-zero when any check fails.
 """
-import json, re, sys
+import json, re, sys, urllib.request
 from playwright.sync_api import sync_playwright
+from common import finish, launch
 
 URL = sys.argv[1] if len(sys.argv) > 1 else 'http://localhost:8765/'
 OWN_FILES = ('doctor.js', 'shelter.js', 'home.js', 'dom.js')
-ESSENTIALS = ['Type', 'name', 'Age', 'photos', 'Fee', 'desc']
+ESSENTIALS = ['Type', 'name', 'Age', 'photos', 'Fee', 'rescuer_listings', 'vacc_yes', 'deworm_yes', 'steril_yes', 'desc']
 results = []
 
 
@@ -18,7 +20,7 @@ def check(name, ok, detail=''):
 
 
 def open_doctor(browser, width, height, touch, errors):
-    context = browser.new_context(viewport={'width': width, 'height': height}, has_touch=touch)
+    context = browser.new_context(bypass_csp=True, viewport={'width': width, 'height': height}, has_touch=touch)
     context.grant_permissions(['clipboard-read', 'clipboard-write'])
     page = context.new_page()
     page.on('pageerror', lambda e: errors.append(str(e)))
@@ -26,8 +28,12 @@ def open_doctor(browser, width, height, touch, errors):
     page.goto(URL)
     page.wait_for_selector('#home-kpi .stat', state='attached')
     page.click('nav button[data-tab=doctor]')
-    page.wait_for_selector('#doc-out .risk')
+    page.wait_for_selector('#doc-body > *')
     return page
+
+
+with urllib.request.urlopen(URL + 'model/model_meta.json') as response:
+    AUC = json.load(response)['auc']
 
 
 overflow = lambda page: page.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth')
@@ -42,12 +48,14 @@ def phone(browser):
     # First view: the essentials, the rest folded away, nothing wider than the screen.
     check('360: the doctor tab has no sideways scroll on first view', overflow(page) <= 0, f'{overflow(page)}px')
     shown = page.evaluate("[...document.querySelector('#pf').elements].filter(f => f.name && f.checkVisibility()).map(f => f.name)")
-    check('first view shows only species, name, age, photos, fee and description', sorted(shown) == sorted(ESSENTIALS), str(shown))
+    check('first view shows only the essentials: species, name, age, photos, fee, other listings, the three care boxes and the description', sorted(shown) == sorted(ESSENTIALS), str(shown))
+    check('first view is the empty state: no estimate, and no Save button until the form is touched',
+          page.locator('#doc-out .risk').count() == 0 and page.locator('#doc-empty').count() == 1 and not page.is_visible('#save-listing'))
     more = page.evaluate("(() => { const d = document.querySelector('#more-details'); return {open: d.open, summary: d.querySelector('summary').textContent.trim()}; })()")
     check('the other fields sit in a closed "More details (optional)"', more == {'open': False, 'summary': 'More details (optional)'}, str(more))
     form = page.evaluate('furBoost.readForm()')
     defaults = {'Breed1': 307, 'Gender': 1, 'Color1': 1, 'MaturitySize': 2, 'FurLength': 1, 'Health': 1, 'Quantity': 1, 'State': 41326, 'videos': 0, 'rescuer_listings': 1, 'vacc_yes': 0}
-    check('folded fields keep their defaults', all(form[k] == v for k, v in defaults.items()), str({k: form[k] for k in defaults}))
+    check('the folded fields and the optional essentials keep their defaults', all(form[k] == v for k, v in defaults.items()), str({k: form[k] for k in defaults}))
     words = page.evaluate("document.querySelector('#doctor').textContent")
     check('"Listings by this shelter" reads "Your other listings on the site"', 'Your other listings on the site' in words and 'Listings by this shelter' not in words)
     check('the pill says "Free in this demo", not "Premium for shelters"', 'Free in this demo' in page.inner_text('#doctor h2') and 'Premium for shelters' not in words)
@@ -62,6 +70,7 @@ def phone(browser):
     check('the risk dock shows no number before anything is typed', dock.strip() == 'Fill in the form to see the estimate', dock)
 
     # Typing: the redraw waits about 80 ms, then the dock and the short announcement follow.
+    page.fill('[name=photos]', '1'); page.wait_for_selector('#doc-out .risk')   # the untouched form has no estimate
     before = page.inner_text('#doc-out .risk')
     same_tick = page.evaluate("""(() => { const f = document.querySelector('[name=photos]'); f.value = 5;
         f.dispatchEvent(new Event('input', {bubbles: true})); return document.querySelector('#doc-out .risk').textContent; })()""")
@@ -88,7 +97,8 @@ def phone(browser):
           added and all(re.fullmatch(r'\[.+\]', line) for line in added) and len(added) == sum(any(k in t.lower() for k in ('words', 'litter', 'vaccination', 'children')) for t in tips), f'{added} {tips}')
     page.fill('[name=desc]', 'Calm dog.'); page.wait_for_function("document.querySelector('#copy-text').value.startsWith('Calm dog.')")
     unknown = page.input_value('#copy-text')
-    page.evaluate("document.querySelector('[name=vacc_yes]').click()"); page.wait_for_timeout(250)
+    page.evaluate("document.querySelector('[name=vacc_yes]').click()")
+    page.wait_for_timeout(250)   # the redraw is debounced (80 ms); the text only changes when the vaccination tip is among those shown, so there is no condition to wait on
     known = page.input_value('#copy-text')
     check('vaccination is a prompt while unknown and a plain sentence once the form says so',
           ('[Vaccinated? Say so here.]' in unknown) == ('\nVaccinated.' in known) and '[Vaccinated?' not in known, f'{unknown} | {known}')
@@ -115,13 +125,13 @@ def phone(browser):
     check('each saved animal shows its saved date', len(rows) == 4 and all(re.search(r'Saved \d{1,2} \w{3} \d{4}', r) for r in rows[1:]), ' | '.join(rows))
     check('"Boost first" is hidden with fewer than 5 animals', 'boost first' not in page.inner_text('#sl-out table').lower() and 'With a 20% budget' not in page.text_content('#sl-out'))
     check('nothing writes the dead key fb_ab', page.evaluate("localStorage.getItem('fb_ab')") is None)
-    page.click('#sl-out tr:has-text("Tompok") [data-adopted=yes]')
-    page.click('#sl-out tr:has-text("Mochi") [data-adopted=no]')
+    page.select_option('#sl-out tr:has-text("Tompok") select', 'adopted')
+    page.select_option('#sl-out tr:has-text("Mochi") select', 'waiting')
     tally = page.inner_text('#sl-tally')
-    answers = {l['name']: l.get('adopted') for l in stored(page)}
-    check('"Adopted? Yes / Not yet" stores the answer and shows an honest tally', answers == {'Mochi': False, '': None, 'Tompok': True}
+    answers = {l['name']: l.get('outcome') for l in stored(page)}
+    check('the outcome select (five states) stores the answer as `outcome` and shows an honest tally', page.eval_on_selector_all('#sl-out tr:has-text("Tompok") select option', 'os => os.map(o => o.value)') == ['waiting', 'adopted', 'returned', 'transferred', 'died'] and answers == {'Mochi': 'waiting', '': None, 'Tompok': 'adopted'}
           and '1 of 3 saved animals adopted so far' in tally and 'your own record, not a test of the model' in tally
-          and page.get_attribute('#sl-out tr:has-text("Tompok") [data-adopted=yes]', 'aria-pressed') == 'true', f'{answers} {tally}')
+          and page.input_value('#sl-out tr:has-text("Tompok") select') == 'adopted', f'{answers} {tally}')
     page.reload(); page.wait_for_selector('#home-kpi .stat', state='attached'); page.click('nav button[data-tab=doctor]')
     check('the follow-up survives a reload', '1 of 3 saved animals adopted so far' in page.inner_text('#sl-tally'))
 
@@ -135,7 +145,7 @@ def phone(browser):
     after = stored(page)
     edited = next((l for l in after if l['id'] == kept['id']), {})
     check('saving a reopened animal updates it without a duplicate', len(after) == 3 and edited.get('name') == 'Tompok Besar' and edited.get('Age') == 31
-          and edited.get('savedAt') == kept['savedAt'] and edited.get('adopted') is True and page.locator('#sl-out [data-remove]').count() == 3
+          and edited.get('savedAt') == kept['savedAt'] and edited.get('outcome') == 'adopted' and page.locator('#sl-out [data-remove]').count() == 3
           and 'Updated Tompok Besar' in page.inner_text('#save-listing'), json.dumps(after)[:300])
     page.click('#examples button >> nth=0')
     check('an example leaves edit mode', page.inner_text('#save-listing').strip() == 'Save to my shelter list')
@@ -151,7 +161,7 @@ def phone(browser):
     # Hostile stored values: ids in attributes, formulas in the CSV.
     base = stored(page)[0]
     names = ['=HYPERLINK("http://x")', '+1', '-2', '@SUM(A1)', '\tTab', '\rCR', 'Plain "quoted"']
-    hostile = [dict(base, id=f'x{i}" onmouseover="alert(1)', name=name, adopted=(i == 0)) for i, name in enumerate(names)]
+    hostile = [dict(base, id=f'x{i}" onmouseover="alert(1)', name=name, outcome='adopted' if i == 0 else 'waiting') for i, name in enumerate(names)]
     page.evaluate("list => localStorage.setItem('fb_shelter', JSON.stringify(list))", hostile)
     page.reload(); page.wait_for_selector('#home-kpi .stat', state='attached'); page.click('nav button[data-tab=doctor]')
     attrs = page.evaluate("({ids: [...document.querySelectorAll('#sl-out [data-remove]')].map(b => b.dataset.remove).sort(), handlers: document.querySelectorAll('#sl-out [onmouseover]').length})")
@@ -169,7 +179,7 @@ def phone(browser):
     page.click('#examples button >> nth=2'); page.click('#save-listing')
     check('a failed save says so instead of "Saved"', 'Not saved' in page.inner_text('#save-listing') and 'storage is full or blocked' in page.inner_text('#save-msg')
           and page.locator('#sl-out [data-remove]').count() == 6, page.inner_text('#save-listing') + ' | ' + page.inner_text('#save-msg'))
-    page.click('#sl-out [data-adopted=yes] >> nth=1')
+    page.select_option('#sl-out select >> nth=1', 'adopted')
     check('a failed change in the list says so', 'Not saved' in page.inner_text('#sl-out .failed'))
     check('store.set returns false when the browser refuses', page.evaluate("import('./js/dom.js').then(m => m.store.set('fb_x', 1))") is False)
     page.context.close()
@@ -186,7 +196,8 @@ def phone(browser):
     meet = page.inner_text('#home-meet')
     check('the Overview writes "2-year-old", never "2 year-old"', re.search(r'\bAn? [\d.]+-(year|month)-old (dog|cat)\b', meet) is not None and not re.search(r'\d (year|month)-old', meet), meet)
     kpi = page.inner_text('#home-kpi')
-    check('the AUC tile is glossed in plain words', 'ranking accuracy (AUC; 0.5 is chance, 1 is perfect)' in kpi and 'AUC of the long-stay model' not in kpi, kpi[:200])
+    check('the AUC tile is glossed in plain words', f'ranks a true long-stayer above another animal {int(AUC * 100 + 0.5)} times in 100' in kpi and '50 is a coin toss' in kpi and f'(AUC {AUC:.2f})' in kpi
+          and 'AUC of the long-stay model' not in kpi, kpi[:300])
     check('360: the Overview has no sideways scroll', overflow(page) <= 0, f'{overflow(page)}px')
     page.context.close()
     return errors
@@ -206,10 +217,9 @@ def laptop(browser):
 
 
 with sync_playwright() as p:
-    chrome = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
+    chrome = launch(p)
     problems = [e for e in phone(chrome) + laptop(chrome) if any(name in e for name in OWN_FILES)]
     check('no errors from doctor.js, shelter.js, home.js or dom.js', not problems, '; '.join(problems)[:400])
     chrome.close()
 
-print(f'\n{sum(results)} of {len(results)} checks passed')
-sys.exit(0 if all(results) else 1)
+finish(results)

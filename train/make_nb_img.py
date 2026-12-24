@@ -1,3 +1,4 @@
+import os
 import nbformat as nbf
 C = []
 md = lambda s: C.append(nbf.v4.new_markdown_cell(s.strip()))
@@ -208,6 +209,6 @@ md("""
 """)
 nb = nbf.v4.new_notebook(); nb.cells = C
 nb.metadata['kernelspec'] = {'name': 'python3', 'display_name': 'Python 3', 'language': 'python'}
-nbf.write(nb, '/home/claude/repo/notebook/fur-boost-photo-embeddings.ipynb')
+nbf.write(nb, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'notebook', 'fur-boost-photo-embeddings.ipynb'))
 open('/tmp/nb_img_cells.py', 'w').write('\n'.join([ANALYSIS, LONG, FE]))
 open('/tmp/nb_img_qual.py', 'w').write(QUAL)

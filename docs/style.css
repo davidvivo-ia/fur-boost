@@ -246,7 +246,9 @@ tr.here td { background: var(--good-bg); }
   linear-gradient(to left, var(--surface) 40%, transparent) 100% 0 / 2.5rem 100% no-repeat local,
   linear-gradient(to right, color-mix(in srgb, var(--ink) 30%, transparent), transparent) 0 0 / .9rem 100% no-repeat scroll,
   linear-gradient(to left, color-mix(in srgb, var(--ink) 30%, transparent), transparent) 100% 0 / .9rem 100% no-repeat scroll; }
-#within th.num { white-space: normal; }
+#within th.num, #headline th.num, #fair th.num, #headline td:last-child { white-space: normal; }
+@media (min-width: 641px) and (max-width: 900px) { #headline { font-size: .86rem; } #headline td, #headline th { padding: .4rem .3rem; } #headline th { letter-spacing: 0; } }   /* six columns on a tablet */
+@media (min-width: 641px) { .ci { display: block; font-size: .85em; color: var(--ink-2); } }   /* a 95% interval sits under its value, so six columns fit */
 tr.group th { padding-top: .8rem; border-bottom: 1px solid var(--ink-2); }
 @media (max-width: 640px) { #subgroups { font-size: .8rem; } #subgroups td, #subgroups th { padding: .4rem .2rem; } #subgroups th { font-size: .75rem; letter-spacing: 0; } #subgroups th.num { white-space: normal; } }
 details { margin-top: .6rem; }
@@ -313,7 +315,10 @@ main:focus { outline: none; }   /* the target of "Skip to content" */
   .preview .row { grid-template-columns: auto minmax(0, 1fr) auto; } .preview .row .meter { display: none; }
   .risk { font-size: 2.8rem; }
   .stats { grid-template-columns: 1fr 1fr; } .stat b { font-size: 1.35rem; }
-  table.stack, table.stack tr, table.stack td { display: block; } table.stack th { display: none; }
+  /* The header row is hidden from the eye only; each cell reads out its column name (data-label, set in js/main.js) before its value. */
+  table.stack, table.stack tr, table.stack td { display: block; }
+  table.stack tr:first-child, table.stack td[data-label]::before { position: absolute; width: 1px; height: 1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  table.stack td[data-label]::before { content: attr(data-label) ": "; }
   table.stack td { border: 0; padding: .1rem 0; } table.stack tr { border-bottom: 1px solid var(--line); padding: .45rem 0; }
   #risk-dock.on { left: .6rem; right: .6rem; bottom: .6rem; max-width: none; }
   .toplinks a:not(:first-child) { display: none; }

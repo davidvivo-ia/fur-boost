@@ -1,0 +1,333 @@
+"""Checks for the species head (dog, cat or cannot tell), and for the review fixes of the photo picker and Second Look.
+
+Serve docs/ locally, then run:  NO_PROXY=localhost python3 tests/test_photo.py http://localhost:8765/
+Prints "ok name" or "FAIL name" for each check and exits non-zero when one fails.
+
+Only cat photos exist in tests/fixtures and video/photos, so NO REAL DOG PHOTO is scored here. The dog path is tested in
+two synthetic ways, both derived from the fitted head (docs/model/species_head.json):
+  1. embeddings built from the head itself: a multiple of the weight vector whose logit lands where the test wants it
+     (below `dog_to`, above `cat_from`, in between, and exactly on each limit), given to photoSpecies();
+  2. a mirrored head served in place of the real one (weights and bias negated, the two limits swapped and negated), which
+     makes the browser read the cat fixtures as clear dogs, so the screens can be driven down their "dog photo" branch.
+"""
+import base64, json, re, sys, tempfile
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+from common import finish, launch
+
+URL = sys.argv[1] if len(sys.argv) > 1 else 'http://localhost:8765/'
+ROOT = Path(__file__).parent.parent
+FIX = ROOT / 'tests' / 'fixtures'
+CLOSE, OTHER, TAIL = (str(FIX / f) for f in ('cat_close_resaved.jpg', 'cat_other.jpg', 'cat_tail.jpg'))
+DARK = str(ROOT / 'video' / 'photos' / 'cat_dark.jpg')
+SIX = [str(ROOT / 'video' / 'photos' / f) for f in ('cat_blurry.jpg', 'cat_close.jpg', 'cat_dark.jpg')] + [OTHER, TAIL, CLOSE]
+MODEL, SPECIES = '**/model/photo_backbone.onnx', '**/model/species_head.json'
+HEAD = json.load(open(ROOT / 'docs' / 'model' / 'species_head.json'))
+MIRRORED = {**HEAD, 'w': [-v for v in HEAD['w']], 'b': -HEAD['b'], 'dog_to': -HEAD['cat_from'], 'cat_from': -HEAD['dog_to']}
+NEVER_SURE = {**HEAD, 'dog_to': -1e6, 'cat_from': 1e6}
+QUEST = "JSON.parse(localStorage.fb_quest || '{}')"
+ACTIVE = "(document.activeElement === document.body ? 'body' : document.activeElement.id || document.activeElement.className)"
+results = []
+
+# Records what the picker shows and announces while it works: the visible line, the bar, and the status node.
+PROBE = """(() => {
+  window.rec = {texts: [], values: [], said: [], hiddenText: true, barTag: ''};
+  const push = (list, value) => { if (value !== '' && list.at(-1) !== value) list.push(value); };
+  addEventListener('DOMContentLoaded', () => new MutationObserver(() => {
+    const text = document.querySelector('#ph-out .ph-progress-text'), bar = document.querySelector('#ph-out .ph-progress progress');
+    if (text) { push(rec.texts, text.textContent); rec.hiddenText &&= text.getAttribute('aria-hidden') === 'true'; }
+    if (bar && !bar.hidden) { rec.barTag = bar.tagName; push(rec.values, bar.value); }
+    const status = document.querySelector('#ph-status') ?? document.querySelector('#ph-live');
+    if (status) push(rec.said, status.textContent);
+  }).observe(document.body, {childList: true, subtree: true, characterData: true, attributes: true}));
+})()"""
+
+
+def check(name, ok, detail=''):
+    results.append(bool(ok))
+    print(('ok   ' if ok else 'FAIL ') + name + (f'  [{str(detail)[:300]}]' if detail and not ok else ''))
+
+
+def block(name, run, *args):
+    """Runs one group of checks; an exception in it fails the group and the others still run."""
+    try:
+        run(*args)
+    except Exception as error:   # a broken page must not hide the other groups
+        check(f'{name}: ran to the end', False, repr(error))
+
+
+def open_page(browser, head=None, width=390):
+    """A fresh browser profile on the app. `head` replaces species_head.json: a dict is served, 404 answers "not found"."""
+    page = browser.new_context(viewport={'width': width, 'height': 844}).new_page()
+    page.errors = []
+    page.on('pageerror', lambda e: page.errors.append(str(e)))
+    page.add_init_script(PROBE)
+    if head == 404:
+        page.route(SPECIES, lambda route: route.fulfill(status=404, body='not found'))
+    elif head is not None:
+        page.route(SPECIES, lambda route: route.fulfill(status=200, content_type='application/json', body=head if isinstance(head, str) else json.dumps(head)))
+    page.goto(URL)
+    page.wait_for_selector('#home-kpi .stat')
+    return page
+
+
+def wait(page, expression, timeout=120):
+    """Waits until the expression is true in the page. Polled with evaluate, because the page's Content-Security-Policy forbids
+    the eval that wait_for_function needs for a string."""
+    for _ in range(timeout * 10):
+        if page.evaluate(expression):
+            return
+        page.wait_for_timeout(100)
+    raise TimeoutError(f'not true after {timeout} s: {expression}')
+
+
+def tab(page, name):
+    page.click(f'nav button[data-tab={name}]')
+
+
+def chip(page, kind):
+    """Chooses the first offered animal of that species in Second Look; returns its name."""
+    page.wait_for_selector('#second [data-second]')
+    index = page.evaluate(f"[...document.querySelectorAll('#second [data-second]')].findIndex(b => b.textContent.endsWith('· {kind}'))")
+    page.click(f'#second [data-second="{index}"]')
+    return page.inner_text(f'#second [data-second="{index}"]').split(' · ')[0]
+
+
+def hand_in(page, files):
+    page.evaluate("document.querySelector('#second-out').innerHTML = ''")
+    page.set_input_files('#second-in', files)
+    page.wait_for_selector('#second-out .second-result', timeout=120000)
+    return page.inner_text('#second-out')
+
+
+def pick(page, files, cards):
+    page.set_input_files('#ph-in', files)
+    wait(page, f"document.querySelectorAll('#ph-out .ph').length === {cards} && !document.querySelector('#ph-out .ph-progress')")
+
+
+def head_checks(browser):
+    v = HEAD['validation']
+    check('head: the file holds 384 weights, a bias, two limits, the validation figures and the note on 8-bit drift',
+          len(HEAD['w']) == 384 and HEAD['dog_to'] < 0 < HEAD['cat_from'] and HEAD['n'] > 14000 and v['grouped_by'] == 'rescuer' and v['folds'] == 5
+          and '8-bit' in HEAD['note'] and HEAD['drift_8bit_vs_float']['covers'] == 2000, {k: HEAD[k] for k in ('dog_to', 'cat_from', 'n')})
+    check('head: held-out accuracy above 99%, and each "clearly" answer wrong on fewer than 1 cover in 100',
+          v['accuracy'] > 0.99 and v['auc'] > 0.995 and v['clearly_cat_wrong'] < 0.01 and v['clearly_dog_wrong'] < 0.01 and 0 < v['unsure'] < 0.1, v)
+    check('head: the limits leave room for the 8-bit drift measured on covers',
+          HEAD['cat_from'] - HEAD['limits_before_8bit_margin']['cat_from'] >= HEAD['drift_8bit_vs_float']['p99_abs'] - 0.01
+          and HEAD['limits_before_8bit_margin']['dog_to'] - HEAD['dog_to'] >= HEAD['drift_8bit_vs_float']['p99_abs'] - 0.01, HEAD['limits_before_8bit_margin'])
+
+    page = open_page(browser, width=1100)
+    tab(page, 'doctor')
+    # Synthetic embeddings derived from the head: t * w / |w|^2 has the logit b + t, so any logit can be asked for.
+    answers = page.evaluate("""async () => {
+      const {photoSpecies, loadPhotoModel} = await import('./js/photo.js'), head = await (await fetch('model/species_head.json')).json();
+      const before = photoSpecies(new Float32Array(384));
+      await loadPhotoModel();
+      const norm = head.w.reduce((sum, v) => sum + v * v, 0), at = logit => Float32Array.from(head.w, v => v * (logit - head.b) / norm);
+      return {before, dog: photoSpecies(at(head.dog_to - 1)), cat: photoSpecies(at(head.cat_from + 1)), middle: photoSpecies(at((head.dog_to + head.cat_from) / 2)),
+        dogEdge: photoSpecies(at(head.dog_to - 1e-3)), catEdge: photoSpecies(at(head.cat_from + 1e-3)), justInside: [photoSpecies(at(head.dog_to + 0.05)), photoSpecies(at(head.cat_from - 0.05))],
+        short: photoSpecies(new Float32Array(10)), list: photoSpecies(Array.from(at(head.dog_to - 3))), none: photoSpecies(null)};
+    }""")
+    check('head: photoSpecies is "unsure" before the head is on the device', answers['before'] == 'unsure', answers)
+    check('head: a synthetic embedding below the dog limit is a dog, above the cat limit a cat (no real dog photo is used)',
+          answers['dog'] == 'dog' and answers['cat'] == 'cat' and answers['dogEdge'] == 'dog' and answers['catEdge'] == 'cat' and answers['list'] == 'dog', answers)
+    check('head: between the limits, or with an embedding of the wrong size, the answer is "unsure"',
+          answers['middle'] == 'unsure' and answers['justInside'] == ['unsure', 'unsure'] and answers['short'] == 'unsure' and answers['none'] == 'unsure', answers)
+
+    # Drift: the fixture photos scored in the browser (8-bit ONNX on WebAssembly, canvas decoding) against Python on the same file.
+    files = [{'name': Path(f).name, 'data': base64.b64encode(Path(f).read_bytes()).decode()} for f in (CLOSE, OTHER, TAIL)]
+    scored = page.evaluate("""async files => {
+      const {scorePhotos, releasePhotos} = await import('./js/photo.js'), head = await (await fetch('model/species_head.json')).json();
+      const photos = await scorePhotos(files.map(f => new File([Uint8Array.from(atob(f.data), c => c.charCodeAt(0))], f.name, {type: 'image/jpeg'})));
+      const out = Object.fromEntries(photos.map(p => [p.name, {logit: p.embedding.reduce((sum, v, i) => sum + v * head.w[i], head.b), species: p.species}]));
+      releasePhotos(photos);
+      return out;
+    }""", files)
+    python = HEAD['fixtures_python_8bit']
+    gaps = {name: round(scored[name]['logit'] - python[name], 3) for name in scored}
+    print('     browser logits: ' + json.dumps({name: round(s['logit'], 3) for name, s in scored.items()}) + f'  browser minus Python: {gaps}')
+    check('head: the three cat fixtures are clearly cats in the browser', [s['species'] for s in scored.values()] == ['cat'] * 3 and min(s['logit'] for s in scored.values()) > HEAD['cat_from'], scored)
+    check('head: the browser is within 1 logit of Python on the same 8-bit file, far less than the distance to the limit',
+          len(gaps) == 3 and max(abs(g) for g in gaps.values()) < 1 and all(scored[n]['logit'] - abs(gaps[n]) > HEAD['cat_from'] for n in gaps), gaps)
+    page.context.close()
+
+
+def picker_checks(browser):
+    page = open_page(browser, width=1100)
+    tab(page, 'doctor')
+    intro = page.inner_text('#photo-tool > p')
+    box = page.evaluate("(p => p.getBoundingClientRect().height / parseFloat(getComputedStyle(p).lineHeight))(document.querySelector('#photo-tool > p'))")
+    check('picker: the intro is one line', box < 1.5 and len(intro) < 110 and 'current cover first' in intro and 'nothing is uploaded' in intro, f'{box} {intro}')
+
+    folder = Path(tempfile.mkdtemp())
+    (folder / 'drawing.svg').write_text('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300"><rect width="300" height="300" fill="red"/></svg>')
+    page.set_input_files('#ph-in', [str(folder / 'drawing.svg')])
+    page.wait_for_selector('#ph-out .skipped')
+    out = page.inner_text('#ph-out')
+    check('picker: an SVG file is left out and never opened', '1 file is not an image' in out and page.locator('#ph-out img').count() == 0 and page.evaluate('furBoost.getCover()') is None, out)
+    check('picker: the filter itself turns SVG down by type and by name, and still takes JPEG and typeless HEIC', page.evaluate("""import('./js/photo.js').then(({isPhotoFile}) =>
+        [['a.svg', 'image/svg+xml'], ['a.svg', ''], ['a.png', 'image/svg+xml'], ['a.svgz', 'image/x-thing'], ['a.jpg', 'image/jpeg'], ['a.heic', '']].map(([name, type]) => isPhotoFile({name, type})))""")
+          == [False, False, False, False, True, True])
+
+    # First photos: the model downloads with a native progress bar, the words change at most five times, and a status node says them.
+    page.focus('#ph-in')
+    pick(page, SIX, 6)
+    rec = page.evaluate('rec')
+    downloads = [t for t in rec['texts'] if t.startswith('Downloading')]
+    check('picker: the download shows a native <progress> that moves', rec['barTag'] == 'PROGRESS' and len(rec['values']) >= 3 and rec['values'] == sorted(rec['values']) and rec['values'][-1] == 1,
+          f"{rec['barTag']} {rec['values'][:8]}")
+    check('picker: the download text changes at most every 25%', 2 <= len(downloads) <= 5 and downloads[-1] == 'Downloading the photo model: 23 of 23 MB…' and len(rec['values']) > len(downloads) - 1, downloads)
+    status = page.evaluate("(n => n && {role: n.getAttribute('role'), id: n.id})(document.querySelector('#ph-status') ?? document.querySelector('#ph-live'))")
+    check('picker: progress is announced once, through a role=status node, and the visible words are hidden from screen readers',
+          status and (status['id'] == 'ph-status' or status['role'] == 'status') and rec['hiddenText'] and len([s for s in rec['said'] if s.startswith('Downloading')]) == len(downloads)
+          and any(s == 'Scoring photo 6 of 6' for s in rec['said']) and page.evaluate("document.querySelectorAll('#ph-status, #ph-live').length") == 1, f"{status} {rec['said']}")
+    check('picker: after choosing files the focus stays on the file field', page.evaluate(ACTIVE) == 'ph-in', page.evaluate(ACTIVE))
+
+    cards = page.evaluate("""[...document.querySelectorAll('#ph-out .ph')].filter(c => !c.querySelector('.warn')).map(c => +c.textContent.match(/Appeal score (-?\\d+)/)[1])""")
+    disagree = any(b > a for i, a in enumerate(cards) for b in cards[i + 1:])
+    out = page.inner_text('#ph-out')
+    check('picker: "Two different scores" is said once for the whole set, not on every card',
+          disagree and out.count('Two different scores') == 1 and page.locator('#ph-out .ph .two-scores').count() == 0 and page.locator('#ph-out > .two-scores').count() == 1, f'{cards} {out.count("Two different scores")}')
+    check('picker: photos that cannot be judged still say why', out.count('Score not reliable') == 2 and 'darker than 99% of listing photos' in out)
+
+    # The form says Dog (its first state) and the starred photo is clearly a cat: a gentle note, gone when the species is set to Cat.
+    note = lambda: page.evaluate("(n => n.hidden ? '' : n.textContent)(document.querySelector('#ph-out .ph-species'))")
+    check('picker: a cat cover on a dog listing gets a gentle note', page.input_value('[name=Type]') == '1' and note().startswith('The starred photo looks like a cat, but the form says dog.'), note())
+    page.select_option('[name=Type]', '2')
+    hidden = note()
+    page.select_option('[name=Type]', '1')
+    check('picker: the note goes when the form says Cat and comes back with Dog', hidden == '' and 'looks like a cat' in note(), f'{hidden!r} {note()!r}')
+    check('picker: the note does not stop the cover from feeding the estimate', page.evaluate('furBoost.getCover()') is not None)
+    source = page.evaluate("fetch('js/photo.js').then(r => r.text())") + page.evaluate("fetch('js/second.js').then(r => r.text())")
+    check('picker: warnings are escaped wherever they are put into the page', 'warnings.join' not in source and source.count('warnings.map(esc).join') == 3, source.count('warnings.map(esc).join'))
+    check('picker: no JavaScript errors and no sideways scroll', not page.errors and page.evaluate('document.documentElement.scrollWidth - innerWidth') <= 0, page.errors)
+    page.context.close()
+
+    # The mirrored head: the cat fixtures read as dogs, so the form set to Cat gets the "looks like a dog" note.
+    page = open_page(browser, head=MIRRORED, width=1100)
+    tab(page, 'doctor')
+    page.select_option('[name=Type]', '2')
+    pick(page, [TAIL, CLOSE], 2)
+    said = page.evaluate("(n => n.hidden ? '' : n.textContent)(document.querySelector('#ph-out .ph-species'))")
+    check('picker: with the mirrored head (synthetic dog) a cat listing gets "looks like a dog"', said.startswith('The starred photo looks like a dog, but the form says cat.'), said)
+    page.context.close()
+
+    # A failed download, then Retry: the button goes away, the focus does not fall to the page.
+    page = open_page(browser)
+    page.route(MODEL, lambda route: route.abort() if route.request.method == 'GET' else route.continue_())
+    tab(page, 'doctor')
+    page.set_input_files('#ph-in', [TAIL, CLOSE])
+    page.wait_for_selector('#ph-retry', timeout=60000)
+    page.unroute(MODEL)
+    page.focus('#ph-retry')
+    page.keyboard.press('Enter')
+    at_once = page.evaluate(ACTIVE)
+    wait(page, "document.querySelectorAll('#ph-out .ph').length === 2")
+    check('picker: after Retry the focus is on the file field, not on <body>', at_once == 'ph-in' and page.evaluate(ACTIVE) == 'ph-in', f'{at_once} {page.evaluate(ACTIVE)}')
+    page.context.close()
+
+
+def second_checks(browser):
+    page = open_page(browser)
+    tab(page, 'quest')
+    page.wait_for_selector('#second h3')
+    label = page.inner_text('label[for=second-in]')
+    check('second: says a numeric fingerprint of each photo is kept in this browser and that Reset demo removes it',
+          'never uploaded' in label and 'numeric fingerprint of each is kept in this browser to spot repeats' in label and 'Reset demo removes it' in label, label)
+    check('second: one persistent role=status node, and the result box is no longer a status of its own',
+          page.get_attribute('#second-live', 'role') == 'status' and page.text_content('#second-live') == '' and page.get_attribute('#second-out', 'role') is None
+          and page.evaluate("!document.querySelector('#second').contains(document.querySelector('#second-live'))"))
+    page.evaluate("document.querySelector('#second-live').mark = 'same node'")
+
+    # The real head: cat photos for a dog are refused, nothing is counted or remembered.
+    dog = chip(page, 'dog')
+    out = hand_in(page, [TAIL, OTHER])
+    state = page.evaluate(f"({{pending: {QUEST}.pending ?? 0, kept: localStorage.fb_second ?? null}})")
+    check('second: cat photos handed in for a dog are refused, with the reason', f'These look like cat photos; {dog} is a dog' in out and 'Not counted' in out and 'Sent to the shelter' not in out
+          and f'Add photos of {dog}, or choose the animal these photos belong to' in out, out)
+    check('second: a refused hand-in earns nothing and leaves no fingerprint', state == {'pending': 0, 'kept': None}, state)
+    live = page.text_content('#second-live')
+    check('second: the result is put into the status node after the card is redrawn, without the skipped test',
+          page.evaluate("document.querySelector('#second-live').mark") == 'same node' and f'These look like cat photos; {dog} is a dog' in live and 'Not counted' in live and 'handed in before' not in live, live)
+
+    # Keyboard: choosing another animal keeps the focus on its chip; choosing files keeps it on the file field.
+    index = page.evaluate("[...document.querySelectorAll('#second [data-second]')].findIndex(b => b.textContent.endsWith('· cat'))")
+    page.focus(f'#second [data-second="{index}"]')
+    page.keyboard.press('Enter')
+    focus = page.evaluate("({on: document.activeElement.matches('[data-second].on'), text: document.activeElement.textContent})")
+    cat = focus['text'].split(' · ')[0]
+    check('second: after picking another animal the focus is on its chip, not on <body>', focus['on'] and focus['text'].endswith('· cat') and page.text_content('#second-live') == '', focus)
+    page.focus('#second-in')
+    out = hand_in(page, [CLOSE, DARK])
+    check('second: the message about a photo set aside no longer contradicts itself',
+          'At least two judgeable photos are needed: cat_dark.jpg (darker than 99% of listing photos) was set aside' in out and 'can be judged: cat_dark' not in out, out)
+    check('second: after choosing files the focus is on the file field, not on <body>', page.evaluate(ACTIVE) == 'second-in', page.evaluate(ACTIVE))
+    out = hand_in(page, [TAIL, OTHER])
+    state = page.evaluate(f"({{pending: {QUEST}.pending, kept: JSON.parse(localStorage.fb_second).length}})")
+    check('second: cat photos for a cat pass the species test and go to the shelter', 'They look like cat photos' in out and 'Sent to the shelter' in out and state == {'pending': 40, 'kept': 2}, f'{state} {out}')
+    check('second: the accepted result is announced too', 'Sent to the shelter' in page.text_content('#second-live') and cat in page.text_content('#second-live'), page.text_content('#second-live'))
+
+    folder = Path(tempfile.mkdtemp())
+    (folder / 'drawing.svg').write_text('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300"/>')
+    page.set_input_files('#second-in', [str(folder / 'drawing.svg')])
+    wait(page, "document.querySelector('#second-out').textContent.includes('none of these files is a photo')")
+    check('second: an SVG is not taken as a photo, and says so', page.locator('#second-out img').count() == 0 and page.evaluate(f'{QUEST}.pending') == 40)
+
+    # Reset demo removes the fingerprints.
+    page.click('footer [data-reset=ask]')
+    page.click('footer [data-reset=yes]')
+    page.wait_for_selector('#home-kpi .stat', state='attached')
+    check('second: Reset demo removes the fingerprints kept in this browser', page.evaluate('localStorage.fb_second ?? null') is None)
+    check('second: no JavaScript errors and no sideways scroll at 390 px', not page.errors and page.evaluate('document.documentElement.scrollWidth - innerWidth') <= 0, page.errors)
+    page.context.close()
+
+    # Synthetic dog path: with the mirrored head the cat fixtures are clear dogs. Refused for a cat, accepted for a dog.
+    page = open_page(browser, head=MIRRORED)
+    tab(page, 'quest')
+    cat = chip(page, 'cat')
+    out = hand_in(page, [TAIL, OTHER])
+    check('second: (mirrored head, synthetic dogs) dog photos handed in for a cat are refused', f'These look like dog photos; {cat} is a cat' in out and 'Sent to the shelter' not in out
+          and page.evaluate('localStorage.fb_second ?? null') is None, out)
+    chip(page, 'dog')
+    out = hand_in(page, [TAIL, OTHER])
+    check('second: (mirrored head, synthetic dogs) dog photos for a dog are accepted', 'They look like dog photos' in out and 'Sent to the shelter' in out, out)
+    page.context.close()
+
+    # Photos the head cannot place go through to the shelter, as before; so does everything when the head is missing or broken.
+    for name, head in (('a head that is never sure', NEVER_SURE), ('no head file (404)', 404), ('a head file that is not JSON', '<html>'), ('a head of the wrong shape', {'w': 'x', 'b': 0})):
+        page = open_page(browser, head=head)
+        tab(page, 'quest')
+        chip(page, 'dog')
+        out = hand_in(page, [TAIL, OTHER])
+        check(f'second: with {name}, unsure photos pass through to the shelter', 'The species cannot be told on this device; the shelter will check' in out and 'Sent to the shelter' in out
+              and not page.errors, f'{page.errors} {out}')
+        page.context.close()
+
+    # A failed download, then Retry by keyboard: the focus lands on the file field.
+    page = open_page(browser)
+    page.route(MODEL, lambda route: route.abort() if route.request.method == 'GET' else route.continue_())
+    tab(page, 'quest')
+    chip(page, 'cat')
+    page.set_input_files('#second-in', [TAIL, OTHER])
+    page.wait_for_selector('#second-retry', timeout=60000)
+    failure = page.text_content('#second-live')
+    page.unroute(MODEL)
+    page.focus('#second-retry')
+    page.keyboard.press('Enter')
+    at_once = page.evaluate(ACTIVE)
+    page.wait_for_selector('#second-out .second-result', timeout=120000)
+    check('second: a failed download is announced, and after Retry the focus is on the file field, not on <body>',
+          'could not be downloaded' in failure and at_once == 'second-in' and page.evaluate(ACTIVE) == 'second-in', f'{at_once} {page.evaluate(ACTIVE)} {failure}')
+    check('second: the download in Second Look uses the same native progress bar', page.evaluate("rec.said.length") == 0
+          and page.evaluate("fetch('js/second.js').then(r => r.text())").count('progressView(') == 1)
+    page.context.close()
+
+
+with sync_playwright() as p:
+    chrome = launch(p)
+    block('head', head_checks, chrome)
+    block('picker', picker_checks, chrome)
+    block('second', second_checks, chrome)
+    chrome.close()
+
+finish(results)

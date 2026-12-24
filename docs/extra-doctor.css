@@ -13,33 +13,46 @@
 #more-details > .note { margin: .4rem .2rem .8rem; }
 #more-details:not([open]) > .note { margin-bottom: 0; }
 #pf:focus { outline: none; }
+#pf .field { display: flex; flex-direction: column; gap: .25rem; min-width: 0; }
+#pf .field .note { margin: 0; font-size: .8rem; line-height: 1.35; }
+#pf .care { display: flex; flex-wrap: wrap; gap: .6rem; }
+#pf .care label { flex: 1 1 8.5rem; min-height: 44px; }
 
 /* The result card: one save button in the foot, the text to copy at the end of the details. */
+#doc-empty p { margin: .5rem 0 .6rem; font-size: 1.05rem; line-height: 1.45; }
 .gloss { margin: 0 0 .4rem; }
 #copy-text { display: block; margin: .4rem 0 0; line-height: 1.45; resize: vertical; }
 .copy-actions { margin-top: .5rem; }
+#copy-btn, .examples button.small { min-height: 44px; }
 h3 label[for=copy-text] { display: inline; font: inherit; color: inherit; }
 .result-foot .act { width: 100%; }
 #risk-dock > span:only-child { font-size: .95rem; font-weight: 600; text-align: left; }
 
-/* My shelter list: a name opens the animal in the form; the follow-up is the rescuer's own record. */
-#sl-out button.link.open { font-size: inherit; font-weight: 800; color: var(--ink); min-height: 24px; text-align: left; }
+/* My shelter list: a name opens the animal in the form; the outcome is the rescuer's own record. Every control is 44px tall. */
+#shelter-list h3:focus { outline: none; }
+#shelter-list h3:focus-visible { outline: 3px solid var(--brand-tint); outline-offset: 3px; border-radius: 4px; }
+#sl-out button.link, #save-msg button.link { display: inline-flex; align-items: center; min-height: 44px; }
+#sl-out button.link.open { font-size: inherit; font-weight: 800; color: var(--ink); text-align: left; }
+#sl-out td { vertical-align: middle; }
 #sl-out .saved-on { display: block; color: var(--ink-2); font-size: .82rem; }
-.adopted { display: inline-flex; align-items: center; gap: .35rem; flex-wrap: wrap; font-size: .85rem; color: var(--ink-2); }
-.adopted button.small { min-height: 32px; padding: .15rem .7rem; font-size: .85rem; }
-.adopted button[aria-pressed=true] { background: var(--good-bg); color: var(--good-ink); border-color: var(--good-ink); }
+#sl-out .tag { margin-left: .3rem; }
+#sl-out select { min-height: 44px; width: auto; max-width: 100%; }
+#sl-out .actions .ghost.small { min-height: 44px; }
+#sl-out .confirm { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .5rem; font-size: .9rem; font-weight: 600; }
 #sl-tally { margin: .7rem 0 0; }
 .failed { color: var(--crit-ink); font-weight: 600; }
-#save-msg button.link { min-height: 24px; }
 
 @media (max-width: 640px) {
   #pf fieldset { grid-template-columns: 1fr 1fr; }
-  #sl-out table.stack td { padding: .2rem 0; }
-  #sl-out table.stack td:first-child { display: none; }   /* the rank is the order of the rows */
+  #pf .field { grid-column: 1 / -1; }
+  /* The list as one block per animal: every cell follows the name of its column (data-label), as the tables of "How it works" do. */
   #sl-out table.stack tbody { display: block; }
-  #sl-out table.stack td:nth-last-child(-n+2) { display: inline-block; vertical-align: middle; }   /* follow-up and Remove share a line */
-  #sl-out table.stack td:last-child { float: right; }
-  .adopted button.small, #sl-out button.link { min-height: 40px; }
+  #sl-out table.stack td { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); align-items: center; justify-items: start; gap: .1rem .7rem; padding: .15rem 0; text-align: left; }
+  #sl-out table.stack td[data-label]::before { content: attr(data-label); position: static; width: auto; height: auto; overflow: visible; clip-path: none; white-space: normal; font-size: .78rem; color: var(--ink-2); }   /* shown, where style.css keeps it for screen readers only */
+  #sl-out table.stack td:empty { display: none; }
+  #sl-out table.stack td.num { display: block; }   /* Remove names itself */
+  #sl-out table.stack tr.here { padding: .45rem .6rem; border-radius: 8px; background: var(--good-bg); }
+  #sl-out table.stack td.num::before { content: none; }
+  #sl-out select { width: 100%; }
   #sl-out .actions .note { flex-basis: 100%; }
-  .examples button.small { min-height: 40px; }
 }

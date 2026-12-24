@@ -1,11 +1,14 @@
 {
  "keys": {
-  "cross_validated": "App model, held-out scores of the 5 rescuer-grouped folds. auc, same_shelter_auc, brier, reach20_x, reach20_share: each {value, ci95}. brier_of_base_rate: Brier score of always predicting the long-stay rate.",
+  "cross_validated": "App model, held-out scores of 5 folds grouped by linked rescuer groups. auc, same_shelter_auc, brier, reach20_x, reach20_share: each {value, ci95}. brier_of_base_rate: Brier score of always predicting the long-stay rate. same_shelter_auc_unweighted_shelter_mean: plain mean of the per-shelter AUCs; largest_shelter_share_of_pairs; same_shelter_auc_without_largest_shelter.",
+  "cv_rescuer_folds_as_first_published": "The same four figures with folds grouped by RescuerID only (the first version of this file); listings_in_linked_groups_that_straddle_folds; linked_minus_rescuer_only: cross_validated minus these.",
+  "fold_assignment_check": "by_assignment: the four figures on other ways of dealing the linked groups into 5 folds; range_including_cross_validated; inner_folds_also_linked; reported_by_audit_not_reproduced: the figures the independent audit reported.",
+  "reach_across_seeds": "linked_group_folds and rescuer_only_folds: reach20_x, auc and same_shelter_auc of the app model for each LightGBM seed, and their ranges; reported_by_audit_not_rerun: the range the independent audit reported.",
   "locked": "App model trained on the rescuers outside the lock, scored once on the locked ones. Same figures as cross_validated; brier_of_base_rate uses the training rate.",
-  "published_check": "rerun_without_random_state: the 5-fold figures with LightGBM settings exactly as published; model_meta_json: the published figures; largest_gap_to_model_meta: largest absolute difference between the two.",
-  "baselines": "One row per model on the same 5 folds: auc, same_shelter_auc, brier, reach20_x, reach20_share; app_minus_this_auc {value, ci95} is the paired rescuer-bootstrap gap in AUC to the app model.",
-  "calibration": "overall and subgroups[]: n, long_stayers, observed and predicted long-stay rate, slope and intercept of y ~ intercept + slope*logit(p) with ci95, ece10 (expected calibration error, 10 equal-width bins), auc, flag (slope < 0.85 or > 1.15), slope_interval_excludes_1. flagged: names of flagged subgroups.",
-  "fairness": "Per subgroup: reached_one_budget = share of its true long-stayers among the 20% highest scores of all listings; reached_inside_shelter = share of its long-stayers (in shelters with 10+ listings) among the 20% boosted inside their own shelter; boosted_* = share of the subgroup that is boosted; ci95 by rescuer bootstrap. overall: the same shares for all listings.",
+  "published_check": "On rescuer-only folds, as published. rerun_without_random_state: the 5-fold figures with LightGBM settings exactly as published; model_meta_json: the published figures; largest_gap_to_model_meta: largest absolute difference between the two.",
+  "baselines": "One row per model on the same 5 linked-group folds: auc, same_shelter_auc, brier, reach20_x, reach20_share; app_minus_this_auc {value, ci95} is the paired rescuer-bootstrap gap in AUC to the app model.",
+  "calibration": "overall and subgroups[]: n, long_stayers, observed and predicted long-stay rate, slope and intercept of y ~ intercept + slope*logit(p) with ci95, ece10 (expected calibration error, 10 equal-width bins), auc, flag (slope < 0.85 or > 1.15), slope_interval_excludes_1. flagged: names of flagged subgroups. locked: the same for the locked fifth (model trained on the other rescuers; interval from resampling the locked groups).",
+  "fairness": "Per subgroup: reached_one_budget = share of its true long-stayers among the 20% highest scores of all listings; reached_inside_shelter = share of its long-stayers (in shelters with 10+ listings) among the 20% boosted inside their own shelter; boosted_* = share of the subgroup that is boosted; ci95 by rescuer bootstrap. overall: the same shares for all listings. under_3_months_inside_shelter: the inside-shelter share for animals under 3 months, with its interval and count.",
   "leakage_probe": "words_removed; share_with_any / share_by_word: fraction of listings whose name or description contains them; long_stay_rate_*; as_shipped and words_removed_result: 5-fold figures of the app model with the shipped word list and with the extra words removed; change: {value, se, ci95} of the difference (removed minus shipped), paired rescuer bootstrap; shipped_coefficients: their coefficients in docs/model/text_model.json.",
   "target": "adoption_speed_counts, class_4_listings, class_4_share.",
   "expected_days": "mae_vs_midpoints_capped_at_100: mean absolute error of the expected days against band_midpoints (class 4 = 100); the same for the risk-only reading and for one number for everyone; split into listings adopted within 100 days and class 4.",
@@ -14,11 +17,15 @@
  "notes": [
   "Target: long stay = AdoptionSpeed 4. In the PetFinder.my data, class 4 means \"no adoption after 100 days of being listed\"; it includes animals that were never adopted inside the data window, so it is \"not adopted within 100 days\", not \"adopted after 100 days\". 4197 of 14993 listings are class 4.",
   "Expected days: the data give a band (same day, 1-7, 8-30, 31-90 days, 100+), never the day. The error is measured against the band midpoints [0.0, 4.0, 19.0, 60.0, 100.0], with class 4 counted as exactly 100 days. It is an error against midpoints capped at 100, not against real waiting days; for class 4 the real wait is unknown and longer.",
-  "Every figure is out of sample: 5 folds grouped by RescuerID (cross_validated, baselines, calibration, fairness, leakage_probe, expected_days) or the locked rescuers scored once (locked). Text and photo scores are refitted inside each training part.",
+  "Every figure is out of sample: 5 folds grouped by LINKED rescuer groups (cross_validated, baselines, calibration, fairness, leakage_probe, expected_days) or the locked rescuers scored once (locked). Accounts linked by a copied cover photo or a copied description (train/audit.py) are one group and never fall on both sides of a fold. Text and photo scores are refitted inside each training part; the inner folds that make them inside a training part are grouped by RescuerID as in train/app_model_v2.py (they are part of how the model is fitted, not of how it is scored).",
+  "Correction: the first version of this file grouped the 5 folds by RescuerID only, so 1535 listings sat in 21 linked groups that straddled folds. Those figures are kept under cv_rescuer_folds_as_first_published. published_check and docs/model/model_meta.json / impact.json are also rescuer-only folds (and one unseeded run).",
   "Intervals: whole rescuer groups (rescuers linked by a shared cover photo or copied description count as one, as in train/audit.py) are resampled with replacement 1000 times, seed 0; 2.5th and 97.5th percentiles. The model is not refitted in a resample.",
   "The lock was chosen by a hash, but set aside after the model had been designed: a check, not a pre-registration. The locked model is trained on four fifths of the rescuers, so it is not the shipped model (trained on all).",
-  "reach20_x: inside each shelter with 10 or more listings one animal in five is boosted (at least one); long-stayers reached divided by what random choice reaches. reach20_share: share of those shelters' long-stayers reached.",
-  "same_shelter_auc pools every pair of one long-stayer and one other animal of the same shelter (10+ listings), so a few large shelters dominate; see docs/model/within.json.",
+  "reach20_x (reach) is computed WITHIN each shelter (RescuerID) that has 10 or more listings: the shelter boosts the top 20%% of its own listings by score (rounded, at least one). Reach = long-stayers among the boosted, summed over those shelters, divided by the number a random pick of the same size inside each shelter would reach on average (boosts times the shelter's long-stay rate). 1.0 is random choice. reach20_share: share of those shelters' long-stayers that are boosted. Listings of shelters with fewer than 10 listings are not in these two figures.",
+  "same_shelter_auc is PAIR-WEIGHTED: it pools every pair of one long-stayer and one other animal of the same shelter (10+ listings), so each shelter counts by its number of such pairs. In the cross-validated scores the largest shelter holds 33% of the pairs. The unweighted mean of the per-shelter AUCs is lower (0.742 against 0.822); without the largest shelter the pair-weighted figure is 0.802. See same_shelter_auc_unweighted_shelter_mean, largest_shelter_share_of_pairs and docs/model/within.json.",
+  "Fairness: reached_one_budget and boosted_one_budget use ONE GLOBAL 20%% budget (the 20%% highest scores of all listings, whatever the shelter). Only the keys named *_inside_shelter use the per-shelter rule of reach20_x. The headline reach is the per-shelter rule.",
+  "Fold assignment: which linked groups share a fold moves the cross-validated figures by more than the seed does; fold_assignment_check gives the app model on four other assignments, and the figures the independent audit reported for its own (AUC 0.776, same-shelter AUC 0.805, reach 1.84), which this script does not reproduce exactly. Read cross_validated with that range and with its interval.",
+  "Seeds: reach_across_seeds reruns the LightGBM part of the app model with random_state [0, 1, 2, 3, 4, 5] on both kinds of folds; the range shows how much of a change in reach is seed noise.",
   "rescuer_listings (one of the 29 form inputs, and the \"count alone\" baseline) is counted over the whole table, so it includes listings posted later.",
   "LightGBM random_state=0 in this script only. The published scripts set none (LightGBM then uses its built-in default seeds); published_check reruns the app model that way."
  ],
@@ -47,7 +54,7 @@
    "scikit_learn": "1.10.0",
    "lightgbm": "4.7.0"
   },
-  "seconds": 354
+  "seconds": 425
  },
  "target": {
   "adoption_speed_counts": {
@@ -69,41 +76,47 @@
   "shelters_10plus": 200,
   "listings_in_shelters_10plus": 5972,
   "brier_of_base_rate": 0.20156947427864116,
+  "folds": "GroupKFold(5) on linked rescuer groups",
   "auc": {
-   "value": 0.7844009284141719,
+   "value": 0.7787374788163144,
    "ci95": [
-    0.7638116930041405,
-    0.8063454861487901
+    0.7618235205791328,
+    0.7963958289722562
    ]
   },
   "same_shelter_auc": {
-   "value": 0.8148419510152816,
+   "value": 0.8215721163910404,
    "ci95": [
-    0.7614598461043497,
-    0.8366881080363888
+    0.7695458697699061,
+    0.843209529474287
    ]
   },
   "brier": {
-   "value": 0.15928095521601732,
+   "value": 0.1612004493402589,
    "ci95": [
-    0.14449618744080953,
-    0.17254439122651608
+    0.14796936785329579,
+    0.1733539408111599
    ]
   },
   "reach20_x": {
    "value": 1.8803592692582773,
    "ci95": [
-    1.6489947067146196,
-    2.135474505618711
+    1.651856772880167,
+    2.1293580155268694
    ]
   },
   "reach20_share": {
    "value": 0.37607655502392345,
    "ci95": [
-    0.3301355661881978,
-    0.4279208991460624
+    0.329443339675408,
+    0.42597652230463384
    ]
-  }
+  },
+  "same_shelter_auc_unweighted_shelter_mean": 0.7420172769714519,
+  "shelters_with_both_outcomes": 132,
+  "pairs": 47770,
+  "largest_shelter_share_of_pairs": 0.33234247435629055,
+  "same_shelter_auc_without_largest_shelter": 0.8023922994920675
  },
  "locked": {
   "listings": 2603,
@@ -148,9 +161,267 @@
     0.24322276822276823,
     0.40661543601737377
    ]
+  },
+  "same_shelter_auc_unweighted_shelter_mean": 0.6904754770019766,
+  "shelters_with_both_outcomes": 23,
+  "pairs": 2215,
+  "largest_shelter_share_of_pairs": 0.22889390519187358,
+  "same_shelter_auc_without_largest_shelter": 0.7137002341920374
+ },
+ "cv_rescuer_folds_as_first_published": {
+  "what": "The app model on 5 folds grouped by RescuerID only (seed 0), as in the first version of this file and in the published scripts. Linked accounts can fall on both sides of a fold here, so these figures are slightly optimistic; cross_validated replaces them.",
+  "folds": "GroupKFold(5) on RescuerID",
+  "listings_in_linked_groups_that_straddle_folds": 1535,
+  "linked_groups_that_straddle_folds": 21,
+  "auc": {
+   "value": 0.7844009284141719,
+   "ci95": [
+    0.7638116930041405,
+    0.8063454861487901
+   ]
+  },
+  "same_shelter_auc": {
+   "value": 0.8148419510152816,
+   "ci95": [
+    0.7614598461043497,
+    0.8366881080363888
+   ]
+  },
+  "brier": {
+   "value": 0.15928095521601732,
+   "ci95": [
+    0.14449618744080953,
+    0.17254439122651608
+   ]
+  },
+  "reach20_x": {
+   "value": 1.8803592692582773,
+   "ci95": [
+    1.6489947067146196,
+    2.135474505618711
+   ]
+  },
+  "reach20_share": {
+   "value": 0.37607655502392345,
+   "ci95": [
+    0.3301355661881978,
+    0.4279208991460624
+   ]
+  },
+  "linked_minus_rescuer_only": {
+   "auc": -0.005663449597857473,
+   "same_shelter_auc": 0.006730165375758879,
+   "brier": 0.001919494124241583,
+   "reach20_x": 0.0,
+   "reach20_share": 0.0
+  }
+ },
+ "reach_across_seeds": {
+  "linked_group_folds": {
+   "seeds": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "reach20_x_range": [
+    1.8803592692582773,
+    1.9042824151775937
+   ],
+   "auc_range": [
+    0.776773135294949,
+    0.7789012476757202
+   ],
+   "same_shelter_auc_range": [
+    0.8162759053799455,
+    0.8215721163910404
+   ],
+   "by_seed": {
+    "0": {
+     "auc": 0.7787374788163144,
+     "same_shelter_auc": 0.8215721163910404,
+     "brier": 0.1612004493402589,
+     "reach20_x": 1.8803592692582773,
+     "reach20_share": 0.37607655502392345
+    },
+    "1": {
+     "auc": 0.776773135294949,
+     "same_shelter_auc": 0.8162759053799455,
+     "brier": 0.1617776756144373,
+     "reach20_x": 1.8994977859937305,
+     "reach20_share": 0.3799043062200957
+    },
+    "2": {
+     "auc": 0.7772459142864181,
+     "same_shelter_auc": 0.8189135440653129,
+     "brier": 0.1617630353918739,
+     "reach20_x": 1.9042824151775937,
+     "reach20_share": 0.38086124401913873
+    },
+    "3": {
+     "auc": 0.77818357128537,
+     "same_shelter_auc": 0.8162759053799455,
+     "brier": 0.161375297562521,
+     "reach20_x": 1.8851438984421405,
+     "reach20_share": 0.3770334928229665
+    },
+    "4": {
+     "auc": 0.7789012476757202,
+     "same_shelter_auc": 0.819258949131254,
+     "brier": 0.16115444937079876,
+     "reach20_x": 1.8994977859937305,
+     "reach20_share": 0.3799043062200957
+    },
+    "5": {
+     "auc": 0.7779686777628263,
+     "same_shelter_auc": 0.8190182122671132,
+     "brier": 0.1614362721531649,
+     "reach20_x": 1.8851438984421405,
+     "reach20_share": 0.3770334928229665
+    }
+   }
+  },
+  "rescuer_only_folds": {
+   "seeds": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "reach20_x_range": [
+    1.8707900108905506,
+    1.9186363027291837
+   ],
+   "auc_range": [
+    0.7833576674812184,
+    0.7861965042692238
+   ],
+   "same_shelter_auc_range": [
+    0.8129160561021561,
+    0.816077035796525
+   ],
+   "by_seed": {
+    "0": {
+     "auc": 0.7844009284141719,
+     "same_shelter_auc": 0.8148419510152816,
+     "brier": 0.15928095521601732,
+     "reach20_x": 1.8803592692582773,
+     "reach20_share": 0.37607655502392345
+    },
+    "1": {
+     "auc": 0.7833576674812184,
+     "same_shelter_auc": 0.8151978229014025,
+     "brier": 0.15968577517068971,
+     "reach20_x": 1.9042824151775937,
+     "reach20_share": 0.38086124401913873
+    },
+    "2": {
+     "auc": 0.7837826433125941,
+     "same_shelter_auc": 0.8144651454888006,
+     "brier": 0.15960213418642602,
+     "reach20_x": 1.8707900108905506,
+     "reach20_share": 0.3741626794258373
+    },
+    "3": {
+     "auc": 0.7840447441109641,
+     "same_shelter_auc": 0.816077035796525,
+     "brier": 0.15959865413574956,
+     "reach20_x": 1.9186363027291837,
+     "reach20_share": 0.3837320574162679
+    },
+    "4": {
+     "auc": 0.7861965042692238,
+     "same_shelter_auc": 0.8139836717605191,
+     "brier": 0.15878370332867167,
+     "reach20_x": 1.909067044361457,
+     "reach20_share": 0.38181818181818183
+    },
+    "5": {
+     "auc": 0.7844257569253007,
+     "same_shelter_auc": 0.8129160561021561,
+     "brier": 0.1594407350462291,
+     "reach20_x": 1.8994977859937305,
+     "reach20_share": 0.3799043062200957
+    }
+   }
+  },
+  "reported_by_audit_not_rerun": "1.87 to 1.92 (reach20_x; the independent audit, its own seeds and run)"
+ },
+ "fold_assignment_check": {
+  "what": "The app model (seed 0) on other 5-fold assignments of the same linked rescuer groups: GroupKFold(5, shuffle=True, random_state=s). No linked group straddles a fold in any of them. cross_validated uses the unshuffled GroupKFold.",
+  "by_assignment": {
+   "1": {
+    "auc": 0.7775331194682629,
+    "same_shelter_auc": 0.8141930081641198,
+    "brier": 0.16133842477089866,
+    "reach20_x": 1.9282055610969102,
+    "reach20_share": 0.38564593301435407
+   },
+   "2": {
+    "auc": 0.7852850220384486,
+    "same_shelter_auc": 0.8230270043960645,
+    "brier": 0.1592860419760042,
+    "reach20_x": 1.8707900108905506,
+    "reach20_share": 0.3741626794258373
+   },
+   "3": {
+    "auc": 0.7784905951365427,
+    "same_shelter_auc": 0.8059660875026167,
+    "brier": 0.16081225883344458,
+    "reach20_x": 1.909067044361457,
+    "reach20_share": 0.38181818181818183
+   },
+   "4": {
+    "auc": 0.777222829288515,
+    "same_shelter_auc": 0.8118798409043333,
+    "brier": 0.16149493746743518,
+    "reach20_x": 1.875574640074414,
+    "reach20_share": 0.3751196172248804
+   }
+  },
+  "range_including_cross_validated": {
+   "auc": [
+    0.777222829288515,
+    0.7852850220384486
+   ],
+   "same_shelter_auc": [
+    0.8059660875026167,
+    0.8230270043960645
+   ],
+   "brier": [
+    0.1592860419760042,
+    0.16149493746743518
+   ],
+   "reach20_x": [
+    1.8707900108905506,
+    1.9282055610969102
+   ],
+   "reach20_share": [
+    0.3741626794258373,
+    0.38564593301435407
+   ]
+  },
+  "inner_folds_also_linked": {
+   "what": "cross_validated again, with the inner folds that make the text and photo scores also grouped by linked groups (the shipped recipe groups them by RescuerID)",
+   "auc": 0.7777082211636375,
+   "same_shelter_auc": 0.8190914800083735,
+   "brier": 0.16129233644667396,
+   "reach20_x": 1.8994977859937305,
+   "reach20_share": 0.3799043062200957
+  },
+  "reported_by_audit_not_reproduced": {
+   "what": "The independent audit reported these for its own rerun with folds grouped by linked rescuers. Its fold assignment is not known here and this script does not reproduce them exactly.",
+   "auc": 0.776,
+   "same_shelter_auc": 0.805,
+   "reach20_x": 1.84
   }
  },
  "published_check": {
+  "folds": "GroupKFold(5) on RescuerID, as the published scripts",
   "rerun_without_random_state": {
    "auc": 0.7836535571245115,
    "same_shelter_auc": 0.8140046054008793,
@@ -172,108 +443,108 @@
    "model": "Base rate only (long-stay rate of the training folds)",
    "auc": 0.5,
    "same_shelter_auc": 0.5,
-   "brier": 0.20203708310269414,
+   "brier": 0.20184568412945691,
    "reach20_x": 1.0,
    "reach20_share": null,
    "note": "a constant cannot rank: AUC 0.5 and reach 1.0 are the values of random choice by definition, not a draw"
   },
   {
    "model": "Age alone (logistic on log age)",
-   "auc": 0.6359663119698672,
+   "auc": 0.6403289241428736,
    "same_shelter_auc": 0.6753192380154909,
-   "brier": 0.19497921571508395,
+   "brier": 0.19471347440716535,
    "reach20_x": 1.4497426427105802,
    "reach20_share": 0.28995215311004785,
    "app_minus_this_auc": {
-    "value": 0.14843461644430467,
+    "value": 0.13840855467344082,
     "ci95": [
-     0.1322381145114012,
-     0.16499745542089095
+     0.12007998471244916,
+     0.15492636262711806
     ]
    },
    "note": "ties inside a shelter are broken at random (fixed seed)"
   },
   {
    "model": "Rescuer listing count alone (logistic on log count)",
-   "auc": 0.6409424973447838,
+   "auc": 0.6437474790785034,
    "same_shelter_auc": 0.5162445049194054,
-   "brier": 0.19278327122170938,
+   "brier": 0.19221412466190602,
    "reach20_x": 0.98563361187584,
    "reach20_share": 0.19712918660287082,
    "app_minus_this_auc": {
-    "value": 0.14345843106938805,
+    "value": 0.134989999737811,
     "ci95": [
-     0.1087073695448753,
-     0.17948363184863902
+     0.09484055676086825,
+     0.17270520790122218
     ]
    },
    "note": "ties inside a shelter are broken at random (fixed seed)"
   },
   {
    "model": "Logistic regression on the 29 form inputs, codes as numbers (as train/baseline.py)",
-   "auc": 0.7032867674055368,
-   "same_shelter_auc": 0.673581745865606,
-   "brier": 0.18155692089782208,
-   "reach20_x": 1.607635405778069,
-   "reach20_share": 0.3215311004784689,
+   "auc": 0.6995295295083213,
+   "same_shelter_auc": 0.6707766380573582,
+   "brier": 0.1823026528092163,
+   "reach20_x": 1.5980661474103426,
+   "reach20_share": 0.3196172248803828,
    "app_minus_this_auc": {
-    "value": 0.08111416100863511,
+    "value": 0.07920794930799313,
     "ci95": [
-     0.06037815730221555,
-     0.10210938183087599
+     0.05350129428132641,
+     0.10334028319123437
     ]
    }
   },
   {
    "model": "Logistic regression on the 29 form inputs, categories one-hot",
-   "auc": 0.7616913596692991,
-   "same_shelter_auc": 0.7142558090851999,
-   "brier": 0.1671129054929272,
+   "auc": 0.7619620014754978,
+   "same_shelter_auc": 0.7136068662340381,
+   "brier": 0.16730781883043203,
    "reach20_x": 1.7750974272132847,
    "reach20_share": 0.3550239234449761,
    "app_minus_this_auc": {
-    "value": 0.022709568744872732,
+    "value": 0.016775477340816636,
     "ci95": [
-     0.012597208804608837,
-     0.03315601184857892
+     0.0017063952506473302,
+     0.031947037275619566
     ]
    }
   },
   {
    "model": "LightGBM on the 29 form inputs (monotone)",
-   "auc": 0.7649388185760166,
-   "same_shelter_auc": 0.7317249319656688,
-   "brier": 0.1648443395099615,
-   "reach20_x": 1.7511742812939681,
-   "reach20_share": 0.35023923444976074,
+   "auc": 0.7549140589226253,
+   "same_shelter_auc": 0.7409985346451748,
+   "brier": 0.16743934113071765,
+   "reach20_x": 1.7607435396616948,
+   "reach20_share": 0.3521531100478469,
    "app_minus_this_auc": {
-    "value": 0.019462109838155217,
+    "value": 0.02382341989368908,
     "ci95": [
-     0.013970227759182292,
-     0.025172577931764865
+     0.014392249354389547,
+     0.03430391981290118
     ]
    }
   },
   {
    "model": "App model, photo hidden",
-   "auc": 0.7643260950609316,
-   "same_shelter_auc": 0.7741783546158677,
-   "brier": 0.1649456069366991,
-   "reach20_x": 1.7511742812939681,
-   "reach20_share": 0.35023923444976074,
+   "auc": 0.756594728428173,
+   "same_shelter_auc": 0.7824366757379109,
+   "brier": 0.16712796632476914,
+   "reach20_x": 1.7750974272132847,
+   "reach20_share": 0.3550239234449761,
    "app_minus_this_auc": {
-    "value": 0.02007483335324023,
+    "value": 0.022142750388141397,
     "ci95": [
-     0.015341078304255453,
-     0.025296968297772247
+     0.017131158894610563,
+     0.027626730903714643
     ]
    }
   },
   {
    "model": "App model: form + description score + cover photo score",
-   "auc": 0.7844009284141719,
-   "same_shelter_auc": 0.8148419510152816,
-   "brier": 0.15928095521601732,
+   "auc": 0.7787374788163144,
+   "same_shelter_auc": 0.8215721163910404,
+   "brier": 0.1612004493402589,
    "reach20_x": 1.8803592692582773,
    "reach20_share": 0.37607655502392345,
    "app_minus_this_auc": {
@@ -290,19 +561,19 @@
    "n": 14993,
    "long_stayers": 4197,
    "observed": 0.2799306342960048,
-   "predicted": 0.2785745666040193,
-   "slope": 0.927873956991074,
+   "predicted": 0.2832197687589784,
+   "slope": 0.9161520277567351,
    "slope_ci95": [
-    0.8367141039245968,
-    1.027658126016519
+    0.8323936167061126,
+    1.0104454227547246
    ],
-   "intercept": -0.04363062167362325,
+   "intercept": -0.08039561838785188,
    "intercept_ci95": [
-    -0.13938436287846978,
-    0.05212668416509872
+    -0.2101430738650936,
+    0.0386005451915992
    ],
-   "ece10": 0.00915361260554445,
-   "auc": 0.7844009284141719,
+   "ece10": 0.011161741369882012,
+   "auc": 0.7787374788163144,
    "flag": false,
    "slope_interval_excludes_1": false
   },
@@ -313,19 +584,19 @@
     "n": 8132,
     "long_stayers": 2414,
     "observed": 0.29685194294146583,
-    "predicted": 0.2958398288331639,
-    "slope": 0.8756411322697407,
+    "predicted": 0.3035193013837568,
+    "slope": 0.8637460509189244,
     "slope_ci95": [
-     0.7496429414325867,
-     1.0138742372937974
+     0.7362274366888634,
+     1.0179961475353903
     ],
-    "intercept": -0.07389836089292189,
+    "intercept": -0.12652431432058608,
     "intercept_ci95": [
-     -0.20818760589629595,
-     0.07349717081911267
+     -0.3247440305366773,
+     0.05773990194031028
     ],
-    "ece10": 0.016885850129921002,
-    "auc": 0.7851514990815207,
+    "ece10": 0.019493019819359855,
+    "auc": 0.7755379312063564,
     "flag": false,
     "slope_interval_excludes_1": false
    },
@@ -335,19 +606,19 @@
     "n": 6861,
     "long_stayers": 1783,
     "observed": 0.25987465384054803,
-    "predicted": 0.2581109151760344,
-    "slope": 1.0129427293631432,
+    "predicted": 0.25915974845513085,
+    "slope": 1.0024494421193013,
     "slope_ci95": [
-     0.9343155981112671,
-     1.0952467094278144
+     0.9219711432128763,
+     1.0840696657768236
     ],
-    "intercept": 0.021983250618048296,
+    "intercept": 0.006612916668959078,
     "intercept_ci95": [
-     -0.0741588993207402,
-     0.12126860082592145
+     -0.09060199045542515,
+     0.10811683426043306
     ],
-    "ece10": 0.010328807140102368,
-    "auc": 0.7827741412318919,
+    "ece10": 0.008850260736970273,
+    "auc": 0.7818033075497285,
     "flag": false,
     "slope_interval_excludes_1": false
    },
@@ -357,19 +628,19 @@
     "n": 5986,
     "long_stayers": 998,
     "observed": 0.1667223521550284,
-    "predicted": 0.1657230643262196,
-    "slope": 0.9804242600788879,
+    "predicted": 0.17237081776719063,
+    "slope": 0.9610091759450533,
     "slope_ci95": [
-     0.8506850904543637,
-     1.1124927678113092
+     0.8371360428201161,
+     1.1133995736926805
     ],
-    "intercept": -0.01716066409407738,
+    "intercept": -0.09738669166155851,
     "intercept_ci95": [
-     -0.16709178412060305,
-     0.15736841518090514
+     -0.2850451576020077,
+     0.09993855267788897
     ],
-    "ece10": 0.008818966888638922,
-    "auc": 0.7760221726532456,
+    "ece10": 0.01181084582116007,
+    "auc": 0.7649812455705317,
     "flag": false,
     "slope_interval_excludes_1": false
    },
@@ -379,19 +650,19 @@
     "n": 5258,
     "long_stayers": 1664,
     "observed": 0.3164701407379232,
-    "predicted": 0.31966568147888486,
-    "slope": 0.9054329226032578,
+    "predicted": 0.32393264387908316,
+    "slope": 0.8959869811376185,
     "slope_ci95": [
-     0.8012334301549117,
-     1.0202734406951008
+     0.8042718942961886,
+     1.0010037135186707
     ],
-    "intercept": -0.07541925929292068,
+    "intercept": -0.10297748508696286,
     "intercept_ci95": [
-     -0.19000660069773115,
-     0.04888056454894103
+     -0.2511181196521097,
+     0.04583287196230281
     ],
-    "ece10": 0.017954254095513388,
-    "auc": 0.7458919245751465,
+    "ece10": 0.01720904164576351,
+    "auc": 0.7413367230640812,
     "flag": false,
     "slope_interval_excludes_1": false
    },
@@ -401,21 +672,21 @@
     "n": 2374,
     "long_stayers": 1026,
     "observed": 0.43218197135636055,
-    "predicted": 0.42925741396010964,
-    "slope": 0.8327800340420165,
+    "predicted": 0.4317610186371379,
+    "slope": 0.7930368089801821,
     "slope_ci95": [
-     0.6593516977180565,
-     1.041870829746793
+     0.647426630616066,
+     0.9805295620091764
     ],
-    "intercept": -0.01759911802042068,
+    "intercept": -0.0377900293592629,
     "intercept_ci95": [
-     -0.18367730297686535,
-     0.150175880006438
+     -0.22006046244621436,
+     0.1411727234384991
     ],
-    "ece10": 0.029951525096280934,
-    "auc": 0.7328971951804999,
+    "ece10": 0.03148595299627264,
+    "auc": 0.7235819002666574,
     "flag": true,
-    "slope_interval_excludes_1": false
+    "slope_interval_excludes_1": true
    },
    {
     "split": "Age",
@@ -423,19 +694,19 @@
     "n": 1375,
     "long_stayers": 509,
     "observed": 0.37018181818181817,
-    "predicted": 0.3525752436945703,
-    "slope": 0.8807744439745743,
+    "predicted": 0.35364638406412796,
+    "slope": 0.8589735960767535,
     "slope_ci95": [
-     0.7515175710688513,
-     1.0359051288111345
+     0.7289310129899882,
+     1.0168291691639277
     ],
-    "intercept": 0.04436828163138192,
+    "intercept": 0.027778248826937656,
     "intercept_ci95": [
-     -0.12052328829509307,
-     0.2226716083681724
+     -0.13996721045723703,
+     0.21007710009541777
     ],
-    "ece10": 0.022165090576819237,
-    "auc": 0.7809248764729103,
+    "ece10": 0.03371930475849279,
+    "auc": 0.7769071266850275,
     "flag": false,
     "slope_interval_excludes_1": false
    },
@@ -445,19 +716,19 @@
     "n": 2330,
     "long_stayers": 721,
     "observed": 0.3094420600858369,
-    "predicted": 0.30212541044731983,
-    "slope": 0.9671423304473661,
+    "predicted": 0.2984576537300832,
+    "slope": 1.0007582304910874,
     "slope_ci95": [
-     0.8528021328218964,
-     1.107991973239624
+     0.8736338068291658,
+     1.13564140190711
     ],
-    "intercept": 0.025203617126425604,
+    "intercept": 0.07009246777786826,
     "intercept_ci95": [
-     -0.1579271014621435,
-     0.19965673368859685
+     -0.1102936480540836,
+     0.2535773020189283
     ],
-    "ece10": 0.013949999919325867,
-    "auc": 0.801605738870035,
+    "ece10": 0.01819268639299544,
+    "auc": 0.8071173849592574,
     "flag": false,
     "slope_interval_excludes_1": false
    },
@@ -467,19 +738,19 @@
     "n": 12663,
     "long_stayers": 3476,
     "observed": 0.27450051330648345,
-    "predicted": 0.2742411964583279,
-    "slope": 0.9191896391690462,
+    "predicted": 0.28041598829758113,
+    "slope": 0.8984933867512961,
     "slope_ci95": [
-     0.8211956407661308,
-     1.0281883107819982
+     0.808268377703801,
+     1.0065442416740833
     ],
-    "intercept": -0.05836645906505069,
+    "intercept": -0.11047357179228479,
     "intercept_ci95": [
-     -0.15559224298917818,
-     0.04239216155038363
+     -0.255421941466137,
+     0.025628725614032535
     ],
-    "ece10": 0.011078326204325447,
-    "auc": 0.780582565071999,
+    "ece10": 0.014180851958833738,
+    "auc": 0.7728823268432415,
     "flag": false,
     "slope_interval_excludes_1": false
    },
@@ -489,20 +760,20 @@
     "n": 5927,
     "long_stayers": 2031,
     "observed": 0.3426691412181542,
-    "predicted": 0.3385495967009844,
-    "slope": 0.8555190781483758,
+    "predicted": 0.34851805345238573,
+    "slope": 0.8442462421461946,
     "slope_ci95": [
-     0.7030296063869711,
-     1.0186452671376258
+     0.6931282816176236,
+     1.0221521873513935
     ],
-    "intercept": -0.0463581365086725,
+    "intercept": -0.10577218741920304,
     "intercept_ci95": [
-     -0.19119971440545158,
-     0.11177674647106513
+     -0.3143567307286951,
+     0.09646014624847604
     ],
-    "ece10": 0.021998282215189055,
-    "auc": 0.7766169546566212,
-    "flag": false,
+    "ece10": 0.024529759702577106,
+    "auc": 0.7649039351044438,
+    "flag": true,
     "slope_interval_excludes_1": false
    },
    {
@@ -511,19 +782,19 @@
     "n": 9066,
     "long_stayers": 2166,
     "observed": 0.23891462607544672,
-    "predicted": 0.23936521260173474,
-    "slope": 0.9857071947727559,
+    "predicted": 0.24053027687966835,
+    "slope": 0.9786581897395384,
     "slope_ci95": [
-     0.9011358312305309,
-     1.074838351849562
+     0.9015585337297949,
+     1.0615193499972564
     ],
-    "intercept": -0.015914917925568987,
+    "intercept": -0.030069613132980778,
     "intercept_ci95": [
-     -0.11237082388821588,
-     0.07688160661194514
+     -0.13018138654790923,
+     0.0691051551308338
     ],
-    "ece10": 0.008540638847655399,
-    "auc": 0.7807801062534291,
+    "ece10": 0.010369329356374505,
+    "auc": 0.7793380571948559,
     "flag": false,
     "slope_interval_excludes_1": false
    },
@@ -533,19 +804,19 @@
     "n": 515,
     "long_stayers": 185,
     "observed": 0.3592233009708738,
-    "predicted": 0.34279942990616874,
-    "slope": 0.8786434815174812,
+    "predicted": 0.3433599006960999,
+    "slope": 0.912249357680849,
     "slope_ci95": [
-     0.6962850006537343,
-     1.0933737713423473
+     0.7414169557637801,
+     1.1217873522430142
     ],
-    "intercept": 0.03152687212745432,
+    "intercept": 0.047332532482142115,
     "intercept_ci95": [
-     -0.22882498106026342,
-     0.27435865265160053
+     -0.21006520689625688,
+     0.29186318280576473
     ],
-    "ece10": 0.05187641331943615,
-    "auc": 0.7780180180180181,
+    "ece10": 0.04280663079934006,
+    "auc": 0.7827354627354628,
     "flag": false,
     "slope_interval_excludes_1": false
    },
@@ -555,19 +826,19 @@
     "n": 14478,
     "long_stayers": 4012,
     "observed": 0.27711009807984527,
-    "predicted": 0.27629001040837026,
-    "slope": 0.9290795372093937,
+    "predicted": 0.2810805114066081,
+    "slope": 0.9152855504951622,
     "slope_ci95": [
-     0.8362704131370385,
-     1.0305864654497618
+     0.8297995893406098,
+     1.0120659131984073
     ],
-    "intercept": -0.04674358107364945,
+    "intercept": -0.08608749666841499,
     "intercept_ci95": [
-     -0.142296368461301,
-     0.04934768865088474
+     -0.21824724692281916,
+     0.035125714344038585
     ],
-    "ece10": 0.008072169359112575,
-    "auc": 0.7841889247221074,
+    "ece10": 0.011030023348940286,
+    "auc": 0.7781144074941237,
     "flag": false,
     "slope_interval_excludes_1": false
    },
@@ -577,19 +848,19 @@
     "n": 8714,
     "long_stayers": 2152,
     "observed": 0.24695891668579298,
-    "predicted": 0.25312799374273665,
-    "slope": 0.9416478920401042,
+    "predicted": 0.2591897289626472,
+    "slope": 0.9401343339871241,
     "slope_ci95": [
-     0.8158578702818167,
-     1.0672475716866192
+     0.8244177934260838,
+     1.0626896466855633
     ],
-    "intercept": -0.08938010095071339,
+    "intercept": -0.12957055178017726,
     "intercept_ci95": [
-     -0.2110894728429561,
-     0.025516195639330528
+     -0.30652099757345586,
+     0.035541233796446435
     ],
-    "ece10": 0.01187181979494739,
-    "auc": 0.7935339948719052,
+    "ece10": 0.01614560935475267,
+    "auc": 0.7882795672731021,
     "flag": false,
     "slope_interval_excludes_1": false
    },
@@ -599,19 +870,19 @@
     "n": 3845,
     "long_stayers": 1192,
     "observed": 0.31001300390117037,
-    "predicted": 0.3007695496533839,
-    "slope": 0.9461845695755187,
+    "predicted": 0.30508002153736036,
+    "slope": 0.9273363190653848,
     "slope_ci95": [
-     0.7951778077050905,
-     1.1207488449989418
+     0.7652056000360143,
+     1.1127545736001117
     ],
-    "intercept": 0.019298957573087912,
+    "intercept": -0.018434868256651617,
     "intercept_ci95": [
-     -0.13172671373571188,
-     0.18932659111912528
+     -0.18246700797467869,
+     0.15961034088757908
     ],
-    "ece10": 0.014261832552386325,
-    "auc": 0.7748686430709063,
+    "ece10": 0.01575058877154477,
+    "auc": 0.7682291732545403,
     "flag": false,
     "slope_interval_excludes_1": false
    },
@@ -621,20 +892,20 @@
     "n": 843,
     "long_stayers": 300,
     "observed": 0.35587188612099646,
-    "predicted": 0.3192596048120628,
-    "slope": 0.878620212232239,
+    "predicted": 0.3140777796907117,
+    "slope": 0.8379966996692941,
     "slope_ci95": [
-     0.6520293427335506,
-     1.1930197309377246
+     0.6145358633605511,
+     1.1701449530467543
     ],
-    "intercept": 0.1320164307674254,
+    "intercept": 0.13125416960279748,
     "intercept_ci95": [
-     -0.23061226242577904,
-     0.5777494630343327
+     -0.25330473454016705,
+     0.5697270847032524
     ],
-    "ece10": 0.037695877898615726,
-    "auc": 0.7673542050337632,
-    "flag": false,
+    "ece10": 0.05218657409963307,
+    "auc": 0.7674769797421732,
+    "flag": true,
     "slope_interval_excludes_1": false
    },
    {
@@ -643,19 +914,19 @@
     "n": 507,
     "long_stayers": 132,
     "observed": 0.2603550295857988,
-    "predicted": 0.32150959670477586,
-    "slope": 0.935551201728092,
+    "predicted": 0.33305004199041305,
+    "slope": 0.9071396117199677,
     "slope_ci95": [
-     0.7073770334483306,
-     1.2786878876169303
+     0.6953883622184993,
+     1.2037428856645793
     ],
-    "intercept": -0.40162380359320765,
+    "intercept": -0.47314187105783695,
     "intercept_ci95": [
-     -0.7712996310265354,
-     -0.011473577408327941
+     -0.7986681954396795,
+     -0.12470540682169436
     ],
-    "ece10": 0.06437636950962296,
-    "auc": 0.7627676767676768,
+    "ece10": 0.07637969622779804,
+    "auc": 0.7595353535353535,
     "flag": false,
     "slope_interval_excludes_1": false
    },
@@ -665,19 +936,19 @@
     "n": 420,
     "long_stayers": 141,
     "observed": 0.3357142857142857,
-    "predicted": 0.3594545718206735,
-    "slope": 0.9076600748364523,
+    "predicted": 0.35469974388506736,
+    "slope": 0.9228294041527546,
     "slope_ci95": [
-     0.5311373083805856,
-     1.358777801775121
+     0.5120103611392772,
+     1.3125459239438013
     ],
-    "intercept": -0.16813309663842746,
+    "intercept": -0.13724221783951454,
     "intercept_ci95": [
-     -0.574330232733042,
-     0.3284077695204383
+     -0.49039595183960544,
+     0.31850353945431875
     ],
-    "ece10": 0.04723034786539154,
-    "auc": 0.748900582119525,
+    "ece10": 0.0553496192153691,
+    "auc": 0.7527898523094131,
     "flag": false,
     "slope_interval_excludes_1": false
    },
@@ -687,19 +958,19 @@
     "n": 7427,
     "long_stayers": 2087,
     "observed": 0.28100175037027064,
-    "predicted": 0.2795845078096681,
-    "slope": 0.8827101125158742,
+    "predicted": 0.28387586448960506,
+    "slope": 0.8666673596103983,
     "slope_ci95": [
-     0.7837142513594781,
-     0.9934277503523912
+     0.7691001763925966,
+     0.9850721780515052
     ],
-    "intercept": -0.0765485114654186,
+    "intercept": -0.113555281677662,
     "intercept_ci95": [
-     -0.18748994716484557,
-     0.03357554930265929
+     -0.25414527652549435,
+     0.014574394766658587
     ],
-    "ece10": 0.015185658974232963,
-    "auc": 0.7744701908909982,
+    "ece10": 0.0214253607359296,
+    "auc": 0.7680502988896846,
     "flag": false,
     "slope_interval_excludes_1": true
    },
@@ -709,31 +980,53 @@
     "n": 7566,
     "long_stayers": 2110,
     "observed": 0.2788791964049696,
-    "predicted": 0.27758317969754914,
-    "slope": 0.9739079453559093,
+    "predicted": 0.2825757265978148,
+    "slope": 0.9666097333786691,
     "slope_ci95": [
-     0.881204649651089,
-     1.0734016161587996
+     0.8769209309410113,
+     1.066280841205826
     ],
-    "intercept": -0.010439024734560725,
+    "intercept": -0.047160221298633294,
     "intercept_ci95": [
-     -0.11139988995821178,
-     0.09495158550638434
+     -0.18659202017621718,
+     0.08808168913097511
     ],
-    "ece10": 0.01753518566821203,
-    "auc": 0.7940893802726856,
+    "ece10": 0.010876507961376609,
+    "auc": 0.7891426543758947,
     "flag": false,
     "slope_interval_excludes_1": false
    }
   ],
+  "locked": {
+   "n": 2603,
+   "long_stayers": 804,
+   "observed": 0.3088743757203227,
+   "predicted": 0.3058372606136868,
+   "slope": 0.8829624806024491,
+   "slope_ci95": [
+    0.7753848795234636,
+    1.0088893962684753
+   ],
+   "intercept": -0.05490361283776912,
+   "intercept_ci95": [
+    -0.23941757188140228,
+    0.12787437918395075
+   ],
+   "ece10": 0.014989605712266138,
+   "auc": 0.7669317393023763,
+   "flag": false,
+   "slope_interval_excludes_1": false
+  },
   "flagged": [
-   "Age: 1 to 2 years"
+   "Age: 1 to 2 years",
+   "Breed: Mixed breed (Breed1 = 307)",
+   "State: State 41327"
   ]
  },
  "fairness": {
   "budget_percent": 20,
   "overall": {
-   "reached_one_budget": 0.4367405289492495,
+   "reached_one_budget": 0.4329282821062664,
    "reached_inside_shelter": 0.37607655502392345
   },
   "subgroups": [
@@ -743,18 +1036,18 @@
     "n": 8132,
     "long_stayers": 2414,
     "long_stayers_in_shelters_10plus": 788,
-    "reached_one_budget": 0.4908864954432477,
+    "reached_one_budget": 0.4855012427506214,
     "reached_one_budget_ci95": [
-     0.4485166365741962,
-     0.5381603478177088
+     0.44162090466008846,
+     0.5357622518748696
     ],
-    "boosted_one_budget": 0.23684210526315788,
-    "reached_inside_shelter": 0.41624365482233505,
+    "boosted_one_budget": 0.2367191342843089,
+    "reached_inside_shelter": 0.4213197969543147,
     "reached_inside_shelter_ci95": [
-     0.3570477042097123,
-     0.48051013453446334
+     0.362852322266047,
+     0.4857717533084551
     ],
-    "boosted_inside_shelter": 0.21967550862735
+    "boosted_inside_shelter": 0.22173577131084213
    },
    {
     "split": "Species",
@@ -762,18 +1055,18 @@
     "n": 6861,
     "long_stayers": 1783,
     "long_stayers_in_shelters_10plus": 257,
-    "reached_one_budget": 0.36343241727425685,
+    "reached_one_budget": 0.36174985978687607,
     "reached_one_budget_ci95": [
-     0.3151334419843157,
-     0.4122503203409023
+     0.32193121693121696,
+     0.4058131967293977
     ],
-    "boosted_one_budget": 0.15624544527036874,
-    "reached_inside_shelter": 0.2529182879377432,
+    "boosted_one_budget": 0.15639119661856873,
+    "reached_inside_shelter": 0.23735408560311283,
     "reached_inside_shelter_ci95": [
-     0.20256606210989458,
-     0.31455530938439624
+     0.17838643305616833,
+     0.30408581097937976
     ],
-    "boosted_inside_shelter": 0.1627573001436094
+    "boosted_inside_shelter": 0.1589277166108186
    },
    {
     "split": "Age",
@@ -783,16 +1076,16 @@
     "long_stayers_in_shelters_10plus": 269,
     "reached_one_budget": 0.18036072144288579,
     "reached_one_budget_ci95": [
-     0.15067971298108285,
-     0.2164119908556759
+     0.1440510383165171,
+     0.22124031999905844
     ],
-    "boosted_one_budget": 0.04978282659538924,
-    "reached_inside_shelter": 0.1524163568773234,
+    "boosted_one_budget": 0.05128633478115603,
+    "reached_inside_shelter": 0.15985130111524162,
     "reached_inside_shelter_ci95": [
-     0.08977554179566563,
-     0.22145882693848332
+     0.09893002717391304,
+     0.23022159358793015
     ],
-    "boosted_inside_shelter": 0.058319039451114926
+    "boosted_inside_shelter": 0.06243567753001715
    },
    {
     "split": "Age",
@@ -800,18 +1093,18 @@
     "n": 5258,
     "long_stayers": 1664,
     "long_stayers_in_shelters_10plus": 402,
-    "reached_one_budget": 0.4344951923076923,
+    "reached_one_budget": 0.4375,
     "reached_one_budget_ci95": [
-     0.39170793713083263,
-     0.48742891908066804
+     0.39476267392125153,
+     0.48823012970492696
     ],
-    "boosted_one_budget": 0.23316850513503234,
-    "reached_inside_shelter": 0.373134328358209,
+    "boosted_one_budget": 0.23392925066565234,
+    "reached_inside_shelter": 0.3781094527363184,
     "reached_inside_shelter_ci95": [
-     0.315215744400527,
-     0.4378469480716672
+     0.31645028670345127,
+     0.44301602466415024
     ],
-    "boosted_inside_shelter": 0.2913065582104728
+    "boosted_inside_shelter": 0.2846975088967972
    },
    {
     "split": "Age",
@@ -819,18 +1112,18 @@
     "n": 2374,
     "long_stayers": 1026,
     "long_stayers_in_shelters_10plus": 271,
-    "reached_one_budget": 0.6237816764132553,
+    "reached_one_budget": 0.6091617933723197,
     "reached_one_budget_ci95": [
-     0.5565207337351902,
-     0.6884484391327064
+     0.546248661816434,
+     0.6735494344365311
     ],
-    "boosted_one_budget": 0.43807919123841615,
-    "reached_inside_shelter": 0.5608856088560885,
+    "boosted_one_budget": 0.43428812131423755,
+    "reached_inside_shelter": 0.5461254612546126,
     "reached_inside_shelter_ci95": [
-     0.47520926339285713,
-     0.6758022577371892
+     0.4661987418452936,
+     0.6407067148098538
     ],
-    "boosted_inside_shelter": 0.47214484679665736
+    "boosted_inside_shelter": 0.4832869080779944
    },
    {
     "split": "Age",
@@ -838,18 +1131,18 @@
     "n": 1375,
     "long_stayers": 509,
     "long_stayers_in_shelters_10plus": 103,
-    "reached_one_budget": 0.5697445972495089,
+    "reached_one_budget": 0.5579567779960707,
     "reached_one_budget_ci95": [
-     0.5144818404050986,
-     0.6285168721306892
+     0.5087232620320856,
+     0.6161092239351972
     ],
-    "boosted_one_budget": 0.31563636363636366,
+    "boosted_one_budget": 0.31272727272727274,
     "reached_inside_shelter": 0.4854368932038835,
     "reached_inside_shelter_ci95": [
-     0.3941898148148148,
-     0.5772627093740818
+     0.3792972831765935,
+     0.5844278363146287
     ],
-    "boosted_inside_shelter": 0.29838709677419356
+    "boosted_inside_shelter": 0.27956989247311825
    },
    {
     "split": "Fee",
@@ -857,18 +1150,18 @@
     "n": 2330,
     "long_stayers": 721,
     "long_stayers_in_shelters_10plus": 219,
-    "reached_one_budget": 0.5006934812760055,
+    "reached_one_budget": 0.4909847434119279,
     "reached_one_budget_ci95": [
-     0.45294022770398484,
-     0.5576869134515119
+     0.43711309774816565,
+     0.5395791366906475
     ],
-    "boosted_one_budget": 0.23776824034334765,
-    "reached_inside_shelter": 0.4246575342465753,
+    "boosted_one_budget": 0.22746781115879827,
+    "reached_inside_shelter": 0.4200913242009132,
     "reached_inside_shelter_ci95": [
-     0.3433200982304744,
-     0.5053364969801553
+     0.33067265219896297,
+     0.5063453046806006
     ],
-    "boosted_inside_shelter": 0.2250770811921891
+    "boosted_inside_shelter": 0.21685508735868447
    },
    {
     "split": "Fee",
@@ -876,18 +1169,18 @@
     "n": 12663,
     "long_stayers": 3476,
     "long_stayers_in_shelters_10plus": 826,
-    "reached_one_budget": 0.4234752589182969,
+    "reached_one_budget": 0.4208860759493671,
     "reached_one_budget_ci95": [
-     0.3869885490956416,
-     0.46267256712044097
+     0.38752640137227623,
+     0.4636023314185704
     ],
-    "boosted_one_budget": 0.19300323777935718,
-    "reached_inside_shelter": 0.36319612590799033,
+    "boosted_one_budget": 0.1948985232567322,
+    "reached_inside_shelter": 0.3644067796610169,
     "reached_inside_shelter_ci95": [
-     0.30633342361863486,
-     0.4255662114469848
+     0.30669951925014305,
+     0.4280863516755669
     ],
-    "boosted_inside_shelter": 0.19483896779355872
+    "boosted_inside_shelter": 0.1964392878575715
    },
    {
     "split": "Breed",
@@ -895,18 +1188,18 @@
     "n": 5927,
     "long_stayers": 2031,
     "long_stayers_in_shelters_10plus": 699,
-    "reached_one_budget": 0.5425898572131955,
+    "reached_one_budget": 0.5406203840472673,
     "reached_one_budget_ci95": [
-     0.4956587158012508,
-     0.5961239755803311
+     0.4892603595628043,
+     0.5975401682425694
     ],
-    "boosted_one_budget": 0.2988020921208031,
-    "reached_inside_shelter": 0.43776824034334766,
+    "boosted_one_budget": 0.30082672515606546,
+    "reached_inside_shelter": 0.4449213161659514,
     "reached_inside_shelter_ci95": [
-     0.37561541761222117,
-     0.5129349837515798
+     0.3833476062311394,
+     0.5146546382421744
     ],
-    "boosted_inside_shelter": 0.25259979872526
+    "boosted_inside_shelter": 0.2606507883260651
    },
    {
     "split": "Breed",
@@ -914,18 +1207,18 @@
     "n": 9066,
     "long_stayers": 2166,
     "long_stayers_in_shelters_10plus": 346,
-    "reached_one_budget": 0.33748845798707294,
+    "reached_one_budget": 0.3319482917820868,
     "reached_one_budget_ci95": [
-     0.29498733509652536,
-     0.3835262282612769
+     0.2962605120534405,
+     0.3711206725562718
     ],
-    "boosted_one_budget": 0.13534083388484447,
-    "reached_inside_shelter": 0.2514450867052023,
+    "boosted_one_budget": 0.1340172071475844,
+    "reached_inside_shelter": 0.23699421965317918,
     "reached_inside_shelter_ci95": [
-     0.19881067868827515,
-     0.3074593884376493
+     0.17976594871029153,
+     0.2941220632397103
     ],
-    "boosted_inside_shelter": 0.1471079906385824
+    "boosted_inside_shelter": 0.13908391842193246
    },
    {
     "split": "Health",
@@ -933,18 +1226,18 @@
     "n": 515,
     "long_stayers": 185,
     "long_stayers_in_shelters_10plus": 20,
-    "reached_one_budget": 0.518918918918919,
+    "reached_one_budget": 0.5351351351351351,
     "reached_one_budget_ci95": [
-     0.446139896373057,
-     0.5937647405660377
+     0.45075777202072537,
+     0.6185578997842244
     ],
-    "boosted_one_budget": 0.2912621359223301,
-    "reached_inside_shelter": 0.1,
+    "boosted_one_budget": 0.29514563106796116,
+    "reached_inside_shelter": 0.2,
     "reached_inside_shelter_ci95": [
      0.0,
-     0.2777777777777778
+     0.35
     ],
-    "boosted_inside_shelter": 0.16666666666666666
+    "boosted_inside_shelter": 0.17424242424242425
    },
    {
     "split": "Health",
@@ -952,18 +1245,18 @@
     "n": 14478,
     "long_stayers": 4012,
     "long_stayers_in_shelters_10plus": 1025,
-    "reached_one_budget": 0.432951146560319,
+    "reached_one_budget": 0.42821535393818544,
     "reached_one_budget_ci95": [
-     0.40148690702087286,
-     0.4712343009771651
+     0.3985064544660573,
+     0.466704570618535
     ],
-    "boosted_one_budget": 0.19671225307362897,
-    "reached_inside_shelter": 0.38146341463414635,
+    "boosted_one_budget": 0.1965741124464705,
+    "reached_inside_shelter": 0.3795121951219512,
     "reached_inside_shelter_ci95": [
-     0.3345182724252492,
-     0.43333408884859476
+     0.33183391586547945,
+     0.42999574776852423
     ],
-    "boosted_inside_shelter": 0.200513698630137
+    "boosted_inside_shelter": 0.20034246575342465
    },
    {
     "split": "State",
@@ -971,16 +1264,16 @@
     "n": 8714,
     "long_stayers": 2152,
     "long_stayers_in_shelters_10plus": 545,
-    "reached_one_budget": 0.4052044609665427,
+    "reached_one_budget": 0.40148698884758366,
     "reached_one_budget_ci95": [
-     0.36893051636094376,
-     0.45041215123726014
+     0.36537229031533,
+     0.4435062073093733
     ],
-    "boosted_one_budget": 0.1677759926554969,
-    "reached_inside_shelter": 0.4091743119266055,
+    "boosted_one_budget": 0.16697268762910258,
+    "reached_inside_shelter": 0.4036697247706422,
     "reached_inside_shelter_ci95": [
-     0.35004895619845755,
-     0.46457247421537096
+     0.3438167368394828,
+     0.46009692563986065
     ],
     "boosted_inside_shelter": 0.19994724347137957
    },
@@ -990,16 +1283,16 @@
     "n": 3845,
     "long_stayers": 1192,
     "long_stayers_in_shelters_10plus": 248,
-    "reached_one_budget": 0.4563758389261745,
+    "reached_one_budget": 0.4463087248322148,
     "reached_one_budget_ci95": [
-     0.38246642168910155,
-     0.5235959176516876
+     0.37315873125657056,
+     0.5204947399918107
     ],
-    "boosted_one_budget": 0.22626788036410922,
-    "reached_inside_shelter": 0.34274193548387094,
+    "boosted_one_budget": 0.22496749024707413,
+    "reached_inside_shelter": 0.3629032258064516,
     "reached_inside_shelter_ci95": [
-     0.2687172965116279,
-     0.4869501133786846
+     0.2830061764954734,
+     0.5065024017078811
     ],
     "boosted_inside_shelter": 0.19871279163314562
    },
@@ -1009,16 +1302,16 @@
     "n": 843,
     "long_stayers": 300,
     "long_stayers_in_shelters_10plus": 135,
-    "reached_one_budget": 0.49666666666666665,
+    "reached_one_budget": 0.48333333333333334,
     "reached_one_budget_ci95": [
-     0.39026111306591604,
-     0.6191468253968253
+     0.3708101781611687,
+     0.6125131704980843
     ],
-    "boosted_one_budget": 0.26215895610913403,
-    "reached_inside_shelter": 0.3851851851851852,
+    "boosted_one_budget": 0.25622775800711745,
+    "reached_inside_shelter": 0.37777777777777777,
     "reached_inside_shelter_ci95": [
-     0.2872280793817384,
-     0.5746412666996535
+     0.2837688352068883,
+     0.5717261904761902
     ],
     "boosted_inside_shelter": 0.19868995633187772
    },
@@ -1028,16 +1321,16 @@
     "n": 507,
     "long_stayers": 132,
     "long_stayers_in_shelters_10plus": 20,
-    "reached_one_budget": 0.4696969696969697,
+    "reached_one_budget": 0.5378787878787878,
     "reached_one_budget_ci95": [
-     0.34265734265734266,
-     0.6052758097165992
+     0.39996732026143794,
+     0.6567458758837392
     ],
-    "boosted_one_budget": 0.23865877712031558,
-    "reached_inside_shelter": 0.35,
+    "boosted_one_budget": 0.27218934911242604,
+    "reached_inside_shelter": 0.25,
     "reached_inside_shelter_ci95": [
-     0.2130769230769231,
-     1.0
+     0.0,
+     0.375
     ],
     "boosted_inside_shelter": 0.21008403361344538
    },
@@ -1049,14 +1342,14 @@
     "long_stayers_in_shelters_10plus": 14,
     "reached_one_budget": 0.5319148936170213,
     "reached_one_budget_ci95": [
-     0.42631858945128437,
-     0.6349768225874419
+     0.4379816086602258,
+     0.6386817226890755
     ],
-    "boosted_one_budget": 0.3119047619047619,
-    "reached_inside_shelter": 0.2857142857142857,
+    "boosted_one_budget": 0.3047619047619048,
+    "reached_inside_shelter": 0.35714285714285715,
     "reached_inside_shelter_ci95": [
-     0.0,
-     0.3333333333333333
+     0.16666666666666666,
+     1.0
     ],
     "boosted_inside_shelter": 0.1986754966887417
    },
@@ -1066,18 +1359,18 @@
     "n": 7427,
     "long_stayers": 2087,
     "long_stayers_in_shelters_10plus": 506,
-    "reached_one_budget": 0.42453282223287014,
+    "reached_one_budget": 0.4183037853378055,
     "reached_one_budget_ci95": [
-     0.3924651203797211,
-     0.46451188201290444
+     0.38265304418554474,
+     0.45378778088216587
     ],
-    "boosted_one_budget": 0.20075400565504242,
-    "reached_inside_shelter": 0.36561264822134387,
+    "boosted_one_budget": 0.19900363538440824,
+    "reached_inside_shelter": 0.3577075098814229,
     "reached_inside_shelter_ci95": [
-     0.31418702356202355,
-     0.42041197787526224
+     0.31239822978953413,
+     0.40587187607893127
     ],
-    "boosted_inside_shelter": 0.20183798502382574
+    "boosted_inside_shelter": 0.20149761742682096
    },
    {
     "split": "Colour",
@@ -1085,20 +1378,29 @@
     "n": 7566,
     "long_stayers": 2110,
     "long_stayers_in_shelters_10plus": 539,
-    "reached_one_budget": 0.4488151658767773,
+    "reached_one_budget": 0.44739336492890996,
     "reached_one_budget_ci95": [
-     0.410204526132621,
-     0.4905685862030619
+     0.41324735518246425,
+     0.493479948291989
     ],
-    "boosted_one_budget": 0.19918054454136927,
-    "reached_inside_shelter": 0.38589981447124305,
+    "boosted_one_budget": 0.20089875759978854,
+    "reached_inside_shelter": 0.39332096474953615,
     "reached_inside_shelter_ci95": [
-     0.32330556390977444,
-     0.4521790890269151
+     0.32469204885343966,
+     0.45961864406779657
     ],
-    "boosted_inside_shelter": 0.19775873434410018
+    "boosted_inside_shelter": 0.1980883322346737
    }
-  ]
+  ],
+  "under_3_months_inside_shelter": {
+   "reached": 0.15985130111524162,
+   "ci95": [
+    0.09893002717391304,
+    0.23022159358793015
+   ],
+   "long_stayers_in_shelters_10plus": 269,
+   "all_listings_reached": 0.37607655502392345
+  }
  },
  "leakage_probe": {
   "words_removed": [
@@ -1128,64 +1430,64 @@
   },
   "vocabulary_terms_replaced": 14,
   "as_shipped": {
-   "auc": 0.7844009284141719,
-   "same_shelter_auc": 0.8148419510152816,
-   "brier": 0.15928095521601732,
+   "auc": 0.7787374788163144,
+   "same_shelter_auc": 0.8215721163910404,
+   "brier": 0.1612004493402589,
    "reach20_x": 1.8803592692582773,
    "reach20_share": 0.37607655502392345
   },
   "words_removed_result": {
-   "auc": 0.7833827828995871,
-   "same_shelter_auc": 0.8127485869792757,
-   "brier": 0.1595777952427376,
-   "reach20_x": 1.9042824151775937,
-   "reach20_share": 0.38086124401913873
+   "auc": 0.7784038277663177,
+   "same_shelter_auc": 0.8179505966087502,
+   "brier": 0.16121417460791973,
+   "reach20_x": 1.8994977859937305,
+   "reach20_share": 0.3799043062200957
   },
   "change": {
    "auc": {
-    "value": -0.0010181455145847895,
-    "se": 0.0009274842378944056,
+    "value": -0.00033365104999671935,
+    "se": 0.0011682992206744748,
     "ci95": [
-     -0.00280510586443643,
-     0.0009216908666237251
+     -0.0025206387082343435,
+     0.0019720207093073725
     ]
    },
    "same_shelter_auc": {
-    "value": -0.002093364036005907,
-    "se": 0.002789804992062045,
+    "value": -0.0036215197822901946,
+    "se": 0.002069785006698211,
     "ci95": [
-     -0.007193742130815278,
-     0.004088551666813374
+     -0.00785384828304583,
+     0.00022918453922793865
     ]
    },
    "brier": {
-    "value": 0.0002968400267202853,
-    "se": 0.0002956356690981037,
+    "value": 1.3725267660830154e-05,
+    "se": 0.0003781698826523568,
     "ci95": [
-     -0.00034713636946708123,
-     0.0008451549897441025
+     -0.0007311241140604989,
+     0.0007556937390022374
     ]
    },
    "reach20_x": {
-    "value": 0.023923145919316324,
-    "se": 0.022568071420644063,
+    "value": 0.019138516735453193,
+    "se": 0.028523028929407467,
     "ci95": [
-     -0.022159822984624912,
-     0.06894867534891934
+     -0.03386665852094299,
+     0.07558220499375612
     ]
    },
    "reach20_share": {
-    "value": 0.0047846889952152805,
-    "se": 0.004512501902782239,
+    "value": 0.0038277511961722355,
+    "se": 0.005703896588351934,
     "ci95": [
-     -0.004424778761061954,
-     0.01380094369785975
+     -0.0067768729029408295,
+     0.015056207233626606
     ]
    }
   },
   "on_listings_with_any": {
-   "auc_as_shipped": 0.7876355044316822,
-   "auc_words_removed": 0.7842324484049956
+   "auc_as_shipped": 0.7859119746596065,
+   "auc_words_removed": 0.7872982614738292
   },
   "shipped_coefficients": {
    "already": {
@@ -1224,12 +1526,12 @@
    60.0,
    100.0
   ],
-  "mae_vs_midpoints_capped_at_100": 29.61233340833845,
-  "mae_reading_the_risk_alone": 29.544632676333716,
+  "mae_vs_midpoints_capped_at_100": 29.76137339961689,
+  "mae_reading_the_risk_alone": 29.657988343882252,
   "mae_one_number_for_everyone": 35.34863015221817,
   "mean_midpoint_days": 46.97545521243247,
-  "mae_on_adopted_within_100_days": 25.526806523837166,
-  "mae_on_class_4": 40.12158960206633,
+  "mae_on_adopted_within_100_days": 25.752967233186453,
+  "mae_on_class_4": 40.072250924702196,
   "mae_one_number_on_adopted_within_100_days": 28.47702828814247,
   "mae_one_number_on_class_4": 53.02454478756753
  }

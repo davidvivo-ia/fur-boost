@@ -1,19 +1,21 @@
 """
 The slot test in "How it works": the #cover-slot table and its note against docs/model/cover_slot.json.
 
-    NO_PROXY=localhost CHROME=/usr/bin/google-chrome python3 tests/r2_about.py http://localhost:8765/
+    NO_PROXY=localhost python3 tests/test_about.py http://localhost:8765/
+
+The pages are opened with bypass_csp (Playwright's string predicates are evaluated as scripts); the policy itself is tested in tests/test_shell.py.
 
 Prints "ok name" or "FAIL name" for every check and exits non-zero when one fails.
 """
 import json
-import os
 import sys
 import urllib.request
 
 from playwright.sync_api import sync_playwright
 
+from common import finish, launch
+
 URL = sys.argv[1] if len(sys.argv) > 1 else 'http://localhost:8765/'
-CHROME = os.environ.get('CHROME', '/usr/bin/google-chrome')
 results = []
 
 
@@ -24,7 +26,7 @@ def check(name, ok, detail=''):
 
 def open_about(browser, width, height, missing=False):
     """A fresh page on the "How it works" tab, once the slot test has been filled or has said it could not load."""
-    page = browser.new_page(viewport={'width': width, 'height': height}, has_touch=width < 700, reduced_motion='reduce')
+    page = browser.new_page(bypass_csp=True, viewport={'width': width, 'height': height}, has_touch=width < 700, reduced_motion='reduce')
     page.errors = []
     page.on('pageerror', lambda e: page.errors.append(str(e)))
     if missing:
@@ -41,7 +43,7 @@ with urllib.request.urlopen(URL + 'model/cover_slot.json') as response:
 signed = lambda e: f"{'−' if e['points'] < 0 else '+'}{abs(e['points']):.2f} (±{e['se']:.2f})"
 
 with sync_playwright() as p:
-    browser = p.chromium.launch(executable_path=CHROME, args=['--no-sandbox'])
+    browser = launch(p)
 
     page = open_about(browser, 1280, 900)
     rows = page.eval_on_selector_all('#cover-slot tr', 'rows => rows.map(row => [...row.cells].map(cell => cell.textContent))')
@@ -86,5 +88,4 @@ with sync_playwright() as p:
     page.close()
     browser.close()
 
-print(f'{sum(results)} of {len(results)} checks passed')
-sys.exit(0 if all(results) else 1)
+finish(results)

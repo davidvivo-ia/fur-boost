@@ -62,8 +62,8 @@ function render(el, {series, x, y, marker, markerLabel, height = 240, maxWidth =
   const legend = `<div class="legend">${series.map(s => `<span><i class="${s.cls}${s.dashed ? ' dashed' : ''}"></i>${esc(s.name)}</span>`).join('')}</div>`;
   const xs = series[0].points.map(p => p[0]);
   const valueAt = (s, i) => s.points.find(p => p[0] === xs[i])?.[1];
-  const table = `<details><summary>See the numbers as a table</summary><div class="scroll"><table>
-    <tr><th>${esc(x.label)}</th>${series.map(s => `<th class="num">${esc(s.name)}</th>`).join('')}</tr>
+  const table = `<details><summary>See the numbers as a table</summary><div class="scroll"><table><caption class="sr">${esc(y.label)}, by ${esc(x.label[0].toLowerCase() + x.label.slice(1))}</caption>
+    <tr><th scope="col">${esc(x.label)}</th>${series.map(s => `<th scope="col" class="num">${esc(s.name)}</th>`).join('')}</tr>
     ${xs.map((v, i) => `<tr><td>${x.format(v)}</td>${series.map(s => `<td class="num">${valueAt(s, i) === undefined ? '' : y.format(valueAt(s, i))}</td>`).join('')}</tr>`).join('')}
   </table></div></details>`;
   el.innerHTML = `<div class="chart"><div class="chart-head"><span class="eyebrow">${esc(y.label)}</span>${legend}</div>

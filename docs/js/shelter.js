@@ -1,25 +1,34 @@
 /**
  * My shelter list: listings saved from Profile Doctor, ranked by risk so a shelter knows who to boost first when
  * the budget covers only a few animals. A saved animal can be reopened in the form, and the rescuer can record
- * whether it was adopted. The list lives in this browser's storage and is never sent anywhere.
+ * what became of it. The list lives in this browser's storage and is never sent anywhere.
  */
 import {$, ageText, chip, esc, icon, isRecord, isText, plural, riskLevel, store} from './dom.js';
-import {NUMERIC_FIELDS, fillForm, onListingChange, readForm} from './doctor.js';
+import {BREEDS, NUMERIC_FIELDS, fillForm, onListingChange, readForm} from './doctor.js';
 import {NO_PHOTO} from './model.js';
 
 const KEY = 'fb_shelter';
 const BUDGET = 0.2;        // share of the list flagged "boost first", the default budget of the Impact tab
 const MIN_TO_RANK = 5;     // below this a 20% budget is less than one animal, so nobody is flagged
 const MAX_ANIMALS = 200;
-const RECORD_FIELDS = ['id', 'savedAt', 'adopted'];   // kept beside what the form says: not part of the listing itself
+const RECORD_FIELDS = ['id', 'savedAt', 'adopted', 'outcome'];   // kept beside what the form says: not part of the listing itself
 const STORAGE_FAILED = 'Not saved: this browser\'s storage is full or blocked (private browsing). Your list is unchanged.';
+const FORM_NAME = 'Listing to check';
+
+/**
+ * What became of a saved animal, as [stored key, words on screen and in the CSV]. The four ends are the ones staff
+ * record in the Sponsor tab; an animal with nothing recorded is still waiting.
+ */
+const OUTCOMES = [['waiting', 'Still waiting'], ['adopted', 'Adopted'], ['returned', 'Returned after adoption'], ['transferred', 'Transferred'], ['died', 'Died']];
+const FOCUS_KEYS = ['data-edit', 'data-outcome', 'data-remove', 'id'];   // what names a control of the list across a redraw
 
 let model, editingId = null;   // editingId: the saved animal now open in the form, or null for a new listing
 
 const label = listing => listing.name.trim() || `Unnamed ${listing.Type === 1 ? 'dog' : 'cat'}`;
 
-/** A stored listing the model can score: the text fields are text and every numeric field is a number. */
-const isListing = value => isRecord(value) && [value.id, value.name, value.desc].every(isText) && NUMERIC_FIELDS.every(field => Number.isFinite(value[field]));
+/** A stored listing the model can score and the form can show: text is text, numbers are numbers, the species is one the form has. */
+const isListing = value => isRecord(value) && [value.id, value.name, value.desc].every(isText) && NUMERIC_FIELDS.every(field => Number.isFinite(value[field]))
+  && Object.hasOwn(BREEDS, value.Type);
 
 const savedListings = () => store.list(KEY, isListing);
 
@@ -42,7 +51,8 @@ const savedDate = ({savedAt}, iso = false) => {
     : date.toLocaleDateString('en-GB', {day: 'numeric', month: 'short', year: 'numeric'});
 };
 
-const outcome = ({adopted}) => (adopted === true ? 'adopted' : adopted === false ? 'not yet' : '');
+/** The recorded outcome as its key. Lists saved before the five states only said adopted or not, as true or false. */
+const outcomeOf = ({outcome, adopted}) => (OUTCOMES.some(([key]) => key === outcome) ? outcome : adopted === true ? 'adopted' : 'waiting');
 
 /**
  * The ranking as a CSV file a shelter can open in a spreadsheet. A cell that starts with = + - @, a tab or a
@@ -50,57 +60,96 @@ const outcome = ({adopted}) => (adopted === true ? 'adopted' : adopted === false
  */
 function csv(rows, boosts) {
   const cell = value => `"${String(value).replace(/^[=+\-@\t\r]/, "'$&").replace(/"/g, '""')}"`;
+  const words = Object.fromEntries(OUTCOMES.map(([key, text]) => [key, text.toLowerCase()]));
   const lines = rows.map(({listing, risk}, i) => [i + 1, label(listing), listing.Type === 1 ? 'dog' : 'cat', listing.Age, Math.round(risk * 100),
-    boosts ? (i < boosts ? 'yes' : 'no') : '', savedDate(listing, true), outcome(listing)].map(cell).join(','));
+    boosts ? (i < boosts ? 'yes' : 'no') : '', savedDate(listing, true), words[outcomeOf(listing)]].map(cell).join(','));
   return ['rank,name,species,age_months,long_wait_risk_percent,boost_first,saved_date,outcome', ...lines].join('\n');
 }
 
-/** "Adopted? Yes / Not yet": the rescuer's own follow-up on one saved animal. */
-function adoptedControl(listing) {
-  const button = (value, text) => `<button type="button" class="ghost small" data-adopted="${value}" data-id="${esc(listing.id)}" aria-pressed="${listing.adopted === (value === 'yes')}">${text}</button>`;
-  return `<span class="adopted" role="group" aria-label="Was ${esc(label(listing))} adopted?"><span>Adopted?</span>${button('yes', 'Yes')}${button('no', 'Not yet')}</span>`;
+/** The rescuer's own follow-up on one saved animal: one of the five outcomes. */
+function outcomeControl(listing) {
+  const chosen = outcomeOf(listing);
+  return `<select data-outcome="${esc(listing.id)}" aria-label="Outcome for ${esc(label(listing))}">
+    ${OUTCOMES.map(([key, text]) => `<option value="${key}"${key === chosen ? ' selected' : ''}>${text}</option>`).join('')}</select>`;
 }
 
-/** @param {string} [message] what just happened, when it needs saying (a change that could not be stored) */
-function render(message = '') {
-  const rows = ranked(), out = $('#sl-out');
-  if (!rows.length) {
-    out.innerHTML = `<p class="note">No animals yet. Fill in a listing above and press "Save to my shelter list".</p>${message ? `<p class="note failed">${message}</p>` : ''}`;
-    return;
+/** A selector for the control of the list that has the keyboard focus, or null when the focus is elsewhere. */
+function focusedControl(out) {
+  const active = document.activeElement;
+  const key = out.contains(active) && FOCUS_KEYS.find(name => active.hasAttribute(name));
+  return key ? `[${key}="${CSS.escape(active.getAttribute(key))}"]` : null;
+}
+
+const row = ({listing, risk}, i, boosts) => {
+  const open = listing.id === editingId, name = esc(label(listing));
+  return `<tr${open ? ' class="here" aria-current="true"' : ''}><td data-label="Rank">${i + 1}</td>
+    <td data-label="Pet"><span><button type="button" class="link open" data-edit="${esc(listing.id)}" aria-label="Open ${name} in the form to edit">${name}</button> · ${listing.Type === 1 ? 'Dog' : 'Cat'}, ${ageText(listing.Age)}
+      ${open ? '<span class="tag m">Open in the form</span>' : ''}${savedDate(listing) ? `<small class="saved-on">Saved ${savedDate(listing)}</small>` : ''}</span></td>
+    <td data-label="Long-wait risk">${chip(risk, `${Math.round(risk * 100)}% · ${riskLevel(risk)}`)}</td>${boosts ? `<td data-label="With a 20% budget">${i < boosts ? '<span class="tag m">Boost first</span>' : ''}</td>` : ''}
+    <td data-label="Outcome">${outcomeControl(listing)}</td>
+    <td class="num"><button type="button" class="link" data-remove="${esc(listing.id)}" aria-label="Remove ${name} from the list">Remove</button></td></tr>`;
+};
+
+/** "Clear the list", or the question it asks first, inside the page. */
+const clearControl = (total, asking) => (asking
+  ? `<span class="confirm" role="group" aria-label="Clear the list">Remove all ${plural(total, 'animal')} and their outcomes from this browser?
+      <button type="button" class="ghost small" id="sl-clear-yes">Yes, clear the list</button> <button type="button" class="ghost small" id="sl-clear-no">Keep the list</button></span>`
+  : '<button type="button" class="ghost small" id="sl-clear">Clear the list</button>');
+
+/**
+ * Draws the list. The keyboard focus stays on the control it was on (the same control of the same animal); when
+ * that control is gone, as after Remove, it moves to the heading of the list instead of falling to the page.
+ * @param {string} [message] what just happened, when it needs saying (a change that could not be stored)
+ * @param {boolean} [askClear] true to ask whether the whole list should go; the focus moves to the safe answer
+ */
+function render(message = '', askClear = false) {
+  const rows = ranked(), out = $('#sl-out'), held = focusedControl(out);
+  const failure = message ? `<p class="note failed">${message}</p>` : '';
+  if (rows.length) {
+    const boosts = boostCount(rows.length), adopted = rows.filter(({listing}) => outcomeOf(listing) === 'adopted').length;
+    out.innerHTML = `<table class="stack"><tr><th scope="col">Rank</th><th scope="col">Pet</th><th scope="col">Long-wait risk</th>${boosts ? '<th scope="col">With a 20% budget</th>' : ''}<th scope="col">Outcome</th><th scope="col">Remove</th></tr>
+      ${rows.map((entry, i) => row(entry, i, boosts)).join('')}</table>
+      <p class="note" id="sl-tally">${adopted} of ${plural(rows.length, 'saved animal')} adopted so far. This is your own record, not a test of the model.</p>
+      ${failure}
+      <div class="actions"><a class="ghost small" id="sl-csv" download="fur-boost-shelter-list.csv" href="data:text/csv;charset=utf-8,${encodeURIComponent(csv(rows, boosts))}">Download as CSV</a>
+        ${clearControl(rows.length, askClear)}
+        <span class="note">${plural(rows.length, 'animal')}${boosts ? `, ${boosts} to boost first` : `. Save ${MIN_TO_RANK} or more to see who to boost first`}. Tap a name to edit it.</span></div>`;
+  } else {
+    out.innerHTML = `<p class="note">No animals yet. Fill in a listing above and press "Save to my shelter list".</p>${failure}`;
   }
-  const boosts = boostCount(rows.length), adopted = rows.filter(({listing}) => listing.adopted === true).length;
-  out.innerHTML = `<table class="stack"><tr><th>Rank</th><th>Pet</th><th>Long-wait risk</th>${boosts ? '<th>With a 20% budget</th>' : ''}<th>Your follow-up</th><th></th></tr>
-    ${rows.map(({listing, risk}, i) => `<tr${listing.id === editingId ? ' class="here"' : ''}><td>${i + 1}</td>
-      <td><button type="button" class="link open" data-edit="${esc(listing.id)}" aria-label="Open ${esc(label(listing))} in the form to edit">${esc(label(listing))}</button> · ${listing.Type === 1 ? 'Dog' : 'Cat'}, ${ageText(listing.Age)}
-        ${savedDate(listing) ? `<small class="saved-on">Saved ${savedDate(listing)}</small>` : ''}</td>
-      <td>${chip(risk, `${Math.round(risk * 100)}% · ${riskLevel(risk)}`)}</td>${boosts ? `<td>${i < boosts ? '<span class="tag m">Boost first</span>' : ''}</td>` : ''}
-      <td>${adoptedControl(listing)}</td>
-      <td class="num"><button type="button" class="link" data-remove="${esc(listing.id)}" aria-label="Remove ${esc(label(listing))} from the list">Remove</button></td></tr>`).join('')}</table>
-    <p class="note" id="sl-tally">${adopted} of ${plural(rows.length, 'saved animal')} adopted so far. This is your own record, not a test of the model.</p>
-    ${message ? `<p class="note failed">${message}</p>` : ''}
-    <div class="actions"><a class="ghost small" id="sl-csv" download="fur-boost-shelter-list.csv" href="data:text/csv;charset=utf-8,${encodeURIComponent(csv(rows, boosts))}">Download as CSV</a>
-      <button type="button" class="ghost small" id="sl-clear">Clear the list</button>
-      <span class="note">${plural(rows.length, 'animal')}${boosts ? `, ${boosts} to boost first` : `. Save ${MIN_TO_RANK} or more to see who to boost first`}. Tap a name to edit it.</span></div>`;
+  if (askClear) $('#sl-clear-no').focus();
+  else if (held) ($(held, out) ?? $('#shelter-list h3')).focus();
 }
 
-/** The save button and the line under it say what saving will do now: add a new animal, or update the one being edited. */
-function showSaveState(note = '') {
-  const editing = savedListings().find(listing => listing.id === editingId);
+/**
+ * The save button and the line under it say what saving will do now: add a new animal, or update the one being
+ * edited. The line is a status region and this runs on every key, so nothing is written unless the words change.
+ */
+function showSaveState() {
+  const editing = editingId && savedListings().find(listing => listing.id === editingId);
   if (!editing) editingId = null;
-  $('#save-listing').textContent = editing ? `Update ${label(editing)} in my list` : 'Save to my shelter list';
-  $('#save-msg').innerHTML = note || (editing ? `Editing ${esc(label(editing))}: saving updates this animal. <button type="button" class="link" id="save-as-new">Save as a new animal instead</button>` : '');
+  const button = $('#save-listing'), status = $('#save-msg');
+  const action = editing ? `Update ${label(editing)} in my list` : 'Save to my shelter list';
+  const line = editing ? `Editing ${esc(label(editing))}: saving updates this animal. <button type="button" class="link" id="save-as-new">Save as a new animal instead</button>` : '';
+  if (button.textContent !== action) button.textContent = action;
+  if (status.dataset.line !== line) {
+    status.dataset.line = line;
+    status.innerHTML = line;
+  }
+  $('#pf').setAttribute('aria-label', editing ? `${FORM_NAME}: editing ${label(editing)}` : FORM_NAME);
 }
 
 function failed(button) {
   button.textContent = 'Not saved';
   $('#save-msg').textContent = STORAGE_FAILED;
+  $('#save-msg').dataset.line = STORAGE_FAILED;
 }
 
 function save(button) {
   const list = savedListings(), form = readForm(), at = list.findIndex(kept => kept.id === editingId);
   if (at >= 0) {
-    const {id, savedAt, adopted} = list[at];
-    list[at] = {...form, id, ...(savedAt === undefined ? {} : {savedAt}), ...(adopted === undefined ? {} : {adopted})};
+    const record = Object.fromEntries(RECORD_FIELDS.filter(field => field in list[at]).map(field => [field, list[at][field]]));
+    list[at] = {...form, ...record};
     if (!store.set(KEY, list)) { failed(button); return; }
     button.innerHTML = `${icon('check')} Updated ${esc(label(list[at]))}`;
   } else {
@@ -136,21 +185,33 @@ function update(list) {
 
 export function initShelterList(riskModel) {
   model = riskModel;
+  const out = $('#sl-out');
+  $('#shelter-list h3').tabIndex = -1;   // the heading takes the focus when the control that had it is removed
   $('#doc-out').addEventListener('click', e => {
     const button = e.target.closest('#save-listing');
     if (button) save(button);
-    else if (e.target.closest('#save-as-new')) { editingId = null; showSaveState(); render(); }
+    else if (e.target.closest('#save-as-new')) {
+      editingId = null;
+      showSaveState();
+      render();
+      $('#save-listing').focus();   // the link is gone: the button it changed is the next thing to press
+    }
   });
   onListingChange(({fresh}) => {
     if (fresh && editingId) { editingId = null; render(); }   // an example is a new animal, not an edit of the open one
     showSaveState();
   });
-  $('#sl-out').addEventListener('click', e => {
-    const remove = e.target.closest('[data-remove]'), answer = e.target.closest('[data-adopted]'), open = e.target.closest('[data-edit]');
+  out.addEventListener('click', e => {
+    const remove = e.target.closest('[data-remove]'), open = e.target.closest('[data-edit]');
     if (open) reopen(open.dataset.edit);
     else if (remove) update(savedListings().filter(listing => listing.id !== remove.dataset.remove));
-    else if (answer) update(savedListings().map(listing => (listing.id === answer.dataset.id ? {...listing, adopted: answer.dataset.adopted === 'yes'} : listing)));
-    else if (e.target.closest('#sl-clear')) update([]);
+    else if (e.target.closest('#sl-clear')) render('', true);
+    else if (e.target.closest('#sl-clear-yes')) update([]);
+    else if (e.target.closest('#sl-clear-no')) { render(); $('#sl-clear').focus(); }
+  });
+  out.addEventListener('change', e => {
+    const {outcome: id} = e.target.dataset;
+    if (id !== undefined) update(savedListings().map(listing => (listing.id === id ? {...listing, outcome: e.target.value} : listing)));
   });
   render();
 }

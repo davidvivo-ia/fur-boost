@@ -1,7 +1,9 @@
 # Narration: Kokoro TTS (model files from the kokoro-onnx GitHub releases). Writes sN.wav and stores durations in script.json.
-import json, sys, soundfile as sf, numpy as np
+# kokoro.onnx and voices.bin are read from the folder named by KOKORO_DIR, or from video/tts/ next to this script.
+import json, os, sys, soundfile as sf, numpy as np
 from kokoro_onnx import Kokoro
-k = Kokoro('/home/claude/tts/kokoro.onnx', '/home/claude/tts/voices.bin')
+TTS = os.environ.get('KOKORO_DIR') or os.path.join(os.path.dirname(os.path.abspath(__file__)), 'tts')
+k = Kokoro(os.path.join(TTS, 'kokoro.onnx'), os.path.join(TTS, 'voices.bin'))
 S = json.load(open('script.json')); only = sys.argv[1:]
 for s in S:
     if only and s['id'] not in only and 'dur' in s: continue
