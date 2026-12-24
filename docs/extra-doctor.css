@@ -5,10 +5,7 @@
 
 /* The form: essentials first, the rest folded away. */
 #more-details { margin: 0 0 1rem; }
-#more-details > summary { display: flex; align-items: center; gap: .5rem; min-height: 44px; padding: .4rem 1.1rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); font-size: .95rem; list-style: none; }
-#more-details > summary::-webkit-details-marker { display: none; }
-#more-details > summary::before { content: "+"; font-weight: 800; width: 1rem; text-align: center; }
-#more-details[open] > summary::before { content: "−"; }
+#more-details > summary { font-size: .95rem; }   /* the shared disclosure style of style.css, one step larger: it heads half the form */
 #more-details[open] > summary { margin-bottom: .6rem; }
 #more-details > .note { margin: .4rem .2rem .8rem; }
 #more-details:not([open]) > .note { margin-bottom: 0; }
@@ -36,19 +33,30 @@ h3 label[for=copy-text] { display: inline; font: inherit; color: inherit; }
 #sl-out td { vertical-align: middle; }
 #sl-out .saved-on { display: block; color: var(--ink-2); font-size: .82rem; }
 #sl-out .tag { margin-left: .3rem; }
+#sl-out .chip { white-space: normal; text-align: left; border-radius: .8rem; }
+#sl-out .chip::before { flex: none; }
 #sl-out select { min-height: 44px; width: auto; max-width: 100%; }
 #sl-out .actions .ghost.small { min-height: 44px; }
 #sl-out .confirm { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .5rem; font-size: .9rem; font-weight: 600; }
 #sl-tally { margin: .7rem 0 0; }
 .failed { color: var(--crit-ink); font-weight: 600; }
 
+.tag { white-space: nowrap; }
+
 @media (max-width: 640px) {
   #pf fieldset { grid-template-columns: 1fr 1fr; }
   #pf .field { grid-column: 1 / -1; }
-  /* The list as one block per animal: every cell follows the name of its column (data-label), as the tables of "How it works" do. */
+}
+/* Up to a small tablet the list is one block per animal: six columns do not fit beside a 44 px control, and the name would wrap to four lines. */
+@media (max-width: 820px) {
+  #sl-out table.stack, #sl-out table.stack tr, #sl-out table.stack td { display: block; }
+  #sl-out table.stack tr:first-child { position: absolute; width: 1px; height: 1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  #sl-out table.stack tr { border-bottom: 1px solid var(--line); padding: .45rem 0; }
+  #sl-out table.stack td { border: 0; }
+  /* Every cell follows the name of its column (data-label), as the tables of "How it works" do. */
   #sl-out table.stack tbody { display: block; }
-  #sl-out table.stack td { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); align-items: center; justify-items: start; gap: .1rem .7rem; padding: .15rem 0; text-align: left; }
-  #sl-out table.stack td[data-label]::before { content: attr(data-label); position: static; width: auto; height: auto; overflow: visible; clip-path: none; white-space: normal; font-size: .78rem; color: var(--ink-2); }   /* shown, where style.css keeps it for screen readers only */
+  #sl-out table.stack td { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.6fr); align-items: center; justify-items: start; gap: .1rem .7rem; padding: .15rem 0; text-align: left; }
+  #sl-out table.stack td[data-label]::before { content: attr(data-label); position: static; width: auto; height: auto; overflow: visible; clip-path: none; white-space: normal; font-size: .78rem; color: var(--ink-2); }
   #sl-out table.stack td:empty { display: none; }
   #sl-out table.stack td.num { display: block; }   /* Remove names itself */
   #sl-out table.stack tr.here { padding: .45rem .6rem; border-radius: 8px; background: var(--good-bg); }

@@ -1,17 +1,19 @@
-"""Sponsor tab, the rules: staff view, undo, part pledges, failed charges, donor consent for moved gifts, "Your gifts", accessibility, failed saves.
+"""Sponsor tab, the rules: staff view, the undo stack, part pledges, failed charges and their second request, corrections with a refund, the
+sponsor's choice for moved gifts, the 12-month rule, "Your gifts", planted storage, two tabs, accessibility, failed saves.
 
 Serve docs/ locally, then run:  python tests/test_sponsor_rules.py http://localhost:8765/
 Needs Playwright for Python; the browser is chosen in tests/common.py. AXE must be a local axe.min.js: without it the
 accessibility scans fail, they are not skipped.
 """
-import json, os, re, sys
+import json, os, re, sys, time
 from playwright.sync_api import sync_playwright
 from common import AXE, AXE_MISSING, finish, launch
 
 URL = sys.argv[1] if len(sys.argv) > 1 else 'http://localhost:8765/'
 GOALS = {'Coco': 230, 'Brownie': 110, 'Bujang': 260, 'Milo': 220}   # the first four of the seeded demo shelter; the arithmetic below is worked by hand from these
 FUND = 'Shelter care fund'
-FAILED = "Charge failed: the shelter keeps the adopter's fee arrangement; the sponsor is asked once more, then the pledge is closed"
+BEARS = 'the adopter owes nothing more; the shelter absorbs the unpaid RM %d and can ask the sponsor once more'   # who bears a failed charge
+DAY_MS = 86400000
 results = []
 
 
@@ -23,8 +25,8 @@ def check(name, ok, detail=''):
 class Tab:
     """One visitor with empty storage, on the Sponsor tab. The staff view stays off unless asked for."""
 
-    def __init__(self, browser, width=1366, height=768, staff=False, init_script=None, permissions=None):
-        self.context = browser.new_context(viewport={'width': width, 'height': height}, permissions=permissions or [], bypass_csp=bool(AXE))   # the page's policy would refuse the injected axe script
+    def __init__(self, browser, width=1366, height=768, staff=False, init_script=None, permissions=None, context=None):
+        self.context = context or browser.new_context(viewport={'width': width, 'height': height}, permissions=permissions or [], bypass_csp=bool(AXE))   # the page's policy would refuse the injected axe script
         if init_script:
             self.context.add_init_script(init_script)
         self.page = self.context.new_page()
@@ -128,8 +130,9 @@ def staff_view(browser):
     check('staff view: switching it off removes the controls again', tab.page.locator('#sp-list [data-home]').count() == 0 and not tab.page.is_visible('#sp-staff'))
     stats = tab.text('#sp-stats')
     check('wording: the "expected to wait 100+ days" tile has a plain gloss', 'about 6 of these 24 animals are expected to still be waiting after 100 days' in stats, stats)
-    check('wording: the tab says when a pledge is charged and that a care gift stays with a waiting animal', 'charged 14 days after adoption, if the pet is not returned' in tab.text('#sp-rules')
-          and 'unspent money stays with that animal for as long as it waits' in tab.text('#sp-rules') and 'charged 14 days after adoption, if the pet is not returned' in tab.text('#sp-list'))
+    rules = tab.js("document.querySelector('#sp-rules').textContent")   # the paragraph may sit folded under "Read more"
+    check('wording: the tab says when a pledge is charged and when an unspent care gift moves', 'charged 14 days after adoption, if the pet is not returned' in rules
+          and 'after 12 months unspent money moves as you chose' in rules and 'charged 14 days after adoption, if the pet is not returned' in tab.text('#sp-list'), rules)
     check('staff view: no page errors', not tab.errors, '; '.join(tab.errors)[:200])
     tab.close()
 
@@ -148,21 +151,25 @@ def consent_scenario_adopted(browser):
     legend, options = tab.text('#pay-moved legend'), tab.page.locator('#pay-moved label').all_inner_texts()
     check('consent: the choice names the animal and offers the next animal or the care fund', legend.startswith('If Coco is adopted before this is spent')
           and [o.strip() for o in options] == ['Move it to the next animal on the list', "Give it to the shelter's care fund"] and tab.page.locator('[name=moved]:checked').count() == 0, legend)
-    check('rule: the checkout says unspent money stays with an animal that keeps waiting', 'While Coco waits, unspent money stays with Coco' in tab.text('#modal'))
+    check('rule: the checkout says unspent money stays with a waiting animal and moves after 12 months', 'Unspent money stays with Coco while Coco waits; after 12 months unspent money moves as you chose.' in tab.text('#modal'))
+    sizes = tab.js("[...document.querySelectorAll('#pay-moved label')].map(el => el.getBoundingClientRect().height)")
+    check('a11y: the two choices of the checkout are at least 44 px tall', len(sizes) == 2 and all(round(h, 2) >= 44 for h in sizes), json.dumps(sizes))
     tab.page.check('[name=moved][value=next]')
     cleared = tab.js("document.querySelector('#pay-moved').hasAttribute('aria-invalid') || document.querySelector('#pay-err').textContent")
     tab.page.select_option('#pay-m', 'FPX online banking')
     tab.page.click('#pay-go')
-    receipt, today = tab.text('#pay-receipt'), tab.js("new Date().toLocaleDateString(undefined, {day: 'numeric', month: 'short', year: 'numeric'})")
-    check('receipt: shows the date, the method and the choice', not cleared and f'Date: {today}' in receipt and 'Paid with: FPX online banking' in receipt
-          and 'If Coco is adopted before this is spent: move it to the next animal on the list.' in receipt, receipt)
+    receipt, today = tab.text('#pay-receipt'), tab.js("new Date().toLocaleDateString('en-GB', {day: 'numeric', month: 'short', year: 'numeric'})")
+    check('receipt: shows the date as "24 Dec 2026", the method and the choice', not cleared and f'Date: {today}' in receipt and re.fullmatch(r'\d{1,2} [A-Z][a-z]{2} \d{4}', today)
+          and 'Paid with: FPX online banking' in receipt and 'If Coco is adopted before this is spent, or it is unspent after 12 months: move it to the next animal on the list.' in receipt, receipt)
+    number = tab.js("document.querySelector('#modal .rid').textContent")
+    check('a11y: the gift receipt is announced through the status node, with its number', tab.text('#sp-live') == f'Gift made: RM 50 for Coco, receipt {number}.' and number.startswith('FB-'), tab.text('#sp-live'))
     tab.page.click('#pay-x')
     tab.gift('Coco', 20, 'fund')
     tab.gift('Brownie', 90, 'next')
     before = tab.books()
     check('scenario 1: RM 160 raised, RM 70 with Coco and RM 90 with Brownie', before['raised'] == 160 and before['fund'] == {'Coco': 70, 'Brownie': 90}, json.dumps(before['fund']))
     mine = tab.text('#sp-mine')
-    check('rule: "Your gifts" says unspent money stays with a waiting animal', 'Unspent money stays with Coco while Coco waits.' in mine and 'RM 50 with Coco, not yet spent' in mine, mine[:300])
+    check('rule: "Your gifts" says when unspent money moves', 'Coco is still waiting. After 12 months unspent money moves as you chose.' in mine and 'RM 50 with Coco, not yet spent' in mine, mine[:300])
 
     tab.card('Coco').locator('[data-home]').click()
     tab.page.check('[name=outcome][value=adopted]')
@@ -170,8 +177,8 @@ def consent_scenario_adopted(browser):
     tab.page.fill('#out-note', 'Adopted by <b id="xss">the Lee family</b> & co')
     tab.page.click('#pay-go')
     confirm = tab.text('#modal')
-    check('scenario 1: the confirm step previews the split by donor choice', 'RM 30 already spent stays with Coco.' in confirm and 'RM 20 to Brownie' in confirm
-          and "RM 20 unspent goes to the shelter's care fund, as its donors chose." in confirm, confirm)
+    check('scenario 1: the confirm step previews the split by each sponsor\'s choice', 'RM 30 already spent stays with Coco.' in confirm and 'RM 20 to Brownie' in confirm
+          and "RM 20 unspent goes to the shelter's care fund, as its sponsors chose." in confirm, confirm)
     tab.page.click('#pay-go')
     after = tab.books()
     check('scenario 1: the fund is exactly Brownie RM 110 and the moved rows are spent 30, Brownie 20, care fund 20', after['fund'] == {'Brownie': 110}
@@ -179,7 +186,7 @@ def consent_scenario_adopted(browser):
     lots = [[(lot['pet'], lot['amount'], bool(lot.get('spent'))) for lot in row['lots']] for row in after['ledger'] if 'lots' in row]
     check('scenario 1: each gift follows its own choice and every ringgit is accounted for', lots == [[('Coco', 30, True), ('Brownie', 20, False)], [(FUND, 20, False)], [('Brownie', 90, False)]]
           and after['raised'] == 160, json.dumps(lots))
-    day = tab.js("new Date().toLocaleDateString(undefined, {day: 'numeric', month: 'short'})")
+    day = tab.js("new Date().toLocaleDateString('en-GB', {day: 'numeric', month: 'short'})")
     mine = tab.text('#sp-mine')
     check('your gifts: says where each ringgit is now', f'RM 30 spent on Coco · RM 20 moved to Brownie on {day}' in mine and f"RM 20 given to the shelter's care fund on {day}" in mine
           and 'RM 90 with Brownie, not yet spent' in mine and 'Coco was adopted on' in mine, mine)
@@ -198,7 +205,7 @@ def consent_scenario_adopted(browser):
     ledger = tab.text('#sp-ledger')
     check('undo: the ledger rows are marked as reversed, not deleted', len(extra) == 3 and all(row.get('reversed') and row.get('moved') for row in extra)
           and ledger.count('Reversed on') == 3 and 'staff undid the outcome' in ledger, ledger[:300])
-    check('undo: focus returns to the restored card and the status node says so', tab.active()['pet'] == '0' and 'Outcome undone: Coco' in tab.text('#sp-live')
+    check('undo: focus returns to the restored card and the status node says so', tab.active()['pet'] == '0' and tab.text('#sp-live') == 'Outcome undone: Coco is back on the list. Gifts and pledges are as before.'
           and tab.page.locator('#sp-undo').count() == 0 and 'RM 50 with Coco, not yet spent' in tab.text('#sp-mine'), json.dumps(tab.active()))
     check('scenario 1: no page errors', not tab.errors, '; '.join(tab.errors)[:200])
     tab.close()
@@ -213,6 +220,7 @@ def consent_scenario_cascade(browser):
     tab.gift('Coco', 40, 'fund')
     tab.gift('Brownie', 95, 'next')
     tab.gift('Bujang', 250, 'fund')
+    start = tab.books()
     tab.outcome(tab.card('Coco').locator('[data-home]'), 'transferred', spent=60)
     check('scenario 2: Brownie RM 110, Bujang RM 260, Milo RM 15 after Coco leaves', tab.stored('fb_fund') == {'Brownie': 110, 'Bujang': 260, 'Milo': 15}, json.dumps(tab.stored('fb_fund')))
     check('scenario 2: the moved rows are spent 60, then 15, 10, 15 down the list and 40 to the care fund', tab.moved_rows() == [('Coco', 60), ('Brownie', 15), ('Bujang', 10), ('Milo', 15), (FUND, 40)]
@@ -220,13 +228,24 @@ def consent_scenario_cascade(browser):
     tab.outcome(tab.card('Bujang').locator('[data-home]'), 'adopted', spent=0)
     rows = tab.stored('fb_ledger')
     check('scenario 2: after Bujang too, Brownie RM 110 and Milo RM 25, with RM 250 in the care fund by choice', tab.stored('fb_fund') == {'Brownie': 110, 'Milo': 25}
-          and tab.moved_rows()[5:] == [('Milo', 10), (FUND, 250)] and rows[-1]['method'].endswith("the donor chose the shelter's care fund"), json.dumps(tab.moved_rows()))
+          and tab.moved_rows()[5:] == [('Milo', 10), (FUND, 250)] and rows[-1]['method'].endswith("the sponsor chose the shelter's care fund"), json.dumps(tab.moved_rows()))
     lots = sum(lot['amount'] for row in rows if 'lots' in row for lot in row['lots'])
-    day = tab.js("new Date().toLocaleDateString(undefined, {day: 'numeric', month: 'short'})")
+    day = tab.js("new Date().toLocaleDateString('en-GB', {day: 'numeric', month: 'short'})")
     tab.page.click('#sp-mine summary')
     mine = tab.text('#sp-mine')
     check('scenario 2: nothing is counted twice and all RM 485 is somewhere', tab.raised() == 485 and lots == 485
           and f'RM 60 spent on Coco · RM 15 moved to Brownie on {day} · RM 25 moved to Milo on {day}' in mine, mine)
+    # The undo stack: the two outcomes are taken back newest first, and the books are those from before both.
+    last = tab.text('#sp-staff .last')
+    tab.page.click('#sp-undo')
+    middle = (tab.stored('fb_fund'), tab.names()[:3], tab.text('#sp-staff .last'), len(tab.stored('fb_undo')))
+    check('undo stack: the first undo takes back only the newest outcome and offers the one before', 'Bujang was adopted' in last and '1 earlier can follow' in last
+          and middle[0] == {'Brownie': 110, 'Bujang': 260, 'Milo': 15} and 'Bujang' in middle[1] and 'Coco' not in middle[1] and 'Coco was transferred' in middle[2] and middle[3] == 1, json.dumps(middle))
+    tab.page.click('#sp-undo')
+    end = tab.books()
+    check('undo stack: the second undo takes back the outcome before it, and every book is as before both', all(end[k] == start[k] for k in ['fund', 'pledge', 'home', 'outcome', 'raised'])
+          and end['ledger'][:4] == start['ledger'] and all(row.get('reversed') for row in end['ledger'][4:]) and tab.page.locator('#sp-undo').count() == 0 and tab.stored('fb_undo') == []
+          and tab.names()[:3] == ['Coco', 'Brownie', 'Bujang'], json.dumps({k: end[k] for k in ['fund', 'home', 'outcome', 'raised']}))
     check('scenario 2: no page errors', not tab.errors, '; '.join(tab.errors)[:200])
     tab.close()
 
@@ -237,34 +256,57 @@ def pledges_and_failed_charge(browser):
     dialog = tab.text('#modal')
     pressed = lambda: tab.page.locator('.amt').evaluate_all("els => els.map(el => [el.getAttribute('aria-pressed'), getComputedStyle(el.querySelector('.tick')).display !== 'none'])")
     check('a11y: the chosen chip is pressed and carries a tick, not only a colour', pressed() == [['false', False], ['false', False], ['true', True]], json.dumps(pressed()))
-    check('part pledge: the dialog states the failed-charge rule and the new card wording', "If the charge fails: the shelter keeps the adopter's fee arrangement; the sponsor is asked once more, then the pledge is closed" in dialog
-          and tab.page.locator('#pay-m option').first.inner_text() == 'Card saved now, charged later (the charge can fail)' and 'charged 14 days after adoption, if the pet is not returned' in dialog, dialog[:400])
+    terms = tab.text('#pay-terms')
+    check('pledge dialog: three sentences of fine print are in view and the rest is folded under "The full rules"', terms == 'No adoption, no charge. Charged 14 days after adoption, if the pet is not returned. Cancel any time before adoption.'
+          and tab.text('#pay-rules summary') == 'The full rules' and not tab.js("document.querySelector('#pay-rules').open") and 'screens the adopter' not in dialog
+          and len(re.findall(r'[.?!](?:\s|$)', dialog)) <= 8, dialog)
+    check('a11y: "The full rules" is at least 44 px high', tab.height('#pay-rules summary') >= 44, str(tab.height('#pay-rules summary')))
+    tab.page.click('#pay-rules summary')
+    rules = tab.text('#pay-rules')
+    check('part pledge: the full rules say who bears a failed charge, and keep the screening sentence', 'If the charge fails: the adopter owes nothing more; the shelter absorbs the unpaid amount and can ask the sponsor once more.' in rules
+          and 'A failed charge is never counted as raised.' in rules and 'The shelter meets and screens the adopter exactly as before. Only who pays the fee changes.' in rules
+          and 'shelter staff refund you; the ledger keeps both rows' in rules and tab.page.locator('#pay-m option').first.inner_text() == 'Card saved now, charged later (the charge can fail)', rules)
     tab.page.click('.amt[data-amount="20"]')
     check('part pledge: the dialog says who pays the rest', tab.text('#pay-rest') == 'With this pledge: RM 20 of RM 150 pledged. The adopter pays the remaining RM 130 unless more is pledged.'
           and pressed()[0] == ['true', True] and pressed()[2] == ['false', False], tab.text('#pay-rest'))
     tab.page.click('#pay-go')
+    thanks = tab.text('#modal')
+    check('pledge: the receipt number is one unbreakable piece and the demo line is said once', tab.js("getComputedStyle(document.querySelector('#modal .rid')).whiteSpace") == 'nowrap'
+          and thanks.lower().count('demo') == 1 and thanks.lower().count('no real money moves') == 1, thanks)
     tab.page.click('#pay-x')
     check('part pledge: the card says who pays the rest', 'RM 20 of RM 150 pledged. The adopter pays the remaining RM 130 unless more is pledged.' in tab.card('Brownie').inner_text(), tab.card('Brownie').inner_text())
     tab.pledge('Brownie', 50)
     tab.pledge('Oreo', 50)
     tab.outcome(tab.card('Brownie').locator('[data-home]'), 'adopted')
     tab.outcome(tab.card('Oreo').locator('[data-home]'), 'adopted')
-    tab.page.locator('#sp-staff li', has_text='Brownie').locator('[data-fail]').click()
+    brownie = tab.page.locator('#sp-staff li', has_text='Brownie')
+    brownie.locator('[data-fail]').click()
     ledger = tab.text('#sp-ledger')
-    check('failed charge: both of Brownie\'s pledges read "Charge failed" with the rule', ledger.count(FAILED) == 2 and ledger.count('Due: charged on') == 1
-          and [r['status'] for r in tab.stored('fb_ledger')] == ['failed', 'failed', 'due'], ledger[:400])
-    check('failed charge: focus stays in the staff view and the status node announces it', tab.js("document.activeElement.closest('#sp-staff') !== null") and 'Charge failed for Brownie' in tab.text('#sp-live')
-          and tab.page.locator('#sp-staff li', has_text='Brownie').locator('[data-fail]').count() == 0, tab.text('#sp-live'))
+    check('failed charge: each of Brownie\'s pledges reads "Charge failed" and says who bears its amount', ledger.count('Charge failed: ' + BEARS % 20) == 1 and ledger.count('Charge failed: ' + BEARS % 50) == 1
+          and ledger.count('Due: charged on') == 1 and [r['status'] for r in tab.stored('fb_ledger')] == ['failed', 'failed', 'due'], ledger[:400])
+    check('failed charge: focus stays in the staff view and the status node announces who bears the RM 70', tab.js("document.activeElement.closest('#sp-staff') !== null")
+          and tab.text('#sp-live') == "Charge failed for Brownie's pledge: " + BEARS % 70 + '.' and brownie.locator('[data-fail]').count() == 0, tab.text('#sp-live'))
+    check('failed charge: the staff row keeps the failure in view, and the second request waits for the return window', 'The charge of RM 70 failed on' in brownie.inner_text() and BEARS % 70 in brownie.inner_text()
+          and 'The second request can be made once the return window has closed.' in brownie.inner_text() and brownie.locator('[data-ask]').count() == 0, brownie.inner_text())
     tab.page.click('#sp-later')
-    ledger = tab.text('#sp-ledger')
-    check('failed charge: after the return window only Oreo\'s RM 50 counts; the failed RM 70 never does', tab.raised() == 50
-          and [r['status'] for r in tab.stored('fb_ledger')] == ['closed', 'closed', 'charged'] and ledger.count('Closed after a failed charge, never charged') == 2, tab.text('#sp-stats'))
-    check('part pledge: the ledger says who paid the rest when charged', 'Sponsors paid RM 50 of the RM 150 fee; the adopter paid the remaining RM 100' in ledger, ledger[:300])
-    check('a11y: the status node announces the charge', 'the pledge of RM 50 was charged' in tab.text('#sp-live') and 'whose charge failed was closed' in tab.text('#sp-live'), tab.text('#sp-live'))
+    check('failed charge: after the return window only Oreo\'s RM 50 counts; the failed RM 70 stays open for the second request', tab.raised() == 50
+          and [r['status'] for r in tab.stored('fb_ledger')] == ['failed', 'failed', 'charged'] and BEARS % 70 in brownie.inner_text(), tab.text('#sp-stats'))
+    check('part pledge: the ledger says who paid the rest when charged', 'Sponsors paid RM 50 of the RM 150 fee; the adopter paid the remaining RM 100' in tab.text('#sp-ledger'), tab.text('#sp-ledger')[:300])
+    check('a11y: the status node announces the charge and the failed charge', 'the pledge of RM 50 was charged' in tab.text('#sp-live') and 'The charge of RM 70 failed: ' + BEARS % 70 in tab.text('#sp-live'), tab.text('#sp-live'))
     check('undo: an outcome whose pledge was charged can no longer be undone, and says why', tab.page.locator('#sp-undo').count() == 0 and 'can no longer be undone' in tab.text('#sp-staff'))
+    asks = brownie.locator('[data-ask]').evaluate_all('els => els.map(el => [el.textContent, el.getAttribute("aria-label"), Math.round(el.getBoundingClientRect().height)])')
+    check('second request: the staff row has "Simulate the second request" with paid and closed, 44 px high', [a[:2] for a in asks] == [['paid', 'Simulate the second request for Brownie: paid'], ['closed', 'Simulate the second request for Brownie: closed']]
+          and all(a[2] >= 44 for a in asks) and 'Simulate the second request:' in brownie.inner_text(), json.dumps(asks))
+    brownie.locator('[data-ask][data-result=closed]').click()
+    ledger = tab.text('#sp-ledger')
+    check('second request, closed: the pledge is closed, never counted, and the ledger says the shelter absorbed it', [r['status'] for r in tab.stored('fb_ledger')] == ['closed', 'closed', 'charged'] and tab.raised() == 50
+          and 'Closed: the second request was not paid either. Never charged; the shelter absorbed RM 20' in ledger and 'the shelter absorbed RM 50' in ledger, ledger[:400])
+    check('second request, closed: the failure stays in the staff row and is announced', 'The charge of RM 70 failed on' in brownie.inner_text() and 'not paid, so the pledge was closed and the shelter absorbed RM 70' in brownie.inner_text()
+          and brownie.locator('[data-ask]').count() == 0 and 'the pledge is closed and the shelter absorbs RM 70' in tab.text('#sp-live') and tab.js("document.activeElement.closest('#sp-staff') !== null"), brownie.inner_text())
 
-    # Undo of a "returned": the animal is away again and its pledge is due again, exactly as before the return.
+    # Undo of a "returned": the animal is away again and its pledge is due again, exactly as before the return. Then the adoption before it.
     tab.pledge('Bujang')
+    standing = tab.books()
     tab.outcome(tab.card('Bujang').locator('[data-home]'), 'adopted')
     before = tab.books()
     tab.page.locator('#sp-staff li', has_text='Bujang').locator('[data-back]').click()
@@ -272,7 +314,40 @@ def pledges_and_failed_charge(browser):
     tab.page.click('#pay-go')
     back = 'Bujang' in tab.names() and tab.stored('fb_ledger')[-1]['status'] == 'pledged'
     tab.page.click('#sp-undo')
-    check('undo: a wrong "returned" is taken back exactly', back and tab.books() == before and 'Bujang' not in tab.names() and tab.js("document.activeElement !== document.body"), json.dumps(tab.stored('fb_ledger')[-1]))
+    check('undo: a wrong "returned" is taken back exactly', back and tab.books() == before and 'Bujang' not in tab.names() and tab.js("document.activeElement !== document.body")
+          and tab.text('#sp-live') == 'Outcome undone: Bujang counts as adopted again. Gifts and pledges are as before.', json.dumps(tab.stored('fb_ledger')[-1]))
+    tab.page.click('#sp-undo')
+    check('undo stack: the adoption before it is taken back next, and the charged one under it stays blocked', tab.books() == standing and 'Bujang' in tab.names()
+          and tab.page.locator('#sp-undo').count() == 0 and 'Oreo was adopted' in tab.text('#sp-staff .last') and 'can no longer be undone' in tab.text('#sp-staff .last'), tab.text('#sp-staff .last'))
+
+    # The second request is paid, and the charged outcome is then corrected: a refund row, with nothing deleted.
+    tab.outcome(tab.card('Bujang').locator('[data-home]'), 'adopted')
+    bujang = tab.page.locator('#sp-staff li', has_text='Bujang')
+    bujang.locator('[data-fail]').click()
+    tab.page.click('#sp-later')
+    bujang.locator('[data-ask][data-result=paid]').click()
+    ledger = tab.text('#sp-ledger')
+    check('second request, paid: the pledge is charged, counts as raised and says it was paid at the second request', tab.stored('fb_ledger')[-1]['status'] == 'charged' and tab.raised() == 200
+          and 'at the second request, after the first charge failed' in ledger and 'paid at the second request' in bujang.inner_text() and 'RM 150 was paid and now counts as raised' in tab.text('#sp-live'), ledger[:300])
+    check('correction: a charged adoption has "Correct a charged outcome" in its staff row, and focus is on it', bujang.locator('[data-correct]').inner_text() == 'Correct a charged outcome'
+          and tab.js("document.activeElement.dataset.correct !== undefined") and tab.height('#sp-staff [data-correct]') >= 44)
+    rows = tab.stored('fb_ledger')
+    bujang.locator('[data-correct]').click()
+    dialog = tab.text('#modal')
+    check('correction: the dialog says a refund row is written and nothing is deleted', 'Correct a charged outcome for Bujang' in dialog and 'RM 150 is refunded to the sponsor, on a new ledger row.' in dialog
+          and 'Nothing is deleted: the charged row stays in the ledger and is marked as refunded.' in dialog and dialog.lower().count('no real money moves') == 1, dialog)
+    tab.page.click('#pay-go')
+    refused = tab.js("({err: document.querySelector('#pay-err').textContent, invalid: document.querySelector('#out-note').getAttribute('aria-invalid'), focus: document.activeElement.id})")
+    tab.page.fill('#out-note', 'Entered for the wrong animal')
+    tab.page.click('#pay-go')
+    after = tab.stored('fb_ledger')
+    kept = [{k: v for k, v in row.items() if k not in ('status', 'at', 'chargedAt')} for row in after[:len(rows)]] == [{k: v for k, v in row.items() if k not in ('status', 'at')} for row in rows]
+    check('correction: a reason is required, then a refund row is added and no row is deleted', refused == {'err': 'Give the reason for the correction.', 'invalid': 'true', 'focus': 'out-note'} and len(after) == len(rows) + 1 and kept
+          and after[-2]['status'] == 'refunded' and after[-1].get('refund') is True and after[-1]['amount'] == 150 and after[-1]['id'].startswith('FB-F'), json.dumps(after[-2:]))
+    ledger = tab.text('#sp-ledger')
+    check('correction: the refund is not counted, the animal is back, and the ledger and the status node say so', tab.raised() == 50 and 'Bujang' in tab.names() and '−RM 150' in ledger
+          and 'refunded on' in ledger and 'Paid back to the sponsor (simulated). The charged row stays in the ledger' in ledger and 'Back on the list since' in tab.card('Bujang').inner_text()
+          and tab.text('#sp-live') == 'Outcome corrected: RM 150 is refunded on a new ledger row and Bujang is back on the list. Nothing was deleted.' and tab.page.locator('#sp-mine li').count() == 4, tab.text('#sp-live'))
     check('pledges: no page errors', not tab.errors, '; '.join(tab.errors)[:200])
     tab.close()
 
@@ -305,11 +380,11 @@ def keyboard_pledge(browser):
     check('keyboard: closing returns focus to the same card\'s main button and frees the page', tab.active()['pet'] == index and tab.active()['tag'] == 'BUTTON' and not tab.page.is_visible('#modal')
           and tab.js("[...document.body.children].every(el => !el.inert)"), json.dumps(tab.active()))
     tab.js("document.querySelector('#sp-live').dataset.same = 'yes'")
-    key('Tab'); key('Tab')   # past "Pledge toward the rest" to "Cancel my pledge"
+    key('Tab'); key('Tab')   # past "Pledge toward the rest" to "Cancel pledge FB-..."
     cancel = tab.js("document.activeElement.getAttribute('aria-label')")
     key('Enter'); key('Shift+Tab'); key('Enter')
-    check('keyboard: the pledge is cancelled, announced, and focus is back on the card', (cancel or '').startswith('Cancel my pledge for ') and tab.stored('fb_pledge') == {} and tab.active()['pet'] == index
-          and tab.text('#sp-live').startswith('Pledge cancelled for') and tab.js("document.querySelector('#sp-live').dataset.same") == 'yes', f'{cancel} | {tab.text("#sp-live")}')
+    check('keyboard: the pledge is cancelled by its receipt number, announced, and focus is back on the card', re.fullmatch(r'Cancel pledge FB-P\w+ of RM 20 for \w+', cancel or '') and tab.stored('fb_pledge') == {} and tab.active()['pet'] == index
+          and re.match(r'Pledge FB-P\w+ cancelled for', tab.text('#sp-live')) and tab.js("document.querySelector('#sp-live').dataset.same") == 'yes', f'{cancel} | {tab.text("#sp-live")}')
     check('keyboard: no page errors', not tab.errors, '; '.join(tab.errors)[:200])
     tab.close()
 
@@ -407,6 +482,121 @@ def share_and_reset(browser):
     tab.close()
 
 
+def plant(data):
+    """An init script that writes `data` into storage before the app starts, as another page on the same address could."""
+    return 'for (const [key, value] of Object.entries(%s)) localStorage.setItem(key, JSON.stringify(value));' % json.dumps(data)
+
+
+def planted_storage(browser):
+    """Storage is shared by every page on the address, so a planted value must never break the tab, show as money or travel out in a share."""
+    recent = int(time.time() * 1000) - DAY_MS
+    gift = {'id': 'FB-T1', 'pet': 'Coco', 'amount': 20, 'method': 'Card', 't': recent}
+    bad = {'pet': 'Coco', 'outcome': 'adopted', 't': recent, 'prev': None, 'funded': 20, 'pledged': 0, 'rows': {'0': None}, 'moves': [], 'added': [], 'gone': []}
+    for what, undo in [('whose row is null', bad), ('that is a list of broken records', [None, 7, bad, {'rows': 'x'}, {**bad, 'rows': {}, 'outcome': 'constructor'}])]:
+        tab = Tab(browser, staff=True, init_script=plant({'fb_undo': undo, 'fb_ledger': [gift], 'fb_fund': {'Coco': 20}}))
+        around = tab.js("({hero: document.querySelector('#home-meet h3')?.textContent || '', second: document.querySelectorAll('#second [data-second]').length, failed: document.querySelectorAll('.screen-error').length})")
+        check(f'planted: an undo record {what} is ignored, and the tab, the Overview preview and the Paw Quest animals still show', tab.page.locator('#sp-list .pet').count() == 8 and 'Coco' in around['hero']
+              and around['second'] > 0 and not around['failed'] and tab.page.locator('#sp-undo').count() == 0 and 'Last outcome' not in tab.text('#sp-staff') and tab.raised() == 20 and not tab.errors,
+              json.dumps(around) + ' ' + '; '.join(tab.errors)[:200])
+        tab.outcome(tab.card('Coco').locator('[data-home]'), 'adopted', spent=0)
+        tab.page.click('#sp-undo')
+        check(f'planted: with an undo record {what}, a new outcome is still recorded and undone', tab.stored('fb_fund') == {'Coco': 20} and tab.stored('fb_undo') == [] and 'Coco' in tab.names() and not tab.errors)
+        tab.close()
+
+    # A pet name and a method that are attacker text with a link, megabytes long: shown cut and escaped, and never shared.
+    evil = '<img src=x onerror="window.pwned=1"> claim your refund at http://evil.example '
+    rows = [gift, {'id': 'FB-T2', 'pet': evil + 'A' * 1500000, 'amount': 30, 'method': evil * 20, 't': recent},
+            {'id': 'FB-P1' + 'B' * 500, 'pet': evil, 'amount': 10, 'method': 'Pledge', 'pledge': True, 'status': 'cancelled', 'why': evil * 20, 't': recent}]
+    tab = Tab(browser, init_script=plant({'fb_ledger': rows}), permissions=['clipboard-read', 'clipboard-write'])
+    shown = tab.js("document.querySelector('#sponsor').textContent")
+    longest = tab.js("Math.max(...[...document.querySelectorAll('#sp-ledger td, #sp-mine li > *')].map(el => el.textContent.length))")
+    check('planted: megabytes of stored text are shown cut to the lengths the app writes, and escaped', len(shown) < 20000 and 'A' * 60 not in shown and 'B' * 60 not in shown and longest < 400
+          and tab.js("window.pwned === undefined && document.querySelectorAll('#sponsor img').length === 0") and tab.page.locator('#sp-mine li').count() == 3, f'{len(shown)} characters, longest cell {longest}')
+    shares = tab.page.locator('#sp-mine [data-share]')
+    check('planted: only the gift for one of the app\'s own animals has a Share button', shares.count() == 1 and shares.first.get_attribute('aria-label') == 'Share that you sponsored Coco')
+    shares.first.click()
+    tab.page.wait_for_function("() => document.querySelector('#sp-mine .shared').textContent !== ''")
+    copied = tab.js('navigator.clipboard.readText()')
+    tab.js("document.querySelector('#sp-mine [data-share]').dataset.share = 'FB-T2'")   # a share control pointed at the planted row
+    shares.first.click()
+    tab.page.wait_for_timeout(300)
+    check('planted: the shared text is built from the app\'s own animal, and a planted row is never shared', 'I sponsored Coco, a dog who needs a little extra help' in copied and 'evil' not in copied
+          and tab.js('navigator.clipboard.readText()') == copied and len(copied) < 200, copied[:200])
+    check('planted text: no page errors', not tab.errors, '; '.join(tab.errors)[:200])
+    tab.close()
+
+    # Amounts and dates no real gift could have: ignored, so no total overflows and no date is broken.
+    tab = Tab(browser, staff=True, init_script=plant({'fb_ledger': [gift, {**gift, 'id': 'FB-T3', 'amount': 1e308}, {**gift, 'id': 'FB-T4', 'amount': 1e308}, {**gift, 'id': 'FB-T5', 'amount': -5},
+        {**gift, 'id': 'FB-T6', 'amount': 1000001}, {**gift, 'id': 'FB-T7', 't': 1e308}], 'fb_fund': {'Coco': 1e308, 'Brownie': 5, 'Nobody': 5}, 'fb_pledge': {'Brownie': 1e308}, 'fb_clock': 1e308,
+        'fb_outcome': {'Milo': {'outcome': 'adopted', 't': 1e308}}, 'fb_home': ['Milo', 'Nobody']}))
+    shown = tab.text('#sponsor')
+    check('planted: amounts that are not finite, positive and under RM 1,000,000 are ignored, so nothing reads "RM ∞"', tab.raised() == 20 and not re.search(r'∞|Infinity|NaN|Invalid|e\+', shown)
+          and tab.page.locator('#sp-ledger tr').count() == 2 and 'RM 0 raised' in tab.card('Coco').inner_text() and 'RM 5 raised' in tab.card('Brownie').inner_text()
+          and 'Fee sponsored' not in tab.card('Brownie').inner_text() and 'days simulated' not in shown and '1 adopted' in tab.text('#sp-stats'), shown[:400])
+    check('planted amounts: no page errors', not tab.errors, '; '.join(tab.errors)[:200])
+    tab.close()
+
+
+def two_tabs(browser):
+    """The same visitor in two tabs: a control drawn before the other tab moved on must read storage again and change nothing that is settled."""
+    a = Tab(browser, staff=True)
+    a.pledge('Brownie')
+    a.outcome(a.card('Brownie').locator('[data-home]'), 'adopted')
+    offered = a.page.is_visible('#sp-undo')
+    b = Tab(browser, context=a.context)
+    b.page.click('#sp-later')
+    charged = b.raised() == 150 and b.stored('fb_ledger')[0]['status'] == 'charged'
+    a.page.click('#sp-undo')
+    check('two tabs: Undo pressed after the other tab charged the pledge undoes nothing and says why', offered and charged and a.stored('fb_ledger')[0]['status'] == 'charged' and a.raised() == 150
+          and 'Brownie' not in a.names() and a.stored('fb_home') == ['Brownie'] and a.text('#sp-live') == 'Nothing was undone. It can no longer be undone here: its pledge has since been charged, cancelled, closed or lapsed.'
+          and a.text('#sp-news') == a.text('#sp-live') and a.page.locator('#sp-undo').count() == 0, a.text('#sp-live'))
+    a.pledge('Oreo')
+    a.outcome(a.card('Oreo').locator('[data-home]'), 'adopted')
+    b.page.click('#sp-later')
+    a.page.locator('#sp-staff li', has_text='Oreo').locator('[data-fail]').click()
+    check('two tabs: a failed charge simulated after the other tab charged the pledge changes nothing', a.stored('fb_ledger')[1]['status'] == 'charged' and a.raised() == 300
+          and a.text('#sp-live').startswith('Nothing was changed') and a.page.locator('#sp-staff [data-fail]').count() == 0, a.text('#sp-live'))
+    a.pledge('Bujang')
+    a.outcome(a.card('Bujang').locator('[data-home]'), 'adopted')
+    b.page.reload()
+    b.page.click('nav button[data-tab=sponsor]')
+    b.page.click('#sp-undo')   # the other tab takes the adoption back; this tab still offers the same undo
+    a.page.click('#sp-undo')
+    check('two tabs: an Undo that the other tab already used is not applied to an older outcome', a.stored('fb_home') == ['Brownie', 'Oreo'] and len(a.stored('fb_undo')) == 2
+          and a.text('#sp-live').startswith('Nothing was changed') and 'Bujang' in a.names(), a.text('#sp-live'))
+    check('two tabs: no page errors', not a.errors and not b.errors, '; '.join(a.errors + b.errors)[:200])
+    a.close()
+
+
+def twelve_months(browser):
+    """Coco: RM 50 (move on) and RM 20 (care fund). Brownie: RM 90, room 20. Nobody is adopted. After 12 months Coco's RM 50 moves down the list
+    past Coco as 20 (Brownie) + 30 (Bujang) and the RM 20 goes to the care fund; Brownie's own RM 90 moves to the top of the list, Coco."""
+    tab = Tab(browser, staff=True)
+    tab.gift('Coco', 50, 'next')
+    tab.gift('Coco', 20, 'fund')
+    tab.gift('Brownie', 90, 'next')
+    tab.page.click('#sp-later')
+    check('12 months: 14 days later the unspent gifts are still with their animals', tab.stored('fb_fund') == {'Coco': 70, 'Brownie': 90} and not tab.moved_rows() and tab.text('#sp-year') == 'Simulate 12 months later')
+    tab.page.click('#sp-year')
+    rows = [row for row in tab.stored('fb_ledger') if row.get('moved')]
+    check('12 months: unspent gifts of animals still waiting move as each sponsor chose', tab.stored('fb_fund') == {'Coco': 90, 'Brownie': 20, 'Bujang': 30}
+          and tab.moved_rows() == [('Brownie', 20), ('Bujang', 30), (FUND, 20), ('Coco', 90)] and tab.raised() == 160 and tab.names()[:3] == ['Coco', 'Brownie', 'Bujang'], json.dumps(tab.moved_rows()))
+    check('12 months: the ledger rows say why the money moved', [row['method'] for row in rows] == ['Moved from Coco after 12 months unspent'] * 2
+          + ["Moved from Coco after 12 months unspent: the sponsor chose the shelter's care fund", 'Moved from Brownie after 12 months unspent'], json.dumps([row['method'] for row in rows]))
+    day = tab.js("new Date(Date.now() + 379 * 86400000).toLocaleDateString('en-GB', {day: 'numeric', month: 'short'})")
+    mine, lots = tab.text('#sp-mine'), sum(lot['amount'] for row in tab.stored('fb_ledger') if 'lots' in row for lot in row['lots'])
+    check('12 months: "Your gifts" says where each ringgit went and all RM 160 is somewhere', f'RM 20 moved to Brownie on {day} · RM 30 moved to Bujang on {day}' in mine
+          and f"RM 20 given to the shelter's care fund on {day}" in mine and f'RM 90 moved to Coco on {day}' in mine and lots == 160, mine)
+    check('12 months: the move is announced and the staff view shows the demo date', 'RM 70 given for Coco was still unspent after 12 months and moved as its sponsors chose.' in tab.text('#sp-live')
+          and 'RM 90 given for Brownie' in tab.text('#sp-live') and '379 days simulated' in tab.text('#sp-staff') and tab.js("document.activeElement.id") == 'sp-year', tab.text('#sp-live'))
+    tab.js("localStorage.setItem('fb_clock', '3640')")
+    tab.page.reload()
+    tab.page.click('nav button[data-tab=sponsor]')
+    check('12 months: the demo clock stops at ten years', tab.page.is_disabled('#sp-later') and tab.page.is_disabled('#sp-year') and tab.raised() == 160)
+    check('12 months: no page errors', not tab.errors, '; '.join(tab.errors)[:200])
+    tab.close()
+
+
 def narrow(browser):
     tab = Tab(browser, 390, 844, staff=True)
     tab.gift('Coco', 50, 'next')
@@ -430,7 +620,8 @@ def narrow(browser):
 def main():
     with sync_playwright() as p:
         browser = launch(p)
-        for scenario in [staff_view, consent_scenario_adopted, consent_scenario_cascade, pledges_and_failed_charge, keyboard_pledge, errors_and_failed_save, share_and_reset, narrow]:
+        for scenario in [staff_view, consent_scenario_adopted, consent_scenario_cascade, pledges_and_failed_charge, keyboard_pledge, errors_and_failed_save, share_and_reset,
+                         planted_storage, two_tabs, twelve_months, narrow]:
             try:
                 scenario(browser)
             except Exception as e:   # a broken step fails its scenario and the others still run

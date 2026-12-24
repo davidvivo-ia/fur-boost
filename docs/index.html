@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; script-src-attr 'none'; object-src 'none'; worker-src 'none'; frame-src 'none'">
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Fur Boost: find the pets who will wait longest, and fund the help they need</title>
 <meta name="description" content="A free in-browser tool for PetFinder.my shelters, sponsors and volunteers. It ranks which pets are likely to wait longest and turns that ranking into targeted funding.">
@@ -25,7 +25,7 @@
 <header>
   <div class="bar-top">
     <h1 class="logo"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#c2410c"/><g fill="#fff"><ellipse cx="10" cy="13" rx="2.6" ry="3.3"/><ellipse cx="16" cy="10.5" rx="2.6" ry="3.3"/><ellipse cx="22" cy="13" rx="2.6" ry="3.3"/><path d="M16 15.5c-3.6 0-6.6 3.2-6.6 6 0 1.9 1.5 2.9 3.2 2.9 1.3 0 2.2-.6 3.400-.6s2.100.6 3.400.6c1.700 0 3.200-1 3.200-2.900 0-2.800-3-6-6.600-6z"/></g></svg>Fur Boost</h1>
-    <p class="tagline">Runs fully in your browser. No app server: static files only.</p>
+    <p class="tagline">Free tool for shelters and sponsors. Runs in your browser.</p>
     <div class="toplinks"><a href="https://youtu.be/rlUAKN8oXdU" target="_blank" rel="noopener noreferrer">Video</a><a href="https://www.kaggle.com/code/davidvib/fur-boost-who-will-wait-longest-and-what-helps" target="_blank" rel="noopener noreferrer">Notebook</a><a href="https://github.com/davidvivo-ia/fur-boost" target="_blank" rel="noopener noreferrer">Code</a><button id="theme" type="button" class="icon-btn" aria-label="Switch theme"></button></div>
   </div>
   <nav role="tablist" aria-label="Sections">
@@ -38,17 +38,17 @@
   </nav>
 </header>
 <main id="main">
-<p id="load-error" class="card" role="alert" hidden>The model files could not be loaded. Check your connection and reload the page.</p>
+<p id="load-error" class="card" role="alert" hidden>The model did not load. Check your connection and reload.</p>
 <section id="home" class="tab on" role="tabpanel">
   <div class="hero">
     <div>
       <span class="eyebrow">Built for the PetFinder.my AI Fur Good hackathon</span>
       <h2>See which pets may wait longest. <em>Help them first.</em></h2>
       <p>About <b id="k-base">28%</b> of listed pets still wait after 100 days. Fur Boost estimates each pet's chance and suggests what to try.</p>
-      <div class="cta"><button class="act" data-go="doctor">Check a listing</button><button class="ghost" data-go="sponsor">Sponsor a long-stayer</button></div>
+      <div class="cta"><button class="act" data-go="doctor">Check a pet listing</button><button class="ghost" data-go="sponsor">Sponsor a pet</button></div>
       <p class="hero-demo">Demo with made-up animals. No real money moves.</p>
     </div>
-    <div class="card preview" aria-label="Preview of this week's ranking in a demo shelter">
+    <div class="card preview" role="group" aria-label="Preview of this week's ranking in a demo shelter">
       <div id="home-meet" class="meet"></div>
       <div id="home-top" class="rows"></div>
       <p class="note">Drawn, made-up animals. The ranking comes from the same model a shelter would use.</p>
@@ -65,9 +65,9 @@
   <h3 class="section">How the money moves</h3>
   <ol class="steps">
     <li><b>Rank</b>The model scores every animal for the chance of waiting 100+ days.</li>
-    <li><b>Sponsor</b>Supporters fund a boost for the animals at the top of the list.</li>
+    <li><b>Sponsor</b>Sponsors fund a boost for the animals at the top of the list.</li>
     <li><b>Verify</b>Money goes to the shelter's own account; community rewards pay out only on verified actions.</li>
-    <li><b>Measure</b>Save each animal and record whether it was adopted, so you can see what worked for you.</li>
+    <li><b>Measure</b>Save each animal and record whether it was adopted, so you can see what happened.</li>
   </ol>
 </section>
 
@@ -125,8 +125,8 @@
   <h2>Sponsor a Long-Stayer</h2>
   <div class="lede">
     <p>Each week the model ranks a shelter's animals by risk of a long wait. Sponsors fund a boost for the ones who need it most.</p>
-    <details><summary>Read more</summary><p>A boost starts with a cover photo check. A sponsor can also pay the adoption fee, charged 14 days after adoption, if the pet is not returned. Care units pay for the animal while it waits. Each goal is priced from the animal itself (age, breed, health), not from how the listing is written. When a pet leaves the list, unspent money moves to the next animal, up to that animal's goal, or to the shelter's care fund, as the donor chose.</p></details>
-    <p class="note">Demo uses synthetic animals. Payments are simulated: no real money moves.</p>
+    <details><summary>Read more</summary><p>A boost starts with a cover photo check. A sponsor can also pay the adoption fee, charged 14 days after adoption, if the pet is not returned. Care units pay for the animal while it waits. Each goal is priced from the animal itself (age, breed, health), not from how the listing is written. When a pet leaves the list, unspent money moves to the next animal, up to that animal's goal, or to the shelter's care fund, as the sponsor chose.</p></details>
+    <p class="note">Demo with made-up animals. No real money moves.</p>
   </div>
   <div id="sp-stats" class="stats"></div>
   <div id="sp-list" class="grid"></div>
@@ -156,11 +156,12 @@
     <label>Animals in the shelter <input name="n" type="number" min="5" max="2000" value="100"></label>
     <label><span>Boost budget: <b id="imp-b">20%</b> of animals</span> <input name="b" type="range" min="5" max="50" step="5" value="20"></label>
     <label>Cost of one boost (RM) <input name="k" type="number" min="5" max="500" value="60"></label>
-    <label><span class="tag">Assumption</span><span>A boost gets a long-stayer adopted <b id="imp-e">25%</b> of the time</span> <input name="e" type="range" min="5" max="60" step="5" value="25"></label>
+    <label><span class="tag">Assumption</span><span>A boosted long-stayer is adopted <b id="imp-e">25%</b> of the time</span> <input name="e" type="range" min="5" max="60" step="5" value="25"></label>
     <label><span class="tag">Assumption</span>Shelter days saved per success <input name="d" type="number" min="10" max="300" value="60"></label>
     <label><span class="tag">Assumption</span>Cost per shelter day (RM) <input name="c" type="number" min="1" max="100" value="8"></label>
   </form>
-  <div id="imp-out" class="card" aria-live="polite"></div>
+  <p id="imp-status" class="sr" role="status"></p>
+  <div id="imp-out" class="card"></div>
   <div class="card split">
     <div id="imp-chart"></div>
     <div><h3>Reached at every budget</h3>
@@ -178,7 +179,8 @@
     <label>Sponsor match per verified action (RM) <input name="m" type="number" min="0" max="20" value="2"></label>
     <label>Payment fee <select name="r"><option value="fpx">FPX online banking, RM 1 per gift</option><option value="qr">QR payment, 0.5% of the gift</option><option value="covered">A partner brand pays the fees</option></select></label>
   </form>
-  <div id="fun-out" class="card" aria-live="polite"></div>
+  <p id="fun-status" class="sr" role="status"></p>
+  <div id="fun-out" class="card"></div>
   <p class="note"><span class="tag m">Measured</span> who is reached. <span class="tag">Assumed</span> how well a boost works, days saved and daily cost. Change the assumptions to match your shelter. Save each animal and record whether it was adopted to replace the assumptions with your own numbers.</p>
 </section>
 
@@ -188,10 +190,10 @@
   <div class="grid three">
     <div class="card"><h3 id="how-data"><span data-icon="database"></span>Data</h3><p>PetFinder.my adoption records (14,993 listings), used under the competition's non-commercial terms. No data ships with this site, only the trained models.</p></div>
     <div class="card"><h3 id="how-model"><span data-icon="model"></span>Model</h3><p>LightGBM with 29 inputs a shelter can type in, plus two scores worked out on your device: one from the words of the description and one from the cover photo. AUC <b id="auc"></b> with a cover photo and <b id="auc-np"></b> without one.</p></div>
-    <div class="card"><h3 id="how-validation"><span data-icon="check"></span>Honest validation</h3><p>5-fold cross-validation grouped by rescuer, with accounts that share a cover photo or a copied description kept in one fold. So no shelter is in both train and test, and the two scores are built inside each fold. Words added once the outcome is known, such as "adopted", are never read.</p></div>
+    <div class="card"><h3 id="how-validation"><span data-icon="check"></span>Validation</h3><p>5-fold cross-validation grouped by rescuer, with accounts that share a cover photo or a copied description kept in one fold. So no shelter is in both train and test, and the two scores are built inside each fold. Words added once the outcome is known, such as "adopted", are never read.</p></div>
     <div class="card"><h3 id="how-browser"><span data-icon="laptop"></span>Runs in your browser</h3><p>The risk model (400 trees, 238 KB) and the description model (2,000 words and word pairs, 53 KB) are scored by plain JavaScript, so the page is usable after about 0.3 MB of compressed downloads (0.8 MB uncompressed). The photo model, a small vision transformer, runs with ONNX Runtime Web. Model and runtime are about 26 MB, fetched only when you add photos and kept in the browser's cache.</p></div>
     <div class="card"><h3 id="how-private"><span data-icon="lock"></span>Private and free to run</h3><p>Nothing you type or upload is sent anywhere. Saved listings, demo gifts and Paw Quest activity stay in this browser until you press Reset demo; Copy and Share hand text to your clipboard or the app you choose. No account, no cookies, no tracking. No app server: static files only. Hosting cost: RM 0 on GitHub Pages.</p></div>
-    <div class="card"><h3 id="how-suggestions"><span data-icon="search"></span>Honest suggestions</h3><p>Listings with more photos wait less, but comparing pets from the <i>same</i> shelter the gap almost vanishes (−9.2 pp raw, +0.1 pp within shelter). So Profile Doctor labels its tips as hypotheses, not promises.</p></div>
+    <div class="card"><h3 id="how-suggestions"><span data-icon="search"></span>Suggestions</h3><p>Listings with more photos wait less, but comparing pets from the <i>same</i> shelter the gap almost vanishes (−9.2 pp raw, +0.1 pp within shelter). So Profile Doctor labels its tips as hypotheses, not promises.</p></div>
   </div>
   <h3 class="section" id="how-calibration">Does 40% mean 40%?</h3>
   <div class="card split">
@@ -201,15 +203,17 @@
   </div>
   <p class="back"><a href="#how-contents">Back to contents</a></p>
   <h3 class="section" id="how-headline">The headline number, checked</h3>
-  <div class="card"><div class="scroll" tabindex="0" role="region" aria-label="The app model tested two ways and against simpler models, table"><table id="headline" class="cards"></table></div>
-  <p class="note" id="headline-note"></p>
+  <div class="card"><details class="fold" open><summary>The headline number: table and notes</summary>
+  <div class="scroll" tabindex="0" role="region" aria-label="The app model tested two ways and against simpler models, table"><table id="headline" class="cards"></table></div>
+  <p class="note" id="headline-note"></p></details>
   <details class="fold" open><summary>Who the ranking reaches: table and notes</summary>
   <div class="scroll" tabindex="0" role="region" aria-label="Share of true long-stayers reached with a 20% budget, by group, table"><table id="fair" class="cards"></table></div>
   <p class="note" id="fair-note"></p></details></div>
   <p class="back"><a href="#how-contents">Back to contents</a></p>
   <h3 class="section" id="how-ladder">What each source of information adds</h3>
-  <div class="card"><div class="scroll" tabindex="0" role="region" aria-label="What each source of information adds, table"><table id="ladder" class="cards"></table></div>
-  <p class="note" id="ladder-note"></p></div>
+  <div class="card"><details class="fold" open><summary>What each source adds: table and notes</summary>
+  <div class="scroll" tabindex="0" role="region" aria-label="What each source of information adds, table"><table id="ladder" class="cards"></table></div>
+  <p class="note" id="ladder-note"></p></details></div>
   <p class="back"><a href="#how-contents">Back to contents</a></p>
   <h3 class="section" id="how-within">Do a few shelters carry the same-shelter numbers?</h3>
   <div class="card"><details class="fold" open><summary>Same-shelter numbers: table and notes</summary>
@@ -217,12 +221,14 @@
   <p class="note" id="within-note"></p>
   <p class="back"><a href="#how-contents">Back to contents</a></p></details></div>
   <h3 class="section" id="how-subgroups">Where the model is weaker</h3>
-  <div class="card"><div class="scroll" tabindex="0" role="region" aria-label="Where the model is weaker, table"><table id="subgroups"></table></div>
-  <p class="note" id="subgroups-note"></p></div>
+  <div class="card"><details class="fold" open><summary>Where it is weaker: table and notes</summary>
+  <div class="scroll" tabindex="0" role="region" aria-label="Where the model is weaker, table"><table id="subgroups" class="cards"></table></div>
+  <p class="note" id="subgroups-note"></p></details></div>
   <p class="back"><a href="#how-contents">Back to contents</a></p>
   <h3 class="section" id="how-checks">Could the score be flattering?</h3>
-  <div class="card"><div class="scroll" tabindex="0" role="region" aria-label="Could the score be flattering, table"><table id="checks"></table></div>
-  <p class="note" id="checks-note"></p></div>
+  <div class="card"><details class="fold" open><summary>Is the score flattering: table and notes</summary>
+  <div class="scroll" tabindex="0" role="region" aria-label="Could the score be flattering, table"><table id="checks"></table></div>
+  <p class="note" id="checks-note"></p></details></div>
   <p class="back"><a href="#how-contents">Back to contents</a></p>
   <h3 class="section" id="how-audit">We attacked our own number</h3>
   <div class="card"><details class="fold" open><summary>Attacks on our number: table and notes</summary>
@@ -233,7 +239,7 @@
   <div class="card"><details class="fold" open><summary>Views or the picture: table and notes</summary>
   <div class="scroll" tabindex="0" role="region" aria-label="Is it the page views or the picture, table"><table id="traffic" class="cards"></table></div>
   <p class="note" id="traffic-note"></p>
-  <div class="scroll" tabindex="0" role="region" aria-label="Why the views-or-picture table cannot settle it, table"><table id="traffic-limits"></table></div>
+  <div class="scroll" tabindex="0" role="region" aria-label="Why the views-or-picture table cannot settle it, table"><table id="traffic-limits" class="cards"></table></div>
   <p class="back"><a href="#how-contents">Back to contents</a></p></details></div>
   <h3 class="section" id="how-cover">The same animal, a different cover</h3>
   <div class="card"><details class="fold" open><summary>A different cover: table and notes</summary>
@@ -255,8 +261,9 @@
   <p class="note" id="outside-note"></p>
   <p class="back"><a href="#how-contents">Back to contents</a></p></details></div>
   <h3 class="section" id="how-tried">What we tried and did not keep</h3>
-  <div class="card"><div class="scroll" tabindex="0" role="region" aria-label="What we tried and did not keep, table"><table id="tried" class="cards"></table></div>
-  <p class="note" id="tried-note"></p></div>
+  <div class="card"><details class="fold" open><summary>Tried and not kept: table and notes</summary>
+  <div class="scroll" tabindex="0" role="region" aria-label="What we tried and did not keep, table"><table id="tried" class="cards"></table></div>
+  <p class="note" id="tried-note"></p></details></div>
   <p class="back"><a href="#how-contents">Back to contents</a></p>
   <p class="note">Want the detail? Read the <a href="https://www.kaggle.com/code/davidvib/fur-boost-who-will-wait-longest-and-what-helps" target="_blank" rel="noopener noreferrer">main analysis notebook</a>, the <a href="https://www.kaggle.com/code/davidvib/fur-boost-photo-embeddings" target="_blank" rel="noopener noreferrer">cover photo notebook</a>, the <a href="https://www.kaggle.com/code/davidvib/fur-boost-every-photo-six-image-networks" target="_blank" rel="noopener noreferrer">every-photo notebook</a> or the <a href="https://github.com/davidvivo-ia/fur-boost" target="_blank" rel="noopener noreferrer">source code</a>.</p>
 </section>

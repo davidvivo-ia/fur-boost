@@ -56,3 +56,24 @@ fieldset.sp-outcomes { border: 0; background: none; margin: 0 0 .8rem; padding: 
 .dialog .rest { margin: -.4rem 0 .8rem; font-weight: 600; }
 .dialog [aria-invalid=true] { outline: 2px solid var(--crit-ink); outline-offset: 2px; }
 #pay-err:not(:empty)::before { content: '! '; font-weight: 800; }
+/* sponsor, round 4: receipt numbers in one piece, the labelled ledger, the folded pledge rules, the failed charge in the staff row, the short top on a phone */
+.rid { white-space: nowrap; }
+.sp-outcomes small { font-size: .8rem; }
+.sp-outcomes label { min-height: 44px; align-items: center; }
+.sp-outcomes label:has(small) { align-items: flex-start; }
+.dialog #pay-terms { margin: 0 0 .8rem; font-weight: 600; }
+.dialog .does > summary { min-height: 44px; display: flex; align-items: center; }
+.dialog .does .pledge { margin: .2rem 0 0; font-size: .88rem; color: var(--ink-2); }
+.pending .failed { display: block; font-weight: 600; color: var(--crit-ink); }
+.pending .ask { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 .8rem; font-size: .88rem; color: var(--ink-2); }
+.pending .ask .staff { text-transform: capitalize; }
+#sp-ledger .rid { font-variant-numeric: tabular-nums; }
+@media (max-width: 640px) {
+  /* The four figures become one short card of rows, so the first animal is in the first screenful. */
+  #sp-stats { grid-template-columns: minmax(0, 1fr); gap: 0; margin: .6rem 0 .9rem; padding: .2rem .9rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+  #sp-stats .stat { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 0 .8rem; padding: .4rem 0; background: none; border: 0; border-top: 1px solid var(--line); border-radius: 0; box-shadow: none; }
+  #sp-stats .stat:first-child { border-top: 0; }
+  #sp-stats .stat b { grid-area: 1 / 2; font-size: 1.1rem; }
+  #sp-stats .stat > span { grid-area: 1 / 1; }
+  #sp-stats .stat small { grid-column: 1 / -1; margin: 0; }
+}

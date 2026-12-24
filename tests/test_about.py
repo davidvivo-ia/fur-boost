@@ -56,7 +56,8 @@ with sync_playwright() as p:
     check('table: the three reliabilities match the file',
           rows[5][1:4] == [f"{s['r']:.3f} ({s['low']:.3f} to {s['high']:.3f})" for s in slot['reliability']['slots'].values()], rows[5])
     check('table: follows the earlier check and has a caption',
-          page.evaluate("document.querySelector('#cover-check-note').nextElementSibling.contains(document.querySelector('#cover-slot caption'))"))
+          page.evaluate("""(() => { const more = document.querySelector('#cover-check-note').nextElementSibling;   // the note's own "Show the full note"
+              return more.matches('button.more-note[aria-controls=cover-check-note]') && more.nextElementSibling.contains(document.querySelector('#cover-slot caption')); })()"""))
     check('note: quotes the three gaps and the three reliabilities',
           all(f"{h['cover_minus_second']['points']:.2f}" in note for h in heads) and all(f"{s['r']:.2f}" in note for s in slot['reliability']['slots'].values()), note)
     check('note: rules out the fit and the measurement, and no more',

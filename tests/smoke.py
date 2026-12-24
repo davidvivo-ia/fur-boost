@@ -26,6 +26,12 @@ def check(name, ok, detail=''):
     print(('PASS ' if ok else 'FAIL ') + name + (f'  [{detail}]' if detail and not ok else ''))
 
 
+async def unfold(page, table):
+    """On a phone the long sections of How it works start folded: opens the one that holds `table`, as a reader would, by its summary."""
+    if not await page.evaluate("sel => document.querySelector(sel).closest('details.fold').open", table):
+        await page.click(f'details.fold:has({table}) > summary')
+
+
 async def record_adopted(page, target):
     # The outcome is recorded by shelter staff in a dialog: choose, continue, confirm.
     await target.click()
@@ -152,7 +158,7 @@ async def run(browser, width, height, mobile):
         async def hand_in(paths, what, expect):
             await page.evaluate("document.querySelector('#second-out').innerHTML = ''")
             await page.set_input_files('#second-in', paths)
-            await page.wait_for_selector('#second-out .second-result', timeout=60000)
+            await page.wait_for_selector('#second-out > p:not(.ph-progress, .skipped), #second-out .second-result', timeout=60000)
             out = await text('#second-out')
             check(f'{label}: Second Look, {what}', expect in out, out[:200])
             return out
@@ -168,7 +174,9 @@ async def run(browser, width, height, mobile):
         await hand_in([close, RESAVED], 'the same picture twice is not a choice', 'almost the same picture')
         out = await hand_in([TAIL, close], 'two different photos are counted and one is named as cover', 'Sent to the shelter')
         check(f'{label}: Second Look names the cover and stays within what was measured', 'Lead with cat_close.jpg' in out and 'not an experiment' in out and measured(out), out[:300])
-        await hand_in([TAIL, close], 'the same photos again are not counted', 'almost the same picture as one handed in before')
+        await hand_in([OTHER, close], 'the same animal again that day is not counted', 'was already handed in from this device today')
+        await page.click('#second [data-second="3"]')   # the other cat
+        await hand_in([TAIL, close], 'the same photos for another animal are not counted', 'almost the same picture as one handed in before')
         after = await page.evaluate(pending)
         check(f'{label}: Second Look adds its paws once, waiting for the shelter', after - before == 40, f'{before} -> {after}')
         await page.click('nav button[data-tab=sponsor]')
@@ -255,6 +263,8 @@ async def run(browser, width, height, mobile):
     # The Second Look hand-in above already counted as one of today's five, so here the route is one action shorter.
     today_before = await page.evaluate("JSON.parse(localStorage.fb_quest || '{}').today || 0")
     foster = await page.evaluate("[3, 5].map(n => { const d = new Date(Date.now() + n * 864e5); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(v => String(v).padStart(2, '0')).join('-'); })")
+    for mission in ('photoday', 'foster'):   # a sign-up needs a first name and a contact for the shelter
+        await page.fill(f'#q-{mission}-name', 'Aisha'); await page.fill(f'#q-{mission}-contact', '012 345 6789')
     route = ['share', 'photoday', 'photoday', 'photoday', 'foster', 'share'][:6 - today_before]
     last = len(route) - 2   # the last action that counts
     check(f'{label}: the day starts with the Second Look hand-in as its only counted action', today_before == 1 and last >= 2, str(today_before))
@@ -317,15 +327,18 @@ async def run(browser, width, height, mobile):
 
     # How it works: the model ladder is filled from the results file of the full model.
     await page.click('nav button[data-tab=about]')
+    await unfold(page, '#ladder')
     rows = await page.locator('#ladder tr').all_inner_texts()
     check(f'{label}: the model ladder shows the app model between the form-only and the full model',
           len(rows) == 5 and '%.3f' % meta['auc'] in rows[2] and 'to' in rows[4] and rows[1].split()[-3] < rows[2].split()[-3] < rows[3].split()[-3], ' | '.join(rows))
 
+    await unfold(page, '#subgroups')
     sub = await page.locator('#subgroups tr:not(.group)').all_inner_texts()
     check(f'{label}: the subgroup table shows every group of the results file with its AUC',
           len(sub) == len(meta['subgroups']) + 1 and all('%.3f' % g['auc'] in row for g, row in zip(meta['subgroups'], sub[1:])) and 'lowest third' in await text('#subgroups-note'), ' | '.join(sub[:3]))
 
     leakage = await page.evaluate("fetch('model/leakage.json').then(r => r.json())"); dup = meta['duplicates']
+    await unfold(page, '#checks')
     rows = await page.locator('#checks tr').all_inner_texts(); note = await text('#checks-note')
     check(f'{label}: the score checks show random folds above grouped folds, and the shared cover photos',
           len(rows) == 4 and all('%.3f' % r['auc'] in row for r, row in zip(leakage['rungs'], rows[1:])) and leakage['rungs'][1]['auc'] > leakage['rungs'][2]['auc'] + 0.02
@@ -400,7 +413,7 @@ async def regressions(browser, width, height, mobile):
     stats, ledger = await page.inner_text('#sp-stats'), await page.inner_text('#sp-ledger')
     check(f'{label}: money moved to the next animal is not counted as raised twice', total(stats) == 20 and f'Moved from {first}' in ledger, stats)
     hero = await page.evaluate("document.querySelector('#home-meet h3').textContent")
-    check(f'{label}: stats and the Overview follow when an animal goes home', '23' in stats and '1 went home' in stats and first not in hero
+    check(f'{label}: stats and the Overview follow when an animal goes home', '23' in stats and '1 adopted' in stats and first not in hero
           and await page.inner_text('#sp-list .pet b >> nth=0') in hero, stats + ' | ' + hero)
     # A gift larger than what is left to the goal is cut to what is left, and says so; Enter in the amount field pays.
     left = await page.evaluate("(() => { const m = document.querySelector('#sp-list .pet .meter').getAttribute('aria-label').match(/RM (\\d+) of RM (\\d+)/); return m[2] - m[1]; })()")
@@ -449,6 +462,8 @@ async def regressions(browser, width, height, mobile):
     await page.click('nav button[data-tab=impact]')
     imp, fun = await page.inner_text('#imp-out'), await page.inner_text('#fun-out')
     await page.click('nav button[data-tab=about]')
+    await unfold(page, '#headline')
+    await unfold(page, '#ladder')
     check(f'{label}: Overview, Impact and How it works show the same reach', lift in kpi and lift in imp.split('Three tests')[0] and lift in await page.inner_text('#headline tr.here')
           and lift in await page.inner_text('#ladder-note'), f'{lift} | {kpi} | {imp[:200]}')
     median = 'RM %d' % round(funnel['net_to_shelters_rm'][1])
@@ -537,7 +552,7 @@ async def regressions(browser, width, height, mobile):
         cards = await page.evaluate("""[...document.querySelectorAll('#ph-out .ph')].filter(c => !c.querySelector('.warn')).map(c =>
             ({appeal: +c.textContent.match(/Appeal score (-?\\d+)/)[1], told: !!c.querySelector('.two-scores')}))""")
         differ = [any(b['appeal'] > a['appeal'] for b in cards[i + 1:]) or any(a['appeal'] > b['appeal'] for b in cards[:i]) for i, a in enumerate(cards)]
-        notes = await page.locator('#ph-out > .two-scores').count()
+        notes = await page.locator('#ph-out > .ph-notes .two-scores').count()
         check('desktop: when a card\'s appeal score disagrees with its cover rank, the list says once that these are two scores', notes == (1 if any(differ) else 0) and len(cards) >= 2
               and await page.locator('#ph-out .two-scores').count() == notes, f'{notes} {cards}')
         await page.wait_for_function("document.querySelector('#doc-out .reads').textContent.includes('the cover photo')")

@@ -7,9 +7,10 @@
  * cheapest useful action is not a new photo but a better choice among the ones the listing already has.
  *
  * The photos are checked on the device by the same network as the photo picker, with three tests a script cannot pass by
- * clicking: at least two of them can be judged (not too dark, blurry or small), they are not clearly photos of the other
- * species (cat photos for a dog), and they are different pictures that were not handed in before on this device. The device
- * cannot tell whether it is the right animal, so the paws still wait for the shelter, like every other action.
+ * clicking: at least two of them can be judged (photographs, not too dark, blurry or small), most of them clearly show the
+ * animal's species (a photo the network cannot place does not count as one), and they are different pictures that were not
+ * handed in before on this device. One hand-in a day counts for each animal. The device cannot tell whether it is the
+ * right animal, so the paws still wait for the shelter, like every other action.
  *
  * The demo animals are made up, so there are no listing photos to show: the volunteer asks the shelter for them or takes new ones.
  */
@@ -17,7 +18,7 @@ import {$, $$, ageText, esc, icon, store} from './dom.js';
 import {resetControl} from './reset.js';
 import {portrait} from './portrait.js';
 import {coverAdvice, coverStanding, failureText, isPhotoFile, photoModelNote, progressView, releasePhotos, scorePhotos, samePicture, swapSource} from './photo.js';
-import {addChecked, capReached, clearChecked, setQuestPets, CAP_TEXT} from './quest.js';
+import {addChecked, capReached, checkedToday, clearChecked, setQuestPets, CAP_TEXT, STORAGE_TEXT} from './quest.js';
 
 const PAWS = 40;
 const KEPT = 12;            // embeddings of handed-in photos remembered on this device
@@ -75,7 +76,7 @@ function render(result = '', photos = []) {
 function mission(result) {
   const measured = swap.long_stay_score, name = esc(pet.name);
   return `<div class="second-head">${portrait(pet, 'banner')}
-    <div><span class="eyebrow">Mission of the week · +${PAWS} paws</span><h3>Second Look: choose ${name}'s cover photo</h3>
+    <div><span class="eyebrow">Task of the week · +${PAWS} paws</span><h3>Second Look: choose ${name}'s cover photo</h3>
     <p>${name} is a ${pet.Type === 1 ? 'dog' : 'cat'} of ${ageText(pet.Age)} with a <b>${Math.round(pet.risk * 100)}%</b> chance of waiting more than 100 days, and a listing with ${pet.photos} photos.
     On real listings the cover's score predicts the wait better than the second photo's, and only ${Math.round(100 * measured.cover_is_own_best_share)}% lead with the animal's best-scoring one.</p>
     <div class="second-pick" role="group" aria-label="Animals most at risk with photos to choose from">${offered.map((p, i) =>
@@ -109,6 +110,10 @@ async function check(all) {
   const files = all.filter(isPhotoFile).slice(0, MAX_PHOTOS);
   if (!all.length) return;
   if (!files.length) return render('<p>Not counted: none of these files is a photo. Add JPEG or PNG photos.</p>');
+  if (checkedToday(pet.name)) {
+    clearChecked();
+    return render(`<p>Not counted: a cover for ${esc(pet.name)} was already handed in from this device today, and one a day counts for each animal. Choose another animal, or come back tomorrow.</p>`);
+  }
   // The animal is fixed before the wait: a result for an animal the volunteer has left, or for an older selection, is dropped.
   const token = ++runs, target = pet, unread = [], wanted = () => token === runs && pet === target;
   let box, view;   // the card can be redrawn while photos are scored (an animal went home): progress follows the box that is on the page
@@ -129,20 +134,22 @@ async function check(all) {
     return;
   }
   if (!wanted()) return releasePhotos(photos);
-  const left = unread.length ? `<p class="skipped">${icon('alert')} ${unread.map(esc).join(', ')} could not be opened by this browser and ${unread.length === 1 ? 'was' : 'were'} left out. Save HEIC photos as JPEG or PNG first.</p>` : '';
+  const left = unread.length ? `<p class="skipped">${icon('alert')} ${unread.map(esc).join(', ')} could not be opened by this browser and ${unread.length === 1 ? 'was' : 'were'} left out. Use JPEG or PNG.</p>` : '';
   if (!photos.length) { clearChecked(); return render(`${left}<p>Not counted: none of these files could be opened.</p>`); }
   const seen = store.list('fb_second', isEmbedding), judged = photos.filter(p => !p.warnings.length);
   // Different pictures only: a photo that repeats an earlier one in the same batch gives no choice.
   const distinct = judged.filter((p, i) => !judged.slice(0, i).some(q => samePicture(q.embedding, p.embedding)));
   const aside = photos.filter(p => p.warnings.length).map(p => `${esc(p.name)} (${p.warnings.map(esc).join('; ')})`);
-  // The species head answers only when it is clear, so a hand-in is refused when most photos are clearly the other animal;
-  // photos it cannot place (several animals, people) go on to the shelter, which sees the animal.
+  // The species head answers only when it is clear, and a hand-in passes only when most of its photos are clearly the
+  // right animal. Photos it cannot place (several animals, people, no head on this device) are not counted here: the
+  // shelter, which sees the animal, can still take them in person.
   const kind = speciesOf(target), other = kind === 'dog' ? 'cat' : 'dog', count = species => judged.filter(p => p.species === species).length;
   const tests = [
     {good: judged.length >= 2, pass: 'At least two photos can be judged',
       fail: `At least two judgeable photos are needed: ${aside.length ? `${aside.join(', ')} ${aside.length === 1 ? 'was' : 'were'} set aside` : 'one photo gives nothing to choose from'}`},
-    {good: count(other) <= judged.length / 2, pass: count(kind) > judged.length / 2 ? `They look like ${kind} photos` : 'The species cannot be told on this device; the shelter will check',
-      fail: `These look like ${other} photos; ${esc(target.name)} is a ${kind}`},
+    {good: count(kind) > judged.length / 2, pass: `They look like ${kind} photos`,
+      fail: count(other) > judged.length / 2 ? `These look like ${other} photos; ${esc(target.name)} is a ${kind}`
+        : `We could not see a ${kind} in these photos; the shelter can still accept them in person`},
     {good: distinct.length >= 2 && !judged.some(p => seen.some(old => samePicture(old, p.embedding))), pass: 'They are different pictures, not handed in before',
       fail: `They must be different pictures, not handed in before: ${distinct.length < 2 ? 'these are almost the same picture' : 'almost the same picture as one handed in before'}`},
   ];
@@ -152,7 +159,8 @@ async function check(all) {
   if (failed >= 0) {
     clearChecked();   // an earlier "+40 paws are waiting" no longer describes the last hand-in
     const next = failed === 2 ? 'Hand in different shots.'
-      : failed === 1 ? `Add photos of ${esc(target.name)}, or choose the animal these photos belong to.`
+      : failed === 1 ? (count(other) > judged.length / 2 ? `Add photos of ${esc(target.name)}, or choose the animal these photos belong to.`
+        : `Add shots that show ${esc(target.name)} alone, close and well lit.`)
       : photos.length < 2 ? `Add at least one more photo of ${esc(target.name)}: the mission is to choose between them.`
       : 'Add shots with the face visible, good light and the animal filling the frame.';
     return render(`${left}<div class="second-result"><img src="${photos[0].image.src}" alt="${esc(photos[0].name)}"><div>${list}
@@ -167,7 +175,7 @@ async function check(all) {
     : !clear ? `<b>${esc(lead.name)}</b> and the current cover score almost the same. Either can lead.`
     : `Lead with <b>${esc(lead.name)}</b>: about <b>${points.toFixed(1)} points</b> off ${esc(target.name)}'s chance of a 100-day wait, at no cost.`;
   render(`${left}<div class="second-result"><img src="${lead.image.src}" alt="${esc(lead.name)}"><div>${list}
-    <p>${verdict} ${credited ? 'Sent to the shelter for a last look.' : `No paws for this one: ${CAP_TEXT}`}</p>
+    <p>${verdict} ${credited ? 'Sent to the shelter for a last look.' : `No paws for this one: ${capReached() ? CAP_TEXT : STORAGE_TEXT}`}</p>
     <p class="note">${swapSource()}</p></div></div>${ranking(photos, lead, current)}`, photos);
 }
 

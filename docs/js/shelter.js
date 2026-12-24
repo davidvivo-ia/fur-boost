@@ -40,7 +40,9 @@ function announce(text) {
   sayTimer = setTimeout(() => { status.textContent = text; }, 150);
 }
 
-const label = listing => listing.name.trim() || `Unnamed ${listing.Type === 1 ? 'dog' : 'cat'}`;
+const MAX_NAME = 60;       // a longer stored name (an older version, or an edited store) is cut on screen and in the file
+const cut = name => (name.length > MAX_NAME ? `${name.slice(0, MAX_NAME).trimEnd()}…` : name);
+const label = listing => cut(listing.name.trim()) || `Unnamed ${listing.Type === 1 ? 'dog' : 'cat'}`;
 
 /** A stored listing the model can score and the form can show: text is text, numbers are numbers, the species is one the form has. */
 const isListing = value => isRecord(value) && [value.id, value.name, value.desc].every(isText) && NUMERIC_FIELDS.every(field => Number.isFinite(value[field]))
@@ -101,7 +103,7 @@ const row = ({listing, risk}, i, boosts) => {
   return `<tr${open ? ' class="here" aria-current="true"' : ''}><td data-label="Rank">${i + 1}</td>
     <td data-label="Pet"><span><button type="button" class="link open" data-edit="${esc(listing.id)}" aria-label="Open ${name} in the form to edit">${name}</button> · ${listing.Type === 1 ? 'Dog' : 'Cat'}, ${ageText(listing.Age)}
       ${open ? '<span class="tag m">Open in the form</span>' : ''}${savedDate(listing) ? `<small class="saved-on">Saved ${savedDate(listing)}</small>` : ''}</span></td>
-    <td data-label="Long-wait risk">${chip(risk, `${Math.round(risk * 100)}% · ${riskLevel(risk)}`)}</td>${boosts ? `<td data-label="With a 20% budget">${i < boosts ? '<span class="tag m">Boost first</span>' : ''}</td>` : ''}
+    <td data-label="Long-wait risk">${chip(risk, `${Math.round(risk * 100)}% · ${riskLevel(risk)} chance of a long wait`)}</td>${boosts ? `<td data-label="With a 20% budget">${i < boosts ? '<span class="tag m">Boost first</span>' : ''}</td>` : ''}
     <td data-label="Outcome">${outcomeControl(listing)}</td>
     <td class="num"><button type="button" class="link" data-remove="${esc(listing.id)}" aria-label="Remove ${name} from the list">Remove</button></td></tr>`;
 };

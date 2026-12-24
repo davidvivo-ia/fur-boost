@@ -150,12 +150,12 @@ with sync_playwright() as p:
     check('privacy: the card says what stays in the browser and what Copy and Share do',
           'Nothing you type or upload is sent anywhere. Saved listings, demo gifts and Paw Quest activity stay in this browser until you press Reset demo; '
           'Copy and Share hand text to your clipboard or the app you choose.' in private and 'No app server: static files only.' in private, private)
-    check('privacy: the header says "No app server: static files only." and the old claims are gone',
-          'No app server: static files only.' in page.text_content('.tagline') and 'leaves the page' not in html and 'No server, no tracking' not in html)
+    check('privacy: the header says who the tool is for and where it runs, and the old claims are gone',
+          page.text_content('.tagline') == 'Free tool for shelters and sponsors. Runs in your browser.' and 'leaves the page' not in html and 'No server, no tracking' not in html)
     sponsor, quest = page.text_content('#sponsor .lede'), page.text_content('#quest .lede')
     check('sponsor intro: when the fee is charged and where unspent money goes',
           'charged 14 days after adoption, if the pet is not returned' in sponsor and 'charged only after the pet is adopted' not in sponsor
-          and "unspent money moves to the next animal, up to that animal's goal, or to the shelter's care fund, as the donor chose" in sponsor, sponsor)
+          and "unspent money moves to the next animal, up to that animal's goal, or to the shelter's care fund, as the sponsor chose" in sponsor, sponsor)
     first = page.text_content('#quest .lede p')
     check('Paw Quest intro: the first sentence lists the five tasks and promises no three layers',
           all(task in first for task in ('share a listing', 'write a fuller description', 'offer to foster', 'sign up for a photo day', 'choose a cover'))
@@ -170,6 +170,7 @@ with sync_playwright() as p:
     policy = page.evaluate("(m => m && m.httpEquiv === 'Content-Security-Policy' && m === document.querySelector('meta') ? m.content : '')(document.head.firstElementChild)")
     check('the Content-Security-Policy is the first meta of the head, with no inline script allowed',
           policy.startswith("default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self';") and "base-uri 'none'" in policy and "form-action 'none'" in policy
+          and all(f"{directive} 'none'" in policy.split('; ') for directive in ('script-src-attr', 'object-src', 'worker-src', 'frame-src'))
           and "'unsafe-inline'" not in policy.split('script-src')[1].split(';')[0] and not re.search(r'<script(?![^>]*\bsrc=)', html), policy)
     page.context.close()
 

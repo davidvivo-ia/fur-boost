@@ -50,7 +50,8 @@ export const store = {
 
 /** Shape checks for stored values. */
 export const isRecord = value => typeof value === 'object' && value !== null && !Array.isArray(value);
-export const isAmount = value => Number.isFinite(value) && value >= 0;
+export const MAX_AMOUNT = 1_000_000;   // no amount of this demo comes near it: a larger stored figure is damage, not money
+export const isAmount = value => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= MAX_AMOUNT;
 export const isText = value => typeof value === 'string';
 
 /**

@@ -307,7 +307,7 @@ function renderLevers(l, c) {
   $('#levers-note').textContent = `A boost should pay for something that shortens the wait, so everything a rescuer or a sponsor can change was compared inside the same rescuer, with the animal's age, species, mixed breed or not, sex, colour, size, coat and health held fixed ` +
     `(${l.listings.toLocaleString('en-US')} listings, ${l.rescuers.toLocaleString('en-US')} rescuers). Two things go with a shorter wait: the score of the photo that leads, and the adoption being free. Neither is proven to cause it. Vaccination, deworming, a name, a video and a longer text show nothing. ` +
     'Sterilised animals wait longer, which is more likely about which animals a rescuer sterilises than about the operation. So vet care is care: it is worth funding for the animal, and it is not what gets it home sooner. ' +
-    `That is why a sponsor here can cover the adoption fee, charged only on the day of the adoption. The limits: ${Math.round(100 * f.paid_share)}% of listings ask a fee (median RM ${f.median_fee_rm}); small fees up to RM 50 make no clear difference ` +
+    `That is why a sponsor here can cover the adoption fee, charged 14 days after adoption, if the pet is not returned. The limits: ${Math.round(100 * f.paid_share)}% of listings ask a fee (median RM ${f.median_fee_rm}); small fees up to RM 50 make no clear difference ` +
     `(${signed(band.up_to_50)}) and larger ones do (${signed(band['51_to_150'])} for RM 51 to 150); and split into the lower and the higher half of predicted risk the effect keeps its sign but is no longer clear ` +
     `(${halves.map(signed).join(' and ')}). These are comparisons, not experiments: a rescuer may waive the fee for animals that would have gone quickly anyway.`;
   renderFeeCheck(l);
@@ -391,7 +391,10 @@ function initCoverSlot() {
       console.warn(error);
       return null;
     })
-    .then(slot => part('cover-slot', [slot], () => renderCoverSlot(slot)));
+    .then(slot => {
+      part('cover-slot', [slot], () => renderCoverSlot(slot));
+      clampNote($('#cover-slot-note'));
+    });
 }
 
 /** The contents chips and the "Back to contents" links scroll inside the tab; the address stays on the tab, so Back and reload still work. */
@@ -410,9 +413,32 @@ function initContents() {
 
 /** The longest sections are open on a wide screen and folded on a phone, where the page would otherwise run to dozens of screens. */
 function initFolds() {
-  const phone = matchMedia('(max-width: 640px)'), sync = () => $$('#about details.fold').forEach(fold => { fold.open = !phone.matches; });
-  phone.addEventListener('change', sync);
-  sync();
+  // Set once, on load: a fold the reader opened is never closed under them (and the focus with it) when the window is resized or the phone turned.
+  const phone = matchMedia('(max-width: 640px)').matches;
+  $$('#about details.fold').forEach(fold => { fold.open = !phone; });
+}
+
+/**
+ * A long note shows about six lines and a button that shows the rest. The whole text stays in the page (it is cut by
+ * CSS only), so a screen reader and the browser's search still reach all of it. The button appears only while lines are hidden.
+ */
+function clampNote(note) {
+  if (!note || note.dataset.clamp) return;
+  note.dataset.clamp = 'on';
+  note.classList.add('clamp');
+  const button = document.createElement('button');
+  Object.assign(button, {type: 'button', className: 'link more-note', textContent: 'Show the full note', hidden: true});
+  button.setAttribute('aria-expanded', 'false');
+  button.setAttribute('aria-controls', note.id);
+  note.after(button);
+  button.addEventListener('click', () => {
+    const open = !note.classList.toggle('clamp');
+    button.setAttribute('aria-expanded', open);
+    button.textContent = open ? 'Show less of the note' : 'Show the full note';
+  });
+  new ResizeObserver(() => {
+    if (note.classList.contains('clamp')) button.hidden = note.scrollHeight <= note.clientHeight + 2;
+  }).observe(note);
 }
 
 /**
@@ -437,4 +463,5 @@ export function initAbout(model, checks, coverSwap, baseRate) {
   part('levers', [levers], () => renderLevers(levers, coverSwap), ['fee-check']);
   part('outside', [outside], () => renderOutside(outside));
   part('tried', [tried], () => renderTried(tried));
+  $$('#about p.note[id]').forEach(clampNote);
 }

@@ -113,10 +113,12 @@ def copy_checks(browser):
     static = page.evaluate("['home', 'sponsor', 'quest', 'impact', 'about'].map(id => document.getElementById(id).textContent).join(' ')")
     gone = [old for old in ('A/B', 'sandboxed', 'public ledger', 'so a worse listing cannot ask for more', 'Hosting cost: $0', '0.4 MB', '0.6 MB', 'kept by your browser') if old in static]
     gone += [old for old in ('23 MB',) if old in page.evaluate("document.getElementById('about').textContent")]
-    kept = ['Save each animal and record whether it was adopted, so you can see what worked for you.', 'Payments are simulated: no real money moves.',
+    kept = ['Save each animal and record whether it was adopted, so you can see what happened.', 'Demo with made-up animals. No real money moves.',
             'not from how the listing is written', 'A boost starts with a cover photo check. A sponsor can also pay the adoption fee, charged 14 days after adoption, if the pet is not returned.',
             'Hosting cost: RM 0', 'See every gift in the ledger (kept on this device in the demo)', '0.3 MB', '0.8 MB', 'about 26 MB', "kept in the browser's cache"]
     check('claims that no longer hold are gone and their replacements are in', not gone and all(new in static for new in kept), f'still there: {gone}; missing: {[new for new in kept if new not in static]}')
+    demo = page.evaluate("document.querySelector('#sponsor .lede').textContent.split('Demo with made-up animals. No real money moves.').length - 1")
+    check('Sponsor: the intro says once that it is a demo, in the words of the Overview', demo == 1 and 'synthetic' not in page.text_content('#sponsor .lede'), str(demo))
     for tab in ('sponsor', 'quest', 'impact'):
         show(page, tab)
         lede = page.evaluate("""tab => { const lede = document.querySelector(`#${tab} .lede`), first = lede.querySelector('p');
@@ -268,7 +270,120 @@ def loading_checks(browser):
     page.close()
 
     page = open_page(browser, 360, 780, routes={'**/model/longstay_trees.json': 404})
-    check('with a model file missing the page says the model could not be loaded', page.is_visible('#load-error'))
+    check('with a model file missing the page says the model did not load', page.is_visible('#load-error') and page.inner_text('#load-error') == 'The model did not load. Check your connection and reload.')
+    page.close()
+
+
+def polish_checks(browser):
+    """What a juror would notice: the stat grid, one disclosure style, the controls in the dark theme, the calculators' status lines."""
+    for width, columns in ((360, 2), (768, 4), (1440, 4)):
+        page = open_page(browser, width, 900)
+        grids = []
+        for tab in ('home', 'sponsor', 'impact'):
+            show(page, tab)
+            # On a phone the Sponsor tab draws its four figures as one list (extra-sponsor.css), not as tiles.
+            grids += page.evaluate("""tab => [...document.querySelectorAll(`#${tab} .stats`)].filter(g => g.checkVisibility() && getComputedStyle(g.firstElementChild).borderTopLeftRadius !== '0px').map(g => {
+                const tiles = [...g.children].map(t => t.getBoundingClientRect()), rows = {}, box = g.getBoundingClientRect();
+                for (const t of tiles) (rows[Math.round(t.top)] ||= []).push(t);
+                const lines = Object.values(rows);
+                return {id: g.id || tab, count: tiles.length, perRow: lines.map(l => l.length),
+                        filled: lines.every(l => Math.abs(l[0].left - box.left) < 2 && Math.abs(l.at(-1).right - box.right) < 2),
+                        even: lines.every(l => l.every(t => Math.abs(t.height - l[0].height) < 1 && Math.abs(t.width - l[0].width) < 1))}; })""", tab)
+        bad = [g for g in grids if not g['filled'] or not g['even'] or max(g['perRow']) > columns or (g['count'] >= columns and g['perRow'][0] != (3 if g['count'] in (3, 6) and columns == 4 else columns))]
+        check(f'{width}: every row of stat tiles fills its grid with tiles of one size, {columns} to a row, and no tile is left alone beside a gap', len(grids) >= 2 and not bad, str(bad or grids))
+        page.close()
+
+    page = open_page(browser, 768, 1024, scheme='dark')
+    show(page, 'doctor')
+    page.click('#examples button')
+    page.click('#save-listing')
+    page.click('#more-details summary')
+    looks = set()
+    for tab in TABS:
+        show(page, tab)
+        if tab == 'quest':
+            page.click('#q-judges summary')
+        looks |= set(page.evaluate("""tab => [...document.querySelectorAll(`#${tab} summary`)].filter(s => s.checkVisibility()).map(s => { const c = getComputedStyle(s), m = getComputedStyle(s, '::before');
+            return [c.display, c.color, c.fontWeight, c.listStyleType, m.borderLeftWidth, m.content, s.getBoundingClientRect().height >= 44].join(' | '); })""", tab))
+    check('every disclosure on the six tabs has the one style: same colour, weight and marker, 44 px tall', len(looks) == 1 and looks.pop().endswith('true'), str(looks))
+    show(page, 'doctor')
+    page.set_checked('#pf [name=vacc_yes]', True)
+    page.set_checked('#pf [name=steril_yes]', False)
+    controls = page.evaluate("""(() => { const style = (sel, pseudo) => getComputedStyle(document.querySelector(sel), pseudo), box = style('#pf [type=checkbox]:not(:checked)'), on = style('#pf [type=checkbox]:checked'),
+        root = getComputedStyle(document.documentElement);
+        return {scheme: root.colorScheme, empty: box.backgroundColor === style('[name=Age]').backgroundColor && box.appearance === 'none', tick: style('#pf [type=checkbox]:checked', '::before').content !== 'none' && style('#pf [type=checkbox]:not(:checked)', '::before').content === 'none',
+                checked: document.querySelectorAll('#pf [type=checkbox]:checked').length > 0, filled: on.backgroundColor !== box.backgroundColor,
+                list: getComputedStyle(document.querySelector('#sl-out table')).display, tag: getComputedStyle(document.querySelector('#shelter-list .pill')).whiteSpace,
+                art: getComputedStyle(document.querySelector('.risk-pet .portrait')).filter}; })()""")
+    check('dark theme: the root says dark, an unchecked box is as empty as a field, a checked one is filled and ticked, portraits are toned down',
+          controls['scheme'] == 'dark' and controls['empty'] and controls['checked'] and controls['tick'] and controls['filled'] and controls['art'].startswith('brightness('), str(controls))
+    check('768: the shelter list is stacked, one block per animal, and no label wraps', controls['list'] == 'block' and controls['tag'] == 'nowrap', str(controls))
+    show(page, 'impact')
+    sliders = page.evaluate("""[...document.querySelectorAll('#impact input[type=range]')].map(r => { const c = getComputedStyle(r), track = getComputedStyle(r, '::-webkit-slider-runnable-track');
+        return {height: r.getBoundingClientRect().height, track: track.backgroundColor, appearance: c.appearance}; })""")
+    check('dark theme: every slider is 44 px to grab and its rail is not white', len(sliders) == 4 and all(r['height'] >= 44 and r['appearance'] == 'none' and luminance(r['track']) < 0.2 for r in sliders), str(sliders))
+    fields = page.evaluate("""[...document.querySelectorAll('#impact :is(input[type=number], select)')].map(f => Math.round(f.getBoundingClientRect().height))""")
+    lines = page.evaluate("""['#imp', '#fun'].map(id => { const rows = {};
+        for (const label of document.querySelectorAll(`${id} label`)) { const box = label.querySelector('input, select').getBoundingClientRect(); (rows[Math.round(label.getBoundingClientRect().bottom)] ||= []).push(Math.round(box.bottom)); }
+        return Object.values(rows).every(bottoms => bottoms.every(b => Math.abs(b - bottoms[0]) <= 1)); })""")
+    check('768: fields are 44 px tall and the controls of each row of both calculators end on one line', all(h >= 44 for h in fields) and lines == [True, True], f'{fields} {lines}')
+
+    # The result cards are not live regions; one short status line follows a slider, at most once a second.
+    live = page.evaluate("""['imp', 'fun'].map(id => [document.querySelector(`#${id}-out`).hasAttribute('aria-live'), document.querySelector(`#${id}-status`).getAttribute('role'), document.querySelector(`#${id}-status`).textContent])""")
+    check('Impact: neither result card is a live region and each has an empty status line beside it', live == [[False, 'status', ''], [False, 'status', '']], str(live))
+    page.evaluate("""() => { window.said = []; for (const id of ['#imp-status', '#fun-status']) new MutationObserver(() => window.said.push([id, Date.now(), document.querySelector(id).textContent]))
+        .observe(document.querySelector(id), {childList: true, characterData: true, subtree: true}); }""")
+    for step in range(8):
+        page.evaluate("""v => { for (const sel of ['#imp [name=b]', '#fun [name=v]']) { const el = document.querySelector(sel); el.value = v; el.dispatchEvent(new Event('input', {bubbles: true})); } }""", str(10 + 5 * step))
+        page.wait_for_timeout(120)
+    page.wait_for_timeout(1300)
+    said = page.evaluate('window.said')
+    by = {id: [(t, text) for i, t, text in said if i == id] for id in ('#imp-status', '#fun-status')}
+    apart = all(b[0] - a[0] >= 950 for lines in by.values() for a, b in zip(lines, lines[1:]))
+    check('Impact: eight slider steps in a second are said as at most two short lines, a second apart, ending on the result shown',
+          all(1 <= len(lines) <= 2 and len(lines[-1][1]) < 120 for lines in by.values()) and apart
+          and by['#imp-status'][-1][1].startswith(page.inner_text('#imp-out p b:nth-of-type(2)') + ' boosts: ') and page.inner_text('#fun-out .hero-num') in by['#fun-status'][-1][1], str(by))
+    page.fill('#imp [name=k]', '120')
+    funds = page.inner_text('#fun-out')
+    net = int(re.search(r'RM ([\d,]+)', page.inner_text('#fun-out .hero-num')).group(1).replace(',', ''))
+    check('Impact: the funds calculator counts boosts at the cost typed in the first calculator', f'That funds about {round(net / 120)} boosts of RM 120.' in funds and 'of RM 60.' not in funds, funds[:160])
+    regions = page.evaluate("""[...document.querySelectorAll('#impact details > .scroll')].map(r => [r.tabIndex, r.getAttribute('role'), (r.getAttribute('aria-label') || '').endsWith(', table')])""")
+    check('Impact: every table that can scroll sideways is a named region the keyboard reaches', len(regions) >= 2 and all(r == [0, 'region', True] for r in regions), str(regions))
+    check('Overview: the preview card with a name has a role', page.get_attribute('.preview', 'role') == 'group' and bool(page.get_attribute('.preview', 'aria-label')))
+
+    check('no script error or warning in the checks of the calculators', not page.problems, str(page.problems[:3]))
+    page.close()
+
+    # How it works: long notes are cut by CSS only, and a fold the reader opened stays open when the width crosses 640 px.
+    page = open_page(browser, 360, 780)
+    show(page, 'about')
+    page.click('#how-contents a[href="#how-audit"]')
+    page.wait_for_timeout(300)
+    note = page.evaluate("""(() => { const note = document.querySelector('#audit-note'), more = note.nextElementSibling, line = parseFloat(getComputedStyle(note).lineHeight);
+        return {lines: Math.round(note.clientHeight / line), whole: note.textContent.length, button: more.textContent, hidden: more.hidden, expanded: more.getAttribute('aria-expanded'),
+                tall: more.getBoundingClientRect().height, tables: ['subgroups', 'traffic-limits', 'headline'].map(id => document.getElementById(id).className)}; })()""")
+    check('360: a long note shows six lines of its whole text and a 44 px "Show the full note"', note['lines'] == 6 and note['whole'] > 600 and note['button'] == 'Show the full note' and not note['hidden']
+          and note['expanded'] == 'false' and note['tall'] >= 44, str(note))
+    check('the three kinds of table share the stacked card style', note['tables'] == ['cards', 'cards', 'cards'], str(note['tables']))
+    page.click('#audit-note + button')
+    opened = page.evaluate("""(() => { const note = document.querySelector('#audit-note'), more = note.nextElementSibling;
+        return [note.scrollHeight <= note.clientHeight + 2, more.getAttribute('aria-expanded'), more.textContent, document.activeElement === more]; })()""")
+    check('the button shows the whole note, says so and keeps the focus', opened == [True, 'true', 'Show less of the note', True], str(opened))
+    page.set_viewport_size({'width': 900, 'height': 780})
+    page.wait_for_timeout(200)
+    page.set_viewport_size({'width': 360, 'height': 780})
+    page.wait_for_timeout(200)
+    kept = page.evaluate("""[document.querySelector('#audit').closest('details').open, document.activeElement === document.querySelector('#audit-note + button'),
+        [...document.querySelectorAll('#about details.fold')].filter(d => d.open).length]""")
+    check('crossing 640 px and back leaves the opened section open, the others closed and the focus where it was', kept == [True, True, 1], str(kept))
+    check('How it works says when a covered fee is charged', 'charged 14 days after adoption, if the pet is not returned' in page.text_content('#levers-note') and 'only on the day' not in page.text_content('#about'))
+
+    # Stored amounts: a figure that is not finite, or absurd, is not an amount.
+    amounts = page.evaluate("""import('./js/dom.js').then(({isAmount, store}) => { localStorage.setItem('fb_probe', '{"a": 1e999}'); const huge = store.amounts('fb_probe');
+        localStorage.setItem('fb_probe', '{"a": 250}'); const fine = store.amounts('fb_probe'); localStorage.removeItem('fb_probe');
+        return [[0, 250, 1000000].every(isAmount), [Infinity, -Infinity, NaN, -1, 1000001, 1e21, '5', null].some(isAmount), huge, fine]; })""")
+    check('an amount is a finite number from 0 to 1,000,000: a stored 1e999 is thrown away, so "RM ∞" cannot be shown', amounts == [True, False, {}, {'a': 250}], str(amounts))
+    check('no script error or warning in these checks', not page.problems, str(page.problems[:3]))
     page.close()
 
 
@@ -280,6 +395,7 @@ def main():
         copy_checks(browser)
         about_checks(browser)
         control_checks(browser)
+        polish_checks(browser)
         loading_checks(browser)
         browser.close()
     finish(results)

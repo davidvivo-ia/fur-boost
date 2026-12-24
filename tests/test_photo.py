@@ -96,7 +96,7 @@ def chip(page, kind):
 def hand_in(page, files):
     page.evaluate("document.querySelector('#second-out').innerHTML = ''")
     page.set_input_files('#second-in', files)
-    page.wait_for_selector('#second-out .second-result', timeout=120000)
+    page.wait_for_selector('#second-out > p:not(.ph-progress, .skipped), #second-out .second-result', timeout=120000)
     return page.inner_text('#second-out')
 
 
@@ -171,32 +171,45 @@ def picker_checks(browser):
 
     # First photos: the model downloads with a native progress bar, the words change at most five times, and a status node says them.
     page.focus('#ph-in')
+    before = len(page.evaluate('rec.said'))
     pick(page, SIX, 6)
     rec = page.evaluate('rec')
+    run = rec['said'][before:]
     downloads = [t for t in rec['texts'] if t.startswith('Downloading')]
     check('picker: the download shows a native <progress> that moves', rec['barTag'] == 'PROGRESS' and len(rec['values']) >= 3 and rec['values'] == sorted(rec['values']) and rec['values'][-1] == 1,
           f"{rec['barTag']} {rec['values'][:8]}")
     check('picker: the download text changes at most every 25%', 2 <= len(downloads) <= 5 and downloads[-1] == 'Downloading the photo model: 23 of 23 MB…' and len(rec['values']) > len(downloads) - 1, downloads)
     status = page.evaluate("(n => n && {role: n.getAttribute('role'), id: n.id})(document.querySelector('#ph-status') ?? document.querySelector('#ph-live'))")
     check('picker: progress is announced once, through a role=status node, and the visible words are hidden from screen readers',
-          status and (status['id'] == 'ph-status' or status['role'] == 'status') and rec['hiddenText'] and len([s for s in rec['said'] if s.startswith('Downloading')]) == len(downloads)
-          and any(s == 'Scoring photo 6 of 6' for s in rec['said']) and page.evaluate("document.querySelectorAll('#ph-status, #ph-live').length") == 1, f"{status} {rec['said']}")
+          status and (status['id'] == 'ph-status' or status['role'] == 'status') and rec['hiddenText'] and page.evaluate("document.querySelectorAll('#ph-status, #ph-live').length") == 1, f"{status} {rec['said']}")
+    check('picker: a run of six photos with a download is announced in five lines: each step once, then the result',
+          len(run) == 5 and re.fullmatch(r'Downloading the photo model: \d of 23 MB', run[1]) and [run[0]] + run[2:4] == ['Getting ready on your device', 'Starting the photo model', 'Scoring photo 1 of 6']
+          and run[4].startswith('6 photos scored.') and 'Scoring photo 6 of 6…' in rec['texts'], run)
     check('picker: after choosing files the focus stays on the file field', page.evaluate(ACTIVE) == 'ph-in', page.evaluate(ACTIVE))
 
     cards = page.evaluate("""[...document.querySelectorAll('#ph-out .ph')].filter(c => !c.querySelector('.warn')).map(c => +c.textContent.match(/Appeal score (-?\\d+)/)[1])""")
     disagree = any(b > a for i, a in enumerate(cards) for b in cards[i + 1:])
     out = page.inner_text('#ph-out')
     check('picker: "Two different scores" is said once for the whole set, not on every card',
-          disagree and out.count('Two different scores') == 1 and page.locator('#ph-out .ph .two-scores').count() == 0 and page.locator('#ph-out > .two-scores').count() == 1, f'{cards} {out.count("Two different scores")}')
+          disagree and out.count('Two different scores') == 1 and page.locator('#ph-out .ph .two-scores').count() == 0 and page.locator('#ph-out > .ph-notes .two-scores').count() == 1, f'{cards} {out.count("Two different scores")}')
+    block_ = page.evaluate("""(() => { const notes = document.querySelector('#ph-out > .ph-notes'), parts = [...notes.children].filter(p => p.checkVisibility()).map(p => p.getBoundingClientRect());
+        return {loose: document.querySelectorAll('#ph-out > p.note, #ph-out > .swap-advice').length, parts: parts.length, gaps: parts.slice(1).map((box, i) => Math.round(box.top - parts[i].bottom)),
+          advice: !!notes.querySelector('.swap-advice'), text: notes.innerText}; })()""")
+    check('picker: the advice and its notes are one short block, a few pixels apart, not four stacked paragraphs', block_['loose'] == 0 and block_['advice'] and block_['parts'] == 3
+          and max(block_['gaps']) <= 6 and 'The risk estimate above now uses the starred photo.' in block_['text'] and len(block_['text']) < 520, block_)
     check('picker: photos that cannot be judged still say why', out.count('Score not reliable') == 2 and 'darker than 99% of listing photos' in out)
 
     # The form says Dog (its first state) and the starred photo is clearly a cat: a gentle note, gone when the species is set to Cat.
     note = lambda: page.evaluate("(n => n.hidden ? '' : n.textContent)(document.querySelector('#ph-out .ph-species'))")
     check('picker: a cat cover on a dog listing gets a gentle note', page.input_value('[name=Type]') == '1' and note().startswith('The starred photo looks like a cat, but the form says dog.'), note())
+    tied = lambda: page.evaluate("(id => id && document.getElementById(id)?.textContent)(document.querySelector('[name=Type]').getAttribute('aria-describedby'))")
+    check('picker: the note is part of the announced result and describes the Species field', run[4].endswith(note()) and tied() == note(), f'{run[4]} | {tied()}')
     page.select_option('[name=Type]', '2')
-    hidden = note()
+    hidden, untied, said = note(), tied(), len(page.evaluate('rec.said'))
     page.select_option('[name=Type]', '1')
     check('picker: the note goes when the form says Cat and comes back with Dog', hidden == '' and 'looks like a cat' in note(), f'{hidden!r} {note()!r}')
+    check('picker: a note that comes back is announced through the status node, and the Species field points at it only while it shows',
+          untied is None and tied() == note() and page.evaluate('rec.said')[said:] == [note()] and page.text_content('#ph-status') == note(), f"{untied} {page.evaluate('rec.said')[said:]}")
     check('picker: the note does not stop the cover from feeding the estimate', page.evaluate('furBoost.getCover()') is not None)
     source = page.evaluate("fetch('js/photo.js').then(r => r.text())") + page.evaluate("fetch('js/second.js').then(r => r.text())")
     check('picker: warnings are escaped wherever they are put into the page', 'warnings.join' not in source and source.count('warnings.map(esc).join') == 3, source.count('warnings.map(esc).join'))
@@ -266,6 +279,9 @@ def second_checks(browser):
     state = page.evaluate(f"({{pending: {QUEST}.pending, kept: JSON.parse(localStorage.fb_second).length}})")
     check('second: cat photos for a cat pass the species test and go to the shelter', 'They look like cat photos' in out and 'Sent to the shelter' in out and state == {'pending': 40, 'kept': 2}, f'{state} {out}')
     check('second: the accepted result is announced too', 'Sent to the shelter' in page.text_content('#second-live') and cat in page.text_content('#second-live'), page.text_content('#second-live'))
+    out = hand_in(page, [CLOSE, str(ROOT / 'video' / 'photos' / 'cat_blurry.jpg')])
+    check('second: the same animal counts once a day, whatever the photos', f'a cover for {cat} was already handed in from this device today' in out and 'Choose another animal, or come back tomorrow' in out
+          and page.evaluate(f'{QUEST}.pending') == 40 and page.locator('#second-out img').count() == 0, out)
 
     folder = Path(tempfile.mkdtemp())
     (folder / 'drawing.svg').write_text('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300"/>')
@@ -293,14 +309,35 @@ def second_checks(browser):
     check('second: (mirrored head, synthetic dogs) dog photos for a dog are accepted', 'They look like dog photos' in out and 'Sent to the shelter' in out, out)
     page.context.close()
 
-    # Photos the head cannot place go through to the shelter, as before; so does everything when the head is missing or broken.
+    # The tester's exploit: screenshots of the app handed in for a dog. The head reads flat screens as dogs, so they are set aside as not photos.
+    page = open_page(browser)
+    folder = Path(tempfile.mkdtemp())
+    for name in ('doctor', 'impact', 'sponsor'):
+        tab(page, name)
+        page.wait_for_timeout(300)
+        page.screenshot(path=str(folder / f'{name}.png'))
+    tab(page, 'quest')
+    dog = chip(page, 'dog')
+    out = hand_in(page, [str(folder / f'{name}.png') for name in ('doctor', 'impact', 'sponsor')])
+    check('second: screenshots of the app handed in for a dog are set aside as not photos, and nothing is counted', page.locator('#second-out .second-tests li.yes').count() == 0 and 'Sent to the shelter' not in out
+          and out.count('mostly flat colour, like a screenshot or a drawing') == 3 and 'Not counted' in out and page.evaluate(f'{QUEST}.pending ?? 0') == 0
+          and page.evaluate('localStorage.fb_second ?? null') is None, out)
+    tab(page, 'doctor')
+    pick(page, [str(folder / 'impact.png'), TAIL], 2)
+    cards = page.locator('#ph-out .ph').all_inner_texts()
+    check('picker: a screenshot is not judged as a cover, and a photo beside it still is', 'Lead with this one' in cards[0] and 'Score not reliable' not in cards[0]
+          and 'mostly flat colour, like a screenshot or a drawing. Score not reliable.' in cards[1], cards)
+    page.context.close()
+
+    # Photos the head cannot place are not counted on the device; neither is anything when the head is missing or broken.
     for name, head in (('a head that is never sure', NEVER_SURE), ('no head file (404)', 404), ('a head file that is not JSON', '<html>'), ('a head of the wrong shape', {'w': 'x', 'b': 0})):
         page = open_page(browser, head=head)
         tab(page, 'quest')
         chip(page, 'dog')
         out = hand_in(page, [TAIL, OTHER])
-        check(f'second: with {name}, unsure photos pass through to the shelter', 'The species cannot be told on this device; the shelter will check' in out and 'Sent to the shelter' in out
-              and not page.errors, f'{page.errors} {out}')
+        check(f'second: with {name}, photos that are not clearly a dog are not counted, and the shelter is named as the way on',
+              'We could not see a dog in these photos; the shelter can still accept them in person' in out and 'Not counted' in out and 'Sent to the shelter' not in out
+              and 'look like cat photos' not in out and page.evaluate(f'{QUEST}.pending ?? 0') == 0 and not page.errors, f'{page.errors} {out}')
         page.context.close()
 
     # A failed download, then Retry by keyboard: the focus lands on the file field.

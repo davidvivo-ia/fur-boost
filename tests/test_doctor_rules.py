@@ -4,6 +4,7 @@ Serve docs/ locally, then run:  NO_PROXY=localhost python3 tests/test_doctor_rul
 Prints "ok name" or "FAIL name" for each check and exits non-zero when any check fails.
 """
 import json, re, sys
+import urllib.parse
 from playwright.sync_api import sync_playwright
 from common import finish, launch
 
@@ -162,7 +163,12 @@ def phone(browser, problems):
                 dict(base, id='e', name='P' * 200, desc='d' * 9000)]
     page = open_doctor(browser, 360, 780, True, problems, json.dumps(tampered))
     names = page.locator('#sl-out [data-edit]').all_inner_texts()
-    check('a saved listing whose Type is not 1 or 2 is rejected', sorted(names) == sorted(['Asal', 'Lama', 'P' * 200]), str(names))
+    check('a saved listing whose Type is not 1 or 2 is rejected, and a stored name of 200 letters is shown cut to 60', sorted(names) == sorted(['Asal', 'Lama', 'P' * 60 + '…']), str(names))
+    file = urllib.parse.unquote(page.get_attribute('#sl-csv', 'href'))
+    spoken = page.get_attribute('#sl-out [data-remove="e"]', 'aria-label')
+    check('the cut name is the one in the CSV file and in the names of its controls', f'"{"P" * 60}…"' in file and 'P' * 61 not in file and spoken == f'Remove {"P" * 60}… from the list', spoken)
+    chips = page.locator('#sl-out .chip').all_inner_texts()
+    check('each risk chip says what its band means beside the name', len(chips) == 3 and all(re.fullmatch(r'\d+% · (Low|Medium|High) chance of a long wait', c) for c in chips), str(chips))
     chosen = page.evaluate("Object.fromEntries([...document.querySelectorAll('#sl-out select')].map(s => [s.dataset.outcome, s.value]))")
     check('an older "adopted" answer is read as adopted, anything else as still waiting', chosen == {'a': 'adopted', 'd': 'waiting', 'e': 'waiting'}, str(chosen))
     page.click('#sl-out [data-edit="e"]')

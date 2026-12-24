@@ -1,5 +1,7 @@
 """Checks for Paw Quest after the third review: keyboard use is not taken for a script, paws are not given for nothing,
-errors are tied to their fields, and a confirmed action says what the animal gained.
+errors are tied to their fields, and a confirmed action says what the animal gained. After the tester's round: one open
+foster offer with dates inside a year, descriptions that read as sentences about what a listing needs, a floor on how fast
+a task counts from the keyboard, a full storage that is said, and two tabs that add up.
 
 Serve docs/ locally, then run:  NO_PROXY=localhost python3 tests/test_quest_rules.py http://localhost:8765/
 Prints "ok name" or "FAIL name" for each check and exits non-zero when one fails.
@@ -52,19 +54,32 @@ def described(page, field):
 
 
 def good_text(name):
-    return (f'{name} is a calm and gentle soul who loves sitting beside people in the evening, walks nicely on a lead, eats well, sleeps through '
-            'the night and gets along with children, visitors and other quiet pets in a small flat or house.')
+    return (f'{name} is a calm and gentle soul who loves sitting beside people in the evening. {name} walks nicely on a lead and sleeps through '
+            'the night. The vet has vaccinated her and she is healthy. She gets along with children and visitors in a quiet flat or house.')
 
 
 def near_copy(name):
-    """The same text with the sentence turned round and two words changed."""
-    return (f'In the evening {name} loves sitting beside people and is a gentle and calm soul who walks nicely on a lead, eats well, sleeps through '
-            'the night and gets along with kids, visitors and other quiet pets in a tiny flat or house.')
+    """The same text with the sentences turned round and two words changed."""
+    return (f'The vet has vaccinated her and she is healthy. In the evening {name} loves sitting beside people and is a gentle and calm soul. '
+            f'{name} walks nicely on a lead and sleeps through the night. She gets along with kids and visitors in a peaceful flat or house.')
 
 
 def other_text(name):
-    return (f'Shy at first, {name} needs a patient family with a garden. After a few days this playful friend follows you everywhere, fetches a '
-            'ball, waits by the door every morning and naps on the sofa after a long walk.')
+    return (f'Shy at first, {name} needs a patient family with a garden. After a few days this playful friend follows you everywhere and '
+            'fetches a ball. He is two years old and of medium size. He waits by the door every morning.')
+
+
+# What the tester handed in: the name and 34 dictionary words, the same with full stops, and a story that has "dog" and "cat" in it.
+WORDS = 'window bowl street golden heart nine morning lost world chance paw ginger orange weight noise stranger floor water door ball toy leash bed sofa lap tray litter food treat face nose coat tail ear'
+DOTTED = 'window bowl street golden heart. Nine morning lost world chance paw. Ginger orange weight noise stranger floor. Water door ball toy leash bed. Sofa lap tray litter food treat face nose coat tail ear.'
+STORY = ('My dog and my cat went with me to the market yesterday and we bought some fruit. The weather was nice and the street was full of people. '
+         'We met a friend who told us about a new car. Then we came back and had a long lunch together.')
+FULL = "Not saved: this browser's storage is full or blocked (private browsing). Nothing was counted."
+
+
+def sign(page, mission, name='Aisha', contact='aisha@example.org'):
+    """Fills the first name and the contact of a sign-up card."""
+    page.fill(f'#q-{mission}-name', name); page.fill(f'#q-{mission}-contact', contact)
 
 
 def open_quest(browser, **context):
@@ -116,28 +131,31 @@ def keyboard_checks(browser):
     name = page.evaluate("document.querySelector('#q-rewrite-pet').value")
     dates = page.evaluate("[...document.querySelectorAll('#q-days input')].map(i => i.value)")
     start, focus, messages = days_from_now(page, 3, 5), [], []
+    work = lambda: page.wait_for_timeout(3200)   # a person at work: a task takes a little over three seconds from its first field to its button
 
     def after():
         page.wait_for_timeout(200)
         focus.append(page.evaluate(FOCUS))
         messages.append(page.inner_text('#qmsg'))
-        page.wait_for_timeout(1300)   # a person going from one task to the next: 1.5 s between activations
+        page.wait_for_timeout(1300)   # a person going from one task to the next
 
-    # 1: a date chosen with Space, the form sent with Enter from the radio button itself.
-    page.focus(f'#q-day-{dates[0]}'); page.keyboard.press('Space'); page.keyboard.press('Enter'); after()
+    # 1: a date chosen with Space, name and contact typed, the form sent with Enter from the radio button itself.
+    page.focus(f'#q-day-{dates[0]}'); page.keyboard.press('Space')
+    page.focus('#q-photoday-name'); page.keyboard.type('Aisha'); page.keyboard.press('Tab'); page.keyboard.type('012 345 6789')
+    work(); page.focus(f'#q-day-{dates[0]}'); page.keyboard.press('Enter'); after()
     # 2 and 3: the other two dates, with Space and with Enter on the button.
-    page.focus(f'#q-day-{dates[1]}'); page.keyboard.press('Space'); page.focus('[data-mission=photoday]'); page.keyboard.press('Space'); after()
-    page.focus(f'#q-day-{dates[2]}'); page.keyboard.press('Space'); page.focus('[data-mission=photoday]'); page.keyboard.press('Enter'); after()
-    # 4: the action that used to be paused. Foster dates, sent with Enter on the button.
+    page.focus(f'#q-day-{dates[1]}'); page.keyboard.press('Space'); work(); page.focus('[data-mission=photoday]'); page.keyboard.press('Space'); after()
+    page.focus(f'#q-day-{dates[2]}'); page.keyboard.press('Space'); work(); page.focus('[data-mission=photoday]'); page.keyboard.press('Enter'); after()
+    # 4: the action that used to be paused. Foster dates, sent with Enter on the button; the name and contact are already there.
     page.fill('#q-foster-from', start[0]); page.fill('#q-foster-to', start[1])
-    page.focus('[data-mission=foster]'); page.keyboard.press('Enter'); after()
+    work(); page.focus('[data-mission=foster]'); page.keyboard.press('Enter'); after()
     fourth = state(page)
     check('keyboard: the fourth mission activated from the keyboard counts and the first three stay', fourth.get('today') == 4 and fourth.get('pending') == 140
-          and 'Paused' not in ' '.join(messages) and 'not counted' not in page.evaluate(FEED), f'{fourth} {messages}')
+          and 'fast clicks' not in ' '.join(messages) and 'not counted' not in page.evaluate(FEED), f'{fourth} {messages}')
     # 5: a description typed in, handed in with Space.
     page.focus('#q-rewrite-text'); page.keyboard.type(good_text(name), delay=1)
-    page.focus('[data-mission=rewrite]'); page.keyboard.press('Space'); after()
-    check('keyboard: five missions spaced 1.5 s apart all count, by Enter and by Space', state(page).get('today') == 5 and state(page).get('pending') == 160
+    work(); page.focus('[data-mission=rewrite]'); page.keyboard.press('Space'); after()
+    check('keyboard: five missions done at a person\'s speed all count, by Enter and by Space', state(page).get('today') == 5 and state(page).get('pending') == 160
           and all('Thanks' in m for m in messages), f'{state(page)} {messages}')
     check('keyboard: the focus is never thrown back to the page body after an activation', all(f not in ('BODY', 'HTML') for f in focus)
           and focus[1:] == ['photoday', 'photoday', 'foster', 'rewrite'], focus)
@@ -150,9 +168,45 @@ def keyboard_checks(browser):
 
     # Enter inside a field sends its form, like any form.
     page = open_quest(browser)
-    page.fill('#q-foster-from', start[0]); page.fill('#q-foster-to', start[1])
-    page.focus('#q-foster-to'); page.keyboard.press('Enter'); page.wait_for_timeout(300)
+    page.fill('#q-foster-from', start[0]); page.fill('#q-foster-to', start[1]); sign(page, 'foster')
+    work(); page.focus('#q-foster-to'); page.keyboard.press('Enter'); page.wait_for_timeout(300)
     check('keyboard: Enter in a date field sends the offer', state(page).get('pending') == 50 and page.evaluate(FOCUS) == 'q-foster-to', f'{state(page)} {page.evaluate(FOCUS)}')
+    page.context.close()
+
+    # The tester's exploit: a field set and Enter pressed, once a second, five times. No task is done that fast.
+    page = open_quest(browser)
+    said = []
+    for i in range(5):
+        if i < 3:
+            page.focus(f'#q-day-{dates[i]}'); page.keyboard.press('Space')
+            if i == 0:
+                sign(page, 'photoday')
+            page.focus('[data-mission=photoday]')
+        elif i == 3:
+            page.fill('#q-foster-from', start[0]); page.fill('#q-foster-to', start[1]); sign(page, 'foster'); page.focus('[data-mission=foster]')
+        else:
+            page.fill('#q-rewrite-text', good_text(name)); page.focus('[data-mission=rewrite]')
+        page.keyboard.press('Enter'); page.wait_for_timeout(150)
+        said.append(page.inner_text('#qmsg'))
+        page.wait_for_timeout(600)
+    now = state(page)
+    check('keyboard: Enter at one-second gaps earns nothing in five seconds, and each press is told how long to wait', now.get('today', 0) == 0 and now.get('pending', 0) == 0
+          and all(re.fullmatch(r'Too many fast clicks\. Wait [1-3] seconds?\.', m.strip()) for m in said), f'{now} {said}')
+    check('keyboard: an early press is not a pause: nothing is struck out', 'not counted' not in page.evaluate(FEED) and 'Nothing yet' in page.evaluate(FEED), page.evaluate(FEED))
+    page.wait_for_timeout(2500)
+    page.keyboard.press('Enter'); page.wait_for_timeout(300)
+    first = state(page).get('pending')
+    page.focus('[data-mission=foster]'); page.keyboard.press('Enter'); page.wait_for_timeout(300)
+    early = page.inner_text('#qmsg')
+    page.wait_for_timeout(3000)
+    page.keyboard.press('Enter'); page.wait_for_timeout(300)
+    check('keyboard: the same press counts once the task has had its three seconds, also counted from the last action', first == 20 and 'Too many fast clicks. Wait 3 seconds.' in early
+          and state(page)['pending'] == 70 and 'Thanks' in page.inner_text('#qmsg'), f'{first} {early} {state(page)}')
+    page.click('#q-judges summary')
+    judges = page.inner_text('#q-judges')
+    check('judges: the keyboard floor and the limits of a static demo are said, once', 'only 3 seconds after its own fields were first touched' in judges
+          and page.evaluate("document.querySelector('#quest').textContent").count('the counters live in this browser in the demo; in production they live on the server') == 1, judges[:600])
+    check('keyboard: no JavaScript errors after the exploit', not page.errors, page.errors)
     page.context.close()
 
 
@@ -167,20 +221,22 @@ def script_checks(browser):
     # One honest action first, made with the pointer; the script starts three seconds later.
     human_click(page, '[data-mission=share]')
     until(page, f"{QUEST}.pending === 10")
-    page.wait_for_timeout(3000)
     span = days_from_now(page, 3, 5)
-    page.fill('#q-foster-from', span[0]); page.fill('#q-foster-to', span[1])
+    page.fill('#q-foster-from', span[0]); page.fill('#q-foster-to', span[1]); sign(page, 'foster'); sign(page, 'photoday')
+    page.wait_for_timeout(3200)
     dates = page.evaluate("[...document.querySelectorAll('#q-days input')].map(i => i.value)")
     page.evaluate(BURST, dates)
     message, feed, now = page.inner_text('#qmsg'), page.evaluate(FEED), state(page)
-    check('script: a burst of scripted activations is still paused', 'Paused' in message and 'too fast' in message, message)
-    check('script: the actions of the burst are struck out, and the message says so', '2 unverified actions made in the same burst were struck out' in message
-          and feed.count('not counted: the clicks looked automated') == 2, f'{message} | {feed}')
+    check('script: a burst of scripted activations is still paused', message.strip().startswith('Too many fast clicks. Wait 10 seconds.'), message)
+    # The first activation of the burst came three seconds after the last action, so it counted; the second was too early; the third paused the burst.
+    check('script: what the burst had earned is struck out, and the message says so', 'The 1 unverified action made in the same burst was struck out.' in message
+          and feed.count('not counted: the clicks looked automated') == 1, f'{message} | {feed}')
     check('script: the honest action made before the burst is kept', now['pending'] == 10 and now['today'] == 1 and 'waiting for a friend to open the link' in feed, now)
     check('script: a struck-out sign-up is open again', page.evaluate("document.querySelectorAll('#q-days input:disabled').length") == 0 and len(page.evaluate(DONE)) == 1, page.evaluate(DONE))
     page.evaluate("document.querySelector('[data-mission=foster]').click()")
     page.wait_for_timeout(200)
-    check('script: what the script sends straight after the pause does not count', 'Still paused after the burst' in page.inner_text('#qmsg') and state(page)['pending'] == 10, page.inner_text('#qmsg'))
+    check('script: what the script sends straight after the pause does not count', re.fullmatch(r'Too many fast clicks\. Wait (10|9) seconds\.', page.inner_text('#qmsg').strip())
+          and state(page)['pending'] == 10, page.inner_text('#qmsg'))
     page.wait_for_timeout(10000)
     page.check(f'#q-day-{dates[0]}')
     human_click(page, '[data-mission=photoday]')
@@ -195,6 +251,8 @@ def script_checks(browser):
     check('simulation: the visitor\'s own counters and hand-ins are untouched', page.evaluate('[localStorage.fb_quest, localStorage.fb_quest_feed, localStorage.fb_quest_done]') == before)
     page.click('#q-verify')
     feed = page.evaluate(FEED)
+    page.click('#q-verify')
+    check('verify: with nothing waiting the card says what to do', page.inner_text('#qmsg').strip() == 'Nothing to verify yet. Do a task first.', page.inner_text('#qmsg'))
     check('motivation: a confirmed share says a friend opened the link, without a number', "A friend opened your link to" in feed and "'s listing" in feed and not re.search(r'\d+ friends', feed), feed)
     check('script: no JavaScript errors', not page.errors, page.errors)
     page.context.close()
@@ -243,14 +301,25 @@ def exploit_checks(browser):
     check('rewrite: a text that names neither the animal nor its species is refused', f'Use the name {name}' in anonymous and state(page)['pending'] == 20, anonymous)
     padded = hand_in(f'{name} is very very very very very good and likes to play with a ball in the garden every morning and sleeps on the sofa at night with the family and the children.')
     check('rewrite: a word repeated to pad the text is refused, and named', '“very” comes back 5 times' in padded and state(page)['pending'] == 20, padded)
-    empty = hand_in(f'{name} is the one that you see here and it is what we have now for you and for all of us, so come and see it when you can, or ask us about it some time soon.')
-    check('rewrite: plain words that say nothing about the animal are refused, with what to add', 'Add character, habits or home' in empty and state(page)['pending'] == 20, empty)
+    empty = hand_in(f'{name} is the one that you see here and it is what we have now for you. It is for all of us. So come and see it when you can. Or ask us about it some time soon.')
+    check('rewrite: plain sentences that say nothing a listing needs are refused, with what to add',
+          f"It says too little that a listing needs. Add a sentence on {name}'s temperament, health, home needs or age or size." in empty and state(page)['pending'] == 20, empty)
+    listed, dotted, story = hand_in(f'{name} {WORDS}'), hand_in(f'{name} {DOTTED}'), hand_in(STORY)
+    check('rewrite: the name and 34 dictionary words are refused, with or without full stops', all('Write at least 3 full sentences' in t for t in (listed, dotted)) and state(page)['pending'] == 20, f'{listed} | {dotted}')
+    check('rewrite: an unrelated story that has "dog" and "cat" in it is refused', 'It says too little that a listing needs' in story and state(page)['pending'] == 20, story)
+    breathless = hand_in(good_text(name).replace('. ', ', '))
+    small = hand_in(f'{name} the of and calm. Is home he old was for. A in vet she garden it with. Has small to they healthy on at be. The and of a in that have it for not on with he as you do at.')
+    check('rewrite: one breathless line, and small words in no order, are not sentences', 'Write at least 3 full sentences' in breathless and 'reads like a list of words' in small
+          and state(page)['pending'] == 20, f'{breathless} | {small}')
+    honest = page.inner_text('#q-rewrite')
+    check('rewrite: the card says the device checks the form only and the shelter checks the truth', 'This device can only check the form' in honest
+          and 'Whether it is true is checked by the shelter' in honest and 'temperament, health, home needs, age or size' in honest, honest[-400:])
     page.keyboard.type(' ')
     check('a11y: the invalid mark is taken off as soon as the field is corrected', page.get_attribute('#q-rewrite-text', 'aria-invalid') is None)
     accepted = hand_in(good_text(name))
     praise = page.inner_text('#qmsg')
     check('rewrite: a real description is accepted with a short positive line', accepted == '' and state(page)['pending'] == 40
-          and re.search(rf'Thanks! A text the shelter can use: \d+ words that name {name} and cover character, habits and home', praise), f'{accepted} | {praise}')
+          and re.search(rf'Thanks! A text the shelter can use: \d+ words in 4 sentences that name {name} and cover temperament, health and home needs', praise), f'{accepted} | {praise}')
     stored = page.evaluate('JSON.stringify(localStorage)')
     record = [r for r in page.evaluate(DONE) if r['key'] == f'rewrite:{name}']
     check('rewrite: only a fingerprint and a word count of the text are stored, never the text', len(record) == 1 and re.fullmatch('[01]{128}', record[0]['sign']) and record[0]['words'] > 30
@@ -266,7 +335,23 @@ def exploit_checks(browser):
     check('photo day: the dates offered are the shelter\'s next three Saturdays', dates == ['2026-12-26', '2027-01-02', '2027-01-09'] and 'Saturday' in page.inner_text('#q-days'), dates)
     page.check(f'#q-day-{dates[0]}')
     human_click(page, '[data-mission=photoday]')
+    nameless = page.inner_text('#q-photoday-note'), page.evaluate(FOCUS), page.get_attribute('#q-photoday-name', 'aria-invalid'), state(page)['pending']
+    sign(page, 'photoday', 'Aisha', 'call me')
+    human_click(page, '[data-mission=photoday]')
+    unreachable = page.inner_text('#q-photoday-note'), page.evaluate(FOCUS), state(page)['pending']
+    check('sign-up: a photo day needs a first name and a phone number or an email address', nameless == ('Add your first name, so the shelter knows who to expect.', 'q-photoday-name', 'true', 40)
+          and unreachable == ('Add a phone number or an email address the shelter can use.', 'q-photoday-contact', 40) and unreachable[0] in described(page, 'q-photoday-contact'), f'{nameless} {unreachable}')
+    beside = page.inner_text('#q-photoday-kept')
+    check('sign-up: the note beside the fields says where the name and contact are kept', beside == 'So the shelter can reach you. Kept only in this browser in the demo, removed by Reset demo, never shown elsewhere.'
+          and beside in described(page, 'q-photoday-name'), beside)
+    sign(page, 'photoday', 'Aisha', '012-345 6789')
+    human_click(page, '[data-mission=photoday]')
     signed = state(page)['pending']
+    kept = page.evaluate("({stored: JSON.parse(localStorage.fb_quest_contact), foster: [document.querySelector('#q-foster-name').value, document.querySelector('#q-foster-contact').value],"
+                         " shown: document.querySelector('#quest').innerText + document.querySelector('#toast').textContent,"
+                         " others: Object.entries(localStorage).filter(([key]) => key !== 'fb_quest_contact').map(([, value]) => value).join()})")
+    check('sign-up: name and contact are kept in this browser for the other sign-up, and shown nowhere else', kept['stored'] == {'name': 'Aisha', 'contact': '012-345 6789'}
+          and kept['foster'] == ['Aisha', '012-345 6789'] and 'Aisha' not in kept['shown'] + kept['others'] and '345 6789' not in kept['shown'] + kept['others'], kept)
     human_click(page, '[data-mission=photoday]')
     check('photo day: a sign-up counts once for its date, which then cannot be chosen again', signed == 70 and state(page)['pending'] == 70 and page.is_disabled(f'#q-day-{dates[0]}')
           and 'you are signed up' in page.inner_text('#q-days') and 'signed up for Saturday' in page.evaluate(FEED), f'{signed} {state(page)}')
@@ -281,9 +366,20 @@ def exploit_checks(browser):
     check('a11y: foster errors go to the first field that is wrong, marked invalid and described', missing == ('q-foster-from', 'true', 'Choose the first day.')
           and wrong == ('q-foster-to', 'true', None, 'The last day must be after the first.') and page.evaluate("document.querySelector('#q-foster-from').required && document.querySelector('#q-foster-to').required"),
           f'{missing} {wrong}')
-    page.fill('#q-foster-to', span[1])
+    # A year that no calendar reaches, typed or set by a script: refused, and the limit is shown with its year.
+    far = []
+    for year in ('2036', '9999', '275760'):
+        page.evaluate("([id, value]) => { const field = document.getElementById(id); field.value = value; field.dispatchEvent(new Event('input', {bubbles: true})); }", ['q-foster-to', f'{year}-01-05'])
+        page.fill('#q-foster-from', span[0] if year == '275760' else f'{year}-01-04')   # the field takes 275760 only from a script
+        human_click(page, '[data-mission=foster]')
+        far.append(page.inner_text('#q-foster-note'))
+    limit = page.evaluate("(d => new Date(d.getFullYear() + 1, d.getMonth(), d.getDate()).toLocaleDateString('en-GB', {day: 'numeric', month: 'short', year: 'numeric'}))(new Date())")
+    check('foster: dates in 2036, 9999 or 275760 are refused, and the last day allowed is shown with its year', all(t == f'Choose dates within the next 12 months, up to {limit}.' for t in far)
+          and re.search(r' 2027\.$', far[0]) and state(page)['pending'] == 70 and page.get_attribute('#q-foster-to', 'max') == days_from_now(page, 365)[0], far)
+    page.fill('#q-foster-from', span[0]); page.fill('#q-foster-to', span[1])
     human_click(page, '[data-mission=foster]')
-    check('foster: an offer with sensible dates counts', state(page)['pending'] == 120 and state(page)['today'] == 5, state(page))
+    check('foster: an offer with sensible dates counts, and is shown with its year', state(page)['pending'] == 120 and state(page)['today'] == 5
+          and re.search(r'The shelter has your dates, \d+ Dec 2026 to \d+ Dec 2026\.', page.inner_text('#qmsg')), f"{state(page)} {page.inner_text('#qmsg')}")
     check('a11y: the status nodes are the same nodes after every change', page.evaluate("liveNodes[0] === document.querySelector('#q-live') && liveNodes[1] === document.querySelector('#qmsg') && liveNodes.every(n => n.isConnected && n.getAttribute('role') === 'status')"))
     check('layout: no horizontal overflow at 390 px', page.evaluate('document.documentElement.scrollWidth - innerWidth') <= 0)
 
@@ -306,18 +402,14 @@ def exploit_checks(browser):
     check('rewrite: a new description of the same animal counts the next day', fresh == '' and state(page)['today'] == 1 and state(page)['pending'] == 140, f'{fresh} {state(page)}')
     human_click(page, '[data-mission=photoday]')
     check('photo day: one tap the next day counts nothing', state(page)['today'] == 1 and 'Choose one of the dates first.' in page.inner_text('#q-photoday-note'), page.inner_text('#q-photoday-note'))
-    page.fill('#q-foster-from', span[0]); page.fill('#q-foster-to', span[1])
-    human_click(page, '[data-mission=foster]')
-    same = page.inner_text('#q-foster-note')
-    page.fill('#q-foster-from', span[3]); page.fill('#q-foster-to', span[4])
-    human_click(page, '[data-mission=foster]')
-    overlap = page.inner_text('#q-foster-note')
-    check('foster: the same dates, or dates that overlap an offer already made, are refused with the reason', state(page)['today'] == 1
-          and all(re.search(r'These dates overlap the offer you already made for \d+ \w+ to \d+ \w+\. Choose other dates\.', t) for t in (same, overlap))
-          and page.evaluate(FOCUS) == 'q-foster-from', f'{same} | {overlap}')
-    page.fill('#q-foster-from', span[4]); page.fill('#q-foster-to', span[5])
-    human_click(page, '[data-mission=foster]')
-    check('foster: other dates count', state(page)['today'] == 2 and state(page)['pending'] == 190, state(page))
+    # The tester's exploit: five adjacent one-night offers. One offer is open, so none of them is sent.
+    nights, refused = days_from_now(page, 10, 11, 12, 13, 14, 15), []
+    for first, last in zip(nights, nights[1:]):
+        page.fill('#q-foster-from', first); page.fill('#q-foster-to', last)
+        human_click(page, '[data-mission=foster]')
+        refused.append(page.inner_text('#q-foster-note'))
+    check('foster: with one offer open, five adjacent one-night offers earn nothing, and the reason names the open offer with its year', state(page)['today'] == 1 and state(page)['pending'] == 140
+          and all(re.fullmatch(r'You have an open offer for \d+ Dec 2026 to \d+ Dec 2026\. One offer at a time: the next can be sent once those dates have passed\.', t) for t in refused), refused)
 
     # What the confirmed actions did, in words; nothing the device cannot know.
     waiting = page.evaluate(FEED)
@@ -327,7 +419,7 @@ def exploit_checks(browser):
           and 'in a home instead of a kennel' in feed and 'What it changed' in card, f'{feed} | {card}')
     check('motivation: nothing is claimed before confirmation, and no number of friends is invented', 'fuller description' not in waiting and 'opened your link' not in waiting
           and not re.search(r'\d+ friends|streak|jackpot|lucky|bonus|prize draw', feed + card, re.I), waiting)
-    check('motivation: the paws and the matching money are still exact', '190 paws confirmed' in card and 'RM 14' in page.inner_text('#q-strip') and page.evaluate(FOCUS) == 'q-verify', card)
+    check('motivation: the paws and the matching money are still exact', '140 paws confirmed' in card and 'RM 12' in page.inner_text('#q-strip') and page.evaluate(FOCUS) == 'q-verify', card)
 
     # Touch targets, at the size of a phone.
     small = page.evaluate("""[...document.querySelectorAll('#q-log, #quests, #q-feed, #q-judges')].flatMap(part => [...part.querySelectorAll('button, select, textarea, summary, input:not([type=radio]), label.q-day')])
@@ -375,12 +467,73 @@ def stored_checks(browser):
     page.context.close()
 
 
+def honest_checks(browser):
+    # A browser that refuses to store: the action is not counted, and the card says so instead of "Thanks".
+    page = open_quest(browser)
+    page.check('#q-days input'); sign(page, 'photoday')
+    page.evaluate("void (window.realSet = Storage.prototype.setItem, Storage.prototype.setItem = () => { throw new DOMException('full', 'QuotaExceededError'); })")
+    human_click(page, '[data-mission=photoday]')
+    card, strip, feed = page.inner_text('#qmsg').strip(), page.inner_text('#q-strip'), page.evaluate(FEED)
+    check('storage: when the browser refuses to store, the card says so and promises no paws', card == FULL and 'Thanks' not in card and '+30' not in card, card)
+    check('storage: the counters on screen are what a reload would show', re.search(r'\b0\s*paws waiting', strip) and '0 of 5' in strip and 'Nothing yet' in feed
+          and page.evaluate("document.querySelectorAll('#q-days input:disabled').length") == 0, f'{strip} | {feed}')
+    page.evaluate('void (Storage.prototype.setItem = window.realSet)')
+    page.reload(); page.wait_for_selector('#home-kpi .stat', state='attached'); page.click('nav button[data-tab=quest]'); page.wait_for_selector('#q-days input')
+    same = page.inner_text('#q-strip')
+    page.check('#q-days input'); sign(page, 'photoday')
+    human_click(page, '[data-mission=photoday]')
+    check('storage: after the reload the counters are the same, and the action counts once storing works', re.search(r'\b0\s*paws waiting', same)
+          and state(page).get('pending') == 30 and 'Thanks' in page.inner_text('#qmsg'), f'{same} {state(page)}')
+
+    # Two tabs of the same browser: the second adds to what the first counted, and each shows the sum.
+    other = page.context.new_page()
+    other.add_init_script(CLOCK)
+    other.goto(URL); other.wait_for_selector('#home-kpi .stat'); other.click('nav button[data-tab=quest]'); other.wait_for_selector('#q-days input')
+    span = days_from_now(page, 3, 5)
+    page.check('#q-days input:not(:disabled)')
+    human_click(page, '[data-mission=photoday]')            # the first tab counts a second date after the other tab was opened
+    other.fill('#q-foster-from', span[0]); other.fill('#q-foster-to', span[1])
+    human_click(other, '[data-mission=foster]')
+    page.wait_for_timeout(300)
+    both = state(page), page.inner_text('#q-strip'), other.inner_text('#q-strip'), page.evaluate(FEED)
+    check('tabs: an action in a second tab adds to the first tab\'s paws instead of overwriting them', both[0]['pending'] == 110 and both[0]['today'] == 3
+          and len(page.evaluate(DONE)) == 3, both[0])
+    check('tabs: both tabs show the sum, and the first lists what the second did', all(re.search(r'\b110\s*paws waiting', strip) and '3 of 5' in strip for strip in both[1:3])
+          and 'Weekend foster' in both[3] and other.evaluate("document.querySelectorAll('#q-days input:disabled').length") == 2, both[1:])
+    other.click('#q-verify')
+    page.wait_for_timeout(300)
+    page.check('#q-days input:not(:disabled)')
+    human_click(page, '[data-mission=photoday]')
+    after = state(page)
+    check('tabs: a verification in one tab is kept when the other tab counts the next action', after['confirmed'] == 110 and after['pending'] == 30 and after['pool'] == 6 and after['today'] == 4, after)
+    check('tabs: no JavaScript errors in either tab', not page.errors, page.errors)
+
+    # Reset demo removes the name and the contact with everything else.
+    page.click('footer [data-reset=ask]'); page.click('footer [data-reset=yes]')
+    page.wait_for_selector('#home-kpi .stat', state='attached')
+    check('sign-up: Reset demo removes the name and the contact', page.evaluate("localStorage.fb_quest_contact ?? null") is None)
+    page.context.close()
+
+    # Day three: every animal on the list has been shared. The refusal says so and what is still possible.
+    page = open_quest(browser)
+    page.evaluate("""localStorage.fb_quest_done = JSON.stringify([...document.querySelectorAll('#q-share-pet option')].map((option, i) => ({id: i + 1, key: 'share:' + option.value, day: '2026-12-2' + (2 + (i >> 1)), at: 5})))""")
+    page.reload(); page.wait_for_selector('#home-kpi .stat', state='attached'); page.click('nav button[data-tab=quest]'); page.wait_for_selector('#q-days input')
+    human_click(page, '[data-mission=share]')
+    none = page.inner_text('#q-share-note')
+    check('share: with every animal shared the refusal explains it and offers what is still possible, not "Choose another animal"', 'Choose another animal' not in none
+          and 'You have shared every animal on this list' in none and 'New animals appear here when these go home' in none
+          and 'you can still write a description, sign up for a photo day, offer to foster or choose a cover photo' in none and state(page).get('today', 0) == 0
+          and page.get_attribute('#q-share-pet', 'aria-invalid') is None, none)
+    page.context.close()
+
+
 with sync_playwright() as p:
     chrome = launch(p)
     block('keyboard', keyboard_checks, chrome)
     block('script', script_checks, chrome)
     block('exploits', exploit_checks, chrome)
     block('storage', stored_checks, chrome)
+    block('honest', honest_checks, chrome)
     chrome.close()
 
 finish(results)

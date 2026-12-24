@@ -48,12 +48,13 @@ CLOCK = """(() => {
 })()"""
 QUEST = "JSON.parse(localStorage.fb_quest || '{}')"
 FEED = "document.querySelector('#q-feed-list').innerText"
-LONG_TEXT = ('%s is a calm and gentle girl who loves sitting beside people in the evening, walks nicely on a lead, already knows her name, '
-             'eats well, sleeps through the night and gets along with children, visitors and other quiet pets in a small flat or house.')
+LONG_TEXT = ('%s is a calm and gentle girl who loves sitting beside people in the evening. She walks nicely on a lead and already knows her name. '
+             'She is healthy and the vet has vaccinated her. She gets along with children and visitors in a quiet flat or house.')
+CONTACT = "localStorage.fb_quest_contact = JSON.stringify({name: 'Aisha', contact: 'aisha@example.org'})"   # a volunteer who signed up before
 
 
 def open_page(browser, script=None, **context):
-    ctx = browser.new_context(bypass_csp=True, viewport={'width': 390, 'height': 844}, **context)
+    ctx = browser.new_context(**{'bypass_csp': True, 'viewport': {'width': 390, 'height': 844}, **context})
     page = ctx.new_page()
     page.errors = []
     page.on('pageerror', lambda e: page.errors.append(str(e)))
@@ -180,7 +181,7 @@ def second_checks(browser):
     def hand_in(files):
         page.evaluate("document.querySelector('#second-out').innerHTML = ''")
         page.set_input_files('#second-in', files)
-        page.wait_for_selector('#second-out .second-result', timeout=120000)
+        page.wait_for_selector('#second-out > p:not(.ph-progress, .skipped), #second-out .second-result', timeout=120000)
         return page.inner_text('#second-out')
 
     out = hand_in([CLOSE])
@@ -190,9 +191,16 @@ def second_checks(browser):
     check('second: a hand-in shows how each photo ranks', len(rank) == 2 and 'Put this one first' in rank[0] and 'cat_tail.jpg' in rank[1] and 'current cover' in rank[1], rank)
     check('second: the hand-in is in the feed, waiting for the shelter', f'{name}: cover handed in, waiting for the shelter' in page.evaluate(FEED) and '+40 paws are waiting' in page.inner_text('#qmsg'),
           page.evaluate(FEED))
+    out = hand_in([OTHER, CLOSE])
+    check('second: the same animal a second time that day is not counted, and the old "+40 paws are waiting" card goes', f'a cover for {name} was already handed in from this device today' in out
+          and 'one a day counts for each animal' in out and '+40 paws' not in page.inner_text('#q-log') and page.evaluate(QUEST)['pending'] == 40, out)
+    page.click('#second [data-second="3"]')   # the other cat
     out = hand_in([TAIL, CLOSE])
-    check('second: a failed retry removes the old "+40 paws are waiting" card', 'handed in before' in out and '+40 paws' not in page.inner_text('#q-log') and page.evaluate(QUEST)['pending'] == 40,
-          page.inner_text('#q-log'))
+    check('second: the same photos handed in for another animal are refused', page.inner_text('#second [data-second].on').endswith('· cat') and 'handed in before' in out
+          and page.evaluate(QUEST)['pending'] == 40, out)
+    box = page.evaluate("(r => ({columns: getComputedStyle(r).gridTemplateColumns.split(' ').length, text: r.querySelector('div').getBoundingClientRect().width}))(document.querySelector('.second-result'))")
+    check('second: at 390 px the result is one column, so its text has the width of the card', box['columns'] == 1 and box['text'] > 280, box)
+    check('copy: Second Look is the task of the week', 'TASK OF THE WEEK' in page.inner_text('#second').upper() and 'Mission of the week' not in page.inner_text('#second'))
 
     # The animal is changed while the photos are being scored: the result is not shown for the other animal, nothing is counted.
     page.evaluate("localStorage.removeItem('fb_second')")
@@ -246,6 +254,19 @@ def quest_checks(browser):
     page.wait_for_function(f"{QUEST}.pending === 10")
     clip = page.evaluate('navigator.clipboard.readText()')
     check('quest: Share copies a ready message with the animal and the link, then counts', name in clip and '#sponsor' in clip and f'{name}: message and link copied, waiting for a friend to open the link' in page.evaluate(FEED), clip)
+    check('copy: the share message asks plainly', clip.startswith(f'Meet {name}, ') and 'who may wait a long time for a home. Please share. http' in clip and 'One share can change that' not in clip, clip)
+    # The link of the message opens the Sponsor tab on that animal's card.
+    friend = page.context.new_page()
+    friend.goto(clip[clip.index('http'):])
+    friend.wait_for_selector('#sp-list .pet')
+    friend.wait_for_timeout(300)
+    landed = friend.evaluate("({tab: document.querySelector('nav .on').dataset.tab, card: document.activeElement.matches('#sp-list .pet') && document.activeElement.querySelector('.pet-head b').textContent,"
+                             " seen: (box => box.top >= 0 && box.top < innerHeight)(document.activeElement.getBoundingClientRect())})")
+    check('share: the link opens the Sponsor tab with that animal\'s card in focus and in view', landed == {'tab': 'sponsor', 'card': name, 'seen': True}, landed)
+    friend.close()
+    labels = page.evaluate("({buttons: [...document.querySelectorAll('#quests [data-mission]')].map(b => b.textContent.trim()), titles: [...document.querySelectorAll('#quests b.t')].map(b => b.textContent)})")
+    check('copy: the buttons and titles say what they do', labels['buttons'][1:] == ['Sign up', 'Send description', 'Send the offer'] and 'Write a fuller description' in labels['titles']
+          and "release the sponsor's matching money to the shelter" in page.inner_text('#q-log'), labels)
 
     # Rewrite: too short and a copy are refused on the device; a fuller text is handed in.
     page.fill('#q-rewrite-text', 'Nice dog.')
@@ -271,6 +292,7 @@ def quest_checks(browser):
     human_click(page, '[data-mission=foster]')
     wrong = page.inner_text('#q-foster-note')
     page.fill('#q-foster-to', days[2]); page.select_option('#q-foster-type', 'a cat')
+    page.fill('#q-foster-name', 'Aisha'); page.fill('#q-foster-contact', 'aisha@example.org')
     human_click(page, '[data-mission=foster]')
     check('quest: Foster checks the dates and stays pending for the shelter', 'after the first' in wrong and page.evaluate(QUEST)['pending'] == 80
           and re.search(r'Weekend foster: offer for a cat, .* waiting for the shelter', page.evaluate(FEED)), f'{wrong} | {page.evaluate(FEED)}')
@@ -298,6 +320,32 @@ def quest_checks(browser):
     page.screenshot(path=str(Path(tempfile.gettempdir()) / 'r1_quest.png'), full_page=True)
     page.context.close()
 
+    # A phone: the toast repeats the card while the card is out of view, and goes when the card is seen.
+    page = open_page(browser)
+    tab(page, 'quest')
+    page.wait_for_selector('#q-days input')
+    page.check('#q-days input'); page.fill('#q-photoday-name', 'Aisha'); page.fill('#q-photoday-contact', 'aisha@example.org')
+    human_click(page, '[data-mission=photoday]')
+    shown = page.evaluate("({on: document.querySelector('#toast').classList.contains('on'), toast: document.querySelector('#toast').textContent, card: document.querySelector('#qmsg').innerText.trim()})")
+    page.evaluate("document.querySelector('#qmsg').scrollIntoView({block: 'center', behavior: 'instant'})")
+    page.wait_for_timeout(300)
+    check('toast: shown with the words of the card while the card is off screen, hidden once the card scrolls into view', shown['on'] and shown['toast'] == shown['card'] and 'Thanks' in shown['card']
+          and not page.evaluate("document.querySelector('#toast').classList.contains('on')"), shown)
+    page.context.close()
+
+    # A wide screen: the mission cards are wide enough for their date fields and selects.
+    page = open_page(browser, viewport={'width': 1440, 'height': 900})
+    tab(page, 'quest')
+    page.wait_for_selector('#q-days input')
+    page.select_option('#q-foster-type', 'a dog or a cat')
+    fit = page.evaluate("""({cards: [...document.querySelectorAll('#q-missions .quest')].map(card => Math.round(card.getBoundingClientRect().width)),
+        clipped: [...document.querySelectorAll('#q-missions :is(select, input:not([type=radio]), textarea, button)')].filter(el => el.scrollWidth > el.clientWidth + 1 || el.getBoundingClientRect().width < 120).map(el => el.id || el.textContent),
+        dates: [...document.querySelectorAll('#q-foster-from, #q-foster-to')].map(el => Math.round(el.getBoundingClientRect().width))})""")
+    check('layout: at 1440 px every mission card is at least 18rem wide and no field or select is clipped', min(fit['cards']) >= 288 and fit['clipped'] == [] and min(fit['dates']) >= 125
+          and overflow(page) <= 0, fit)
+    page.screenshot(path=str(Path(tempfile.gettempdir()) / 'r5_quest_1440.png'), full_page=True)
+    page.context.close()
+
     # Web Share: counts when the share sheet completes, not when it is cancelled.
     page = open_page(browser, "navigator.share = data => { window.shared = data; return window.cancelShare ? Promise.reject(new DOMException('cancelled', 'AbortError')) : Promise.resolve(); };")
     tab(page, 'quest')
@@ -316,6 +364,7 @@ def quest_checks(browser):
 def cap_checks(browser):
     # 00:30 on 24 December in Kuala Lumpur is still 23 December in UTC. Five actions were done on the 23rd, local time.
     page = open_page(browser, CLOCK % '2026-12-23T16:30:00Z', timezone_id='Asia/Kuala_Lumpur')
+    page.evaluate(CONTACT)
     page.evaluate("localStorage.fb_quest = JSON.stringify({day: '2026-12-23', today: 5, confirmed: 0, pending: 50, pendingActions: 5, pool: 0, done: ['photoday:Photo day']})")
     page.reload()
     page.wait_for_selector('#home-kpi .stat', state='attached')

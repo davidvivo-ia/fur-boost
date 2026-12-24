@@ -9,13 +9,14 @@
 .q-cap { margin: 0; padding: .6rem .9rem; border-radius: 10px; background: var(--warn-bg); color: var(--warn-ink); font-weight: 600; }
 .q-cap[hidden] { display: none; }
 
-/* Mission cards: a small task each */
+/* Mission cards: a small task each. Wide enough for two date fields side by side and a select with its longest option */
+#q-missions { grid-template-columns: repeat(auto-fill, minmax(min(18rem, 100%), 1fr)); }
 .quest label { margin-top: .2rem; }
 .quest .act { margin-top: .3rem; }
 .quest small { flex: none; }
 .quest textarea { resize: vertical; }
 .q-quote { margin: 0; padding: .5rem .7rem; border-left: 3px solid var(--line); background: var(--surface-2); border-radius: 0 8px 8px 0; font-size: .88rem; overflow-wrap: anywhere; }
-.q-dates { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
+.q-dates, .q-who { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); gap: .6rem; }
 .q-note { margin: 0; color: var(--crit-ink); font-weight: 600; font-size: .9rem; overflow-wrap: anywhere; }
 .q-note:empty { display: none; }
 .q-copy { position: fixed; top: 0; left: -999px; width: 1px; height: 1px; }

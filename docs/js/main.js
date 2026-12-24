@@ -74,6 +74,12 @@ function startScreen(tab, init) {
   }
 }
 
+/** The Sponsor tab's rules paragraph joins the rest of the detail under "Read more", so the first animal is in view on a phone. */
+function foldSponsorRules() {
+  const rules = $('#sp-rules'), more = $('#sponsor .lede details');
+  if (rules && more) more.append(rules);
+}
+
 async function start() {
   hydrateIcons();
   initTheme();
@@ -94,6 +100,7 @@ async function start() {
   startScreen('quest', () => initSecondLook(coverSwap));
   startScreen('quest', () => initQuest(bot));
   startScreen('sponsor', () => initSponsor(model));
+  foldSponsorRules();
   startScreen('impact', () => initImpact(impact, funnel));
   startScreen('about', () => initAbout(model, checks, coverSwap, impact.base_rate));
   startScreen('home', () => renderHomeNumbers(model, impact, funnel));
@@ -105,5 +112,5 @@ async function start() {
 start().catch(error => {
   console.error(error);
   $('#load-error').hidden = false;
-  $('#doc-out').textContent = 'The model could not be loaded.';
+  $('#doc-out').textContent = 'The model did not load. Check your connection and reload.';
 });

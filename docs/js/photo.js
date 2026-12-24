@@ -11,6 +11,7 @@ import {$, esc, icon, plural} from './dom.js';
 
 const SIDE = 224;                      // the model reads a 224 x 224 crop
 const MAX_PHOTOS = 6;
+const FLAT_SHARE = 0.4;                // a picture with more of its area in flat colour than this is a screenshot or a drawing: photos in the tests stay under 0.1, app screenshots are over 0.5
 
 const MODEL_URL = 'model/photo_backbone.onnx';
 const MODEL_BYTES = 23.2e6;            // size of the backbone: what the visitor is told before and during the download
@@ -169,7 +170,9 @@ function toTensor(image) {
 /**
  * Guard, not advice: photos darker, blurrier or smaller than 99% of real listing photos are outside the range
  * where the appeal score means anything, so they are set aside. Brightness and sharpness (variance of the
- * Laplacian) are measured on the same 224-pixel crop, as in the notebook.
+ * Laplacian) are measured on the same 224-pixel crop, as in the notebook. So is a picture that is mostly flat
+ * colour (a pixel is flat when its four neighbours have its grey level): the heads were fitted on photographs and
+ * read a screenshot as confidently as a dog.
  */
 function qualityWarnings(rgba, shorterSide) {
   const n = SIDE * SIDE, grey = new Float32Array(n);
@@ -179,17 +182,19 @@ function qualityWarnings(rgba, shorterSide) {
     brightness += grey[i];
   }
   brightness /= n;
-  let sum = 0, sumSquares = 0, count = 0;
+  let sum = 0, sumSquares = 0, count = 0, flat = 0;
   for (let y = 1; y < SIDE - 1; y++) {
     for (let x = 1; x < SIDE - 1; x++) {
       const i = y * SIDE + x, laplacian = grey[i - 1] + grey[i + 1] + grey[i - SIDE] + grey[i + SIDE] - 4 * grey[i];
       sum += laplacian; sumSquares += laplacian * laplacian; count++;
+      if ([i - 1, i + 1, i - SIDE, i + SIDE].every(j => Math.abs(grey[j] - grey[i]) <= 1)) flat++;
     }
   }
   const sharpness = sumSquares / count - (sum / count) ** 2, limits = appealHead.thr, warnings = [];
   if (brightness < limits.dark) warnings.push('darker than 99% of listing photos');
   if (sharpness < limits.blurry) warnings.push('blurrier than 99% of listing photos');
   if (shorterSide < limits.small) warnings.push('smaller than 99% of listing photos');
+  if (flat > count * FLAT_SHARE) warnings.push('mostly flat colour, like a screenshot or a drawing');
   return warnings;
 }
 
@@ -240,11 +245,12 @@ export const isPhotoFile = file => file.type !== 'image/svg+xml' && !/\.svgz?$/i
 
 /**
  * Shows progress in `box`: a spinner, or a native progress bar while the model downloads, and one line of text. The text
- * is hidden from screen readers there and given to `status` instead, only when it changes, so nothing is read twice.
+ * is hidden from screen readers there. `status` is given the first line of each step only (getting ready, downloading,
+ * starting, scoring), not every megabyte and every photo: four lines at most, so a run with its result is heard in five.
  * @returns {(text: string, fraction?: number) => void} to pass to scorePhotos as `onProgress`
  */
 export function progressView(box, status) {
-  let said;
+  let said, step;
   return (text, fraction) => {
     if (!$('.ph-progress', box)) {
       box.innerHTML = `<p class="wide ph-progress"><span class="spinner" aria-hidden="true"></span><progress max="1" value="0" aria-label="Photo model download" hidden></progress> <span class="ph-progress-text" aria-hidden="true"></span></p>`;
@@ -255,6 +261,9 @@ export function progressView(box, status) {
     if (text === said) return;
     said = text;
     $('.ph-progress-text', box).textContent = `${text}…`;
+    const now = text.split(/[:\d]/)[0];   // "Scoring photo 2 of 3" is the step "Scoring photo "
+    if (now === step) return;
+    step = now;
     status.textContent = text;
   };
 }
@@ -341,7 +350,7 @@ function skippedText(notImages, extra, unread) {
   const parts = [];
   if (notImages) parts.push(`${notImages === 1 ? '1 file is not an image and was' : `${notImages} files are not images and were`} left out.`);
   if (extra) parts.push(`Only the first ${MAX_PHOTOS} photos are scored; ${extra === 1 ? '1 more was' : `${extra} more were`} left out.`);
-  if (unread.length) parts.push(`${unread.join(', ')} could not be opened by this browser and ${unread.length === 1 ? 'was' : 'were'} left out. Save HEIC photos as JPEG or PNG first.`);
+  if (unread.length) parts.push(`${unread.join(', ')} could not be opened by this browser and ${unread.length === 1 ? 'was' : 'were'} left out. Use JPEG or PNG.`);
   return parts.join(' ');
 }
 
@@ -405,16 +414,25 @@ export function initPhotoPicker(onCover, coverSwap) {
     releasePhotos(shown);
     shown = photos;
     starred = null;
+    speciesNote();   // the note went with the old photos: the Species field no longer points at it
   }
 
-  /** A gentle line under the photos when the starred one is clearly the other animal than the Species field says. */
+  /**
+   * A gentle line under the photos when the starred one is clearly the other animal than the Species field says. While it
+   * shows, it describes the Species field, so it is read there too.
+   * @returns {string} the line, or '' when there is nothing to check
+   */
   function speciesNote() {
-    const note = $('.ph-species', out), form = species.value === '1' ? 'dog' : 'cat';
-    if (!note) return;
-    note.hidden = !starred || starred.species === 'unsure' || starred.species === form;
-    note.textContent = note.hidden ? '' : `The starred photo looks like a ${starred.species}, but the form says ${form}. Check the Species field, or that these are this pet's photos.`;
+    const note = $('#ph-species'), form = species.value === '1' ? 'dog' : 'cat', odd = !!note && !!starred && starred.species !== 'unsure' && starred.species !== form;
+    if (odd) species.setAttribute('aria-describedby', note.id); else species.removeAttribute('aria-describedby');
+    if (!note) return '';
+    note.hidden = !odd;
+    note.textContent = odd ? `The starred photo looks like a ${starred.species}, but the form says ${form}. Check the Species field, or that these are this pet's photos.` : '';
+    return note.textContent;
   }
-  species.addEventListener('change', speciesNote);
+  /** Says one line through the status node. The same words as last time are written again, so they are heard again. */
+  const say = text => { status.textContent = ''; status.textContent = text; };
+  species.addEventListener('change', () => { const line = speciesNote(); if (line) say(line); });   // a note that appears is announced, not only shown
 
   drop.insertAdjacentHTML('afterend', '<p class="note" id="ph-size"></p>');
   const sizeNote = async () => { $('#ph-size').textContent = await photoModelNote(); };
@@ -423,8 +441,6 @@ export function initPhotoPicker(onCover, coverSwap) {
   async function run(selection) {
     const token = ++runs, all = [...selection], images = all.filter(isPhotoFile), files = images.slice(0, MAX_PHOTOS), unread = [];
     const left = () => [all.length - images.length, images.length - files.length, unread], skipped = () => skippedNote(...left());
-    /** Says one line through the status node. The same words as last time are written again, so they are heard again. */
-    const say = text => { status.textContent = ''; status.textContent = text; };
     if (!files.length) {
       show(skipped());
       say(skippedText(...left()));
@@ -456,6 +472,8 @@ export function initPhotoPicker(onCover, coverSwap) {
         : !clear ? 'The starred photo and the one you added first score almost the same, so either can lead.'
         : `Put the starred photo first instead of the one you added first: worth about <b>${points.toFixed(1)} points</b> off the chance of a 100-day wait, at no cost.`;
       const measured = swap.long_stay_score;
+      const aside = [scoresDisagree(photos).size ? '<span class="two-scores">Two different scores: appeal is how much people like a picture; the order follows which photo goes with a shorter wait as cover.</span>' : '',
+        lead ? 'The risk estimate above now uses the starred photo.' : ''].filter(Boolean).join(' ');
       show(skipped() + photos.map((p, i) => `<div class="card ph"><img src="${p.image.src}" alt="${esc(p.name)}">
         <span class="badge${p === lead ? ' best' : ''}">${p === lead ? `${icon('star')} ${photos.length > 1 ? 'Lead with this one' : 'Cover photo'}` : `#${i + 1}`}</span>
         ${added.length > 1 && lead ? `<p>${p === added[0] ? '<b>Added first.</b> ' : ''}${STANDING[coverStanding(p, lead)]}</p>` : ''}
@@ -463,17 +481,15 @@ export function initPhotoPicker(onCover, coverSwap) {
         <div class="meter${p.warnings.length ? ' ctx' : ''}" role="img" aria-label="Higher than ${p.percentile}% of listing photos" style="margin:0 .3rem .5rem"><i style="width:${p.percentile}%"></i></div>
         ${p.warnings.length ? `<p class="warn">${icon('alert')} ${p.warnings.map(esc).join('; ')}. Score not reliable.</p>` : ''}
         ${p.sameAs ? `<p class="same">${icon('copy')} Almost the same picture as ${label(p.sameAs)}. A different angle or place tells adopters more.</p>` : ''}</div>`).join('') +
-        `<p class="wide swap-advice">${advice}</p>
-        <p class="note wide ph-species" hidden></p>
-        ${scoresDisagree(photos).size ? '<p class="note wide two-scores">Two different scores: appeal is how much people like a picture; the order here follows which photo goes with a shorter wait when it leads.</p>' : ''}
-        ${lead ? '<p class="note wide">The risk estimate above now reads the starred photo as the cover.</p>' : ''}
+        `<div class="wide ph-notes"><p class="swap-advice">${advice}</p>
+        <p class="note ph-species" id="ph-species" hidden></p>
+        ${aside ? `<p class="note">${aside}</p>` : ''}</div>
         <details class="wide ph-how"><summary>How this is scored</summary>
           <p class="note">Each photo gets a cover score: the long-stay score of a listing that leads with it. Photos are ordered by it, and gaps are counted in standard deviations (SD) of the cover scores of real listings. Under ${CLEAR_GAP} SD two photos are a tie. Moving a better photo to the front is worth ${measured.three_plus.cover_minus_second.points.toFixed(1)} points per SD, counted up to ${measured.short_quantiles_sd[90].toFixed(1)} SD. ${swapSource()}</p>
           ${lead && added.length > 1 ? `<ul class="note">${photos.filter(p => p !== lead && !p.warnings.length).map(p => `<li>${esc(p.name)}: ${behind(p, lead).toFixed(1)} SD behind the starred photo</li>`).join('')}</ul>` : ''}
           <p class="note">${esc(appealHead.note)}</p></details>`, added);
       starred = lead;
-      speciesNote();
-      say([resultLine(added, {lead, current, clear}), skippedText(...left()), $('.ph-species', out).textContent].filter(Boolean).join(' '));
+      say([resultLine(added, {lead, current, clear}), skippedText(...left()), speciesNote()].filter(Boolean).join(' '));
       onCover(lead ? {risk: lead.risk, name: lead.name} : null);
     } catch (error) {
       if (token !== runs) return;

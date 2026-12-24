@@ -212,18 +212,17 @@ def photos(browser):
     check('picker: a file that is not an image is announced once, with the focus on the file field',
           heard(page, 'ph') == ['1 file is not an image and was left out.'] and page.evaluate(ACTIVE) == '#ph-in', f"{heard(page, 'ph')} {page.evaluate(ACTIVE)}")
 
-    # Three photos: the model downloads (announced at 25% steps), each photo is scored, one line gives the result.
+    # Three photos: the model downloads, the photos are scored, one line gives the result. Each step is announced once: five lines in all.
     before = len(heard(page, 'ph'))
     page.set_input_files('#ph-in', PHOTOS)
     wait(page, "document.querySelectorAll('#ph-out .ph').length === 3")
     page.wait_for_timeout(300)
     said = heard(page, 'ph')[before:]
     downloads = [int(re.match(r'Downloading the photo model: (\d+) of 23 MB$', line).group(1)) for line in said if line.startswith('Downloading')]
-    check('picker: the download is announced at 25% steps: at most five lines, each further than the last, ending on 23 of 23 MB',
-          2 <= len(downloads) <= 5 and downloads == sorted(set(downloads)) and downloads[-1] == 23, said)
-    steps = ['Getting ready on your device', 'Starting the photo model', 'Scoring photo 1 of 3', 'Scoring photo 2 of 3', 'Scoring photo 3 of 3']
-    check('picker: getting ready, starting and each photo being scored are announced once, in order',
-          [line for line in said if not line.startswith('Downloading')][:-1] == steps and len(PHOTOS) == 3, said)
+    check('picker: the download is announced once, when it starts, not at every step of the bar', len(downloads) == 1 and downloads[0] < 12, said)
+    steps = ['Getting ready on your device', 'Starting the photo model', 'Scoring photo 1 of 3']
+    check('picker: getting ready, starting and scoring are announced once, in order, and the whole run in at most five lines',
+          [line for line in said if not line.startswith('Downloading')][:-1] == steps and len(PHOTOS) == 3 and len(said) <= 5, said)
     lead = page.evaluate("document.querySelector('#ph-out .ph:has(.badge.best) img').alt")
     number = [os.path.basename(path) for path in PHOTOS].index(lead) + 1
     result = said[-1]
@@ -246,7 +245,7 @@ def photos(browser):
     page.set_input_files('#ph-in', [broken])
     wait(page, "document.querySelector('#ph-out').textContent.includes('Could not score any')")
     said = heard(page, 'ph')[before:]
-    check('picker: a photo that cannot be opened is announced once, by name', said[-1] == 'No photo could be scored. broken.jpg could not be opened by this browser and was left out. Save HEIC photos as JPEG or PNG first.'
+    check('picker: a photo that cannot be opened is announced once, by name', said[-1] == 'No photo could be scored. broken.jpg could not be opened by this browser and was left out. Use JPEG or PNG.'
           and said.count(said[-1]) == 1 and page.evaluate(ACTIVE) == '#ph-in', said)
     check('picker: no script error', not page.errors, page.errors)
     page.context.close()

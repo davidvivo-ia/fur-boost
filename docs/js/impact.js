@@ -10,7 +10,6 @@ import {$, fieldNumber, fmt, plural, settleNumberFields} from './dom.js';
 import {lineChart} from './charts.js';
 import {loadHeadline} from './home.js';
 
-const BOOST_RM = 60;           // price of one boost in the funds calculator
 // Payment rails: what the shelter loses on each gift. FPX is a flat RM 1; a QR payment is 0.5% of the gift
 // (Touch 'n Go eWallet merchant rate from 1 January 2027); with a partner brand paying the fees nothing is lost.
 const RAILS = {
@@ -80,8 +79,9 @@ function renderImpact() {
       <div class="stat"><b>${fmt(withModel * success * daysSaved)}</b><span>shelter days saved</span><small>${fmt(atRandom * success * daysSaved)} when picked at random</small></div>
     </div>
     <p class="note" id="imp-ev">${evidence.note ?? 'The stricter tests could not be loaded. This is the first published run, with folds that split linked accounts and no fixed seed.'}</p>
-    <details><summary>See the numbers as a table</summary><div class="scroll"><table><caption class="sr">Random choice against the Fur Boost ranking</caption><tr><th scope="col">Who gets the boosts</th><th scope="col" class="num">Long-stayers reached</th><th scope="col" class="num">Extra adoptions</th><th scope="col" class="num">Shelter days saved</th><th scope="col" class="num">Care cost saved</th></tr>${tableRow('Random choice', atRandom)}${tableRow('Fur Boost ranking', withModel)}</table></div></details>`;
+    <details><summary>See the numbers as a table</summary><div class="scroll" tabindex="0" role="region" aria-label="Random choice against the Fur Boost ranking, table"><table><caption class="sr">Random choice against the Fur Boost ranking</caption><tr><th scope="col">Who gets the boosts</th><th scope="col" class="num">Long-stayers reached</th><th scope="col" class="num">Extra adoptions</th><th scope="col" class="num">Shelter days saved</th><th scope="col" class="num">Care cost saved</th></tr>${tableRow('Random choice', atRandom)}${tableRow('Fur Boost ranking', withModel)}</table></div></details>`;
   renderGainChart(budget);
+  return `${plural(boosts, 'boost')}: ${withModel.toFixed(1)} long-stayers reached with the ranking, ${atRandom.toFixed(1)} at random.`;
 }
 
 /** The measured curve behind the calculator: long-stayers reached at every budget, against two simpler rules. */
@@ -105,6 +105,7 @@ function renderGainChart(budget) {
 
 function renderFunds() {
   const form = $('#fun');
+  const boostCost = fieldNumber($('#imp').k);   // the price of one boost is the one typed in the first calculator
   const sponsorRate = +form.c.value / 100, gift = fieldNumber(form.g), questRate = +form.v.value / 100, match = fieldNumber(form.m);
   $('#fun-c').textContent = `${(sponsorRate * 100).toFixed(1)}%`;
   $('#fun-v').textContent = pct(questRate);
@@ -118,7 +119,7 @@ function renderFunds() {
 
   $('#fun-out').innerHTML = `<span class="eyebrow">Reaches shelters each month</span>
     <div class="hero-num">RM ${fmt(net)}</div>
-    <p>That funds about <b>${plural(Math.round(net / BOOST_RM), 'boost')}</b> of RM ${BOOST_RM}.</p>
+    <p>That funds about <b>${plural(Math.round(net / boostCost), 'boost')}</b> of RM ${fmt(boostCost)}.</p>
     <p class="note" id="fun-point">${Math.round(net) === overview ? 'The same figure as on the Overview.'
       : `This is the calculator's value for exactly these inputs. The Overview shows RM ${fmt(overview)}: the median of the simulated months below, where each input is uncertain.`}</p>
     <table><caption class="sr">Where the monthly total comes from</caption><tr><td>Sponsor gifts (${donors.toFixed(0)} donors)</td><td class="num">RM ${fmt(gifts)}</td></tr>
@@ -132,6 +133,7 @@ function renderFunds() {
     <p class="note" id="fun-rail">${form.r.value === 'covered'
       ? `<b>Every ringgit of a gift reaches the animal.</b> Covering the fees of these ${donors.toFixed(0)} gifts costs the partner about RM ${fmt(RAILS.fpx.fee(gifts, donors))} a month by FPX or RM ${fmt(RAILS.qr.fee(gifts))} by QR. In a field experiment with 40,000 letters, telling donors that the costs were already paid raised the share who gave from 3.4% to 8.6% (Gneezy, Keenan and Gneezy, Science 2014). That lift is not counted here.`
       : `A gift of RM ${gift} loses <b>${lost.toFixed(1)}%</b> to this payment fee. ${form.r.value === 'fpx' ? 'Small gifts suffer most from a flat fee: try the QR rail.' : 'Approved NGOs and small merchants are often waived even this.'}`}</p>`;
+  return `RM ${fmt(net)} reaches shelters each month, about ${plural(Math.round(net / boostCost), 'boost')}.`;
 }
 
 /** A replay on held-out data: one animal in five gets a boost in every shelter, chosen by five different rules. */
@@ -147,14 +149,36 @@ function renderAllocation() {
     'The rest is not lost, it helps an animal that would have found a home anyway.';
 }
 
+/**
+ * A writer for a role=status line that speaks at most once a second: the first change at once, then the latest
+ * text when the second is over, so dragging a slider is heard as one result and not as every step.
+ */
+function sayAtMostOncePerSecond(status) {
+  let timer = 0, last = 0, pending = '';
+  const write = () => {
+    timer = 0;
+    last = Date.now();
+    if (status.textContent !== pending) status.textContent = pending;
+  };
+  return text => {
+    pending = text;
+    if (!timer) timer = setTimeout(write, Math.max(0, 1000 - (Date.now() - last)));
+  };
+}
+
 /** @param {object} impactData parsed model/impact.json  @param {object} funnelData parsed model/funnel.json */
 export function initImpact(impactData, funnelData) {
   impact = impactData;
   funnel = funnelData;
   $('#imp-n').textContent = `${fmt(impact.shelters)} shelters, ${fmt(impact.pets)} pets`;
   $('#imp-np').textContent = `With no photos the 20% budget still reaches ${impact.within_shelter_lift_20_no_photo.toFixed(2)}× more than random choice (first published run).`;
-  $('#imp').addEventListener('input', renderImpact);
-  $('#fun').addEventListener('input', renderFunds);
+  // The result cards are not live regions: a slider would re-read a whole card at every step. One short line is said instead.
+  const sayImpact = sayAtMostOncePerSecond($('#imp-status')), sayFunds = sayAtMostOncePerSecond($('#fun-status'));
+  $('#imp').addEventListener('input', e => {
+    sayImpact(renderImpact());
+    if (e.target.name === 'k') renderFunds();   // the funds calculator counts boosts at this price
+  });
+  $('#fun').addEventListener('input', () => sayFunds(renderFunds()));
   settleNumberFields($('#imp'));
   settleNumberFields($('#fun'));
   renderFunds();
