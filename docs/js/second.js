@@ -12,6 +12,10 @@
  * handed in before on this device. One hand-in a day counts for each animal. The device cannot tell whether it is the
  * right animal, so the paws still wait for the shelter, like every other action.
  *
+ * The card opens on the animal most at risk, which is often a dog. Until the volunteer chooses an animal, that is only a
+ * proposal: photos that clearly show the other species are handed in for the animal of that species most at risk, and the
+ * result says so. An animal the volunteer chose is never changed.
+ *
  * The demo animals are made up, so there are no listing photos to show: the volunteer asks the shelter for them or takes new ones.
  */
 import {$, $$, ageText, esc, icon, store} from './dom.js';
@@ -26,6 +30,7 @@ const OFFERED = 4;          // animals a volunteer can choose between
 const MAX_PHOTOS = 6;
 
 let swap, pet = null, offered = [];
+let picked = false;         // the volunteer chose the animal on the card; false while it is only the one proposed
 let runs = 0;               // only the latest hand-in renders
 let shown = [];             // the photos whose thumbnails are on the card
 
@@ -43,7 +48,7 @@ export function setSecondLookPets(waiting) {
   offered = [1, 2].flatMap(type => eligible.filter(p => p.Type === type).slice(0, OFFERED / 2)).sort((a, b) => b.risk - a.risk);
   const picks = $$('[data-second]', $('#second')).map(button => button.textContent).join();
   const changed = !offered.includes(pet) || picks !== offered.map(pickLabel).join();
-  if (!offered.includes(pet)) pet = offered[0] ?? null;
+  if (!offered.includes(pet)) { pet = offered[0] ?? null; picked = false; }
   if (changed || !$('#second').innerHTML) render();   // an unchanged card keeps the result it is showing
   setQuestPets([...waiting].sort((a, b) => b.risk - a.risk).slice(0, OFFERED));   // the other missions are for the animals most at risk
 }
@@ -70,14 +75,14 @@ function render(result = '', photos = []) {
   if (!pet) return;
   photoModelNote().then(text => { const note = $('#second-size'); if (note) note.textContent = text; });
   $('#second-in').addEventListener('change', e => check([...e.target.files]));
-  for (const button of $$('[data-second]', $('#second'))) button.onclick = () => { pet = offered[+button.dataset.second]; runs++; render(); };
+  for (const button of $$('[data-second]', $('#second'))) button.onclick = () => { pet = offered[+button.dataset.second]; picked = true; runs++; render(); };
 }
 
 function mission(result) {
   const measured = swap.long_stay_score, name = esc(pet.name);
   return `<div class="second-head">${portrait(pet, 'banner')}
     <div><span class="eyebrow">Task of the week · +${PAWS} paws</span><h3>Second Look: choose ${name}'s cover photo</h3>
-    <p>${name} is a ${pet.Type === 1 ? 'dog' : 'cat'} of ${ageText(pet.Age)} with a <b>${Math.round(pet.risk * 100)}%</b> chance of waiting more than 100 days, and a listing with ${pet.photos} photos.
+    <p>${name} is a ${speciesOf(pet)} of ${ageText(pet.Age)} with a <b>${Math.round(pet.risk * 100)}%</b> chance of waiting more than 100 days, and a listing with ${pet.photos} photos.
     On real listings the cover's score predicts the wait better than the second photo's, and only ${Math.round(100 * measured.cover_is_own_best_share)}% lead with the animal's best-scoring one.</p>
     <div class="second-pick" role="group" aria-label="Animals most at risk with photos to choose from">${offered.map((p, i) =>
       `<button class="ghost${p === pet ? ' on' : ''}" data-second="${i}" aria-pressed="${p === pet}">${esc(pickLabel(p))}</button>`).join('')}</div></div></div>
@@ -115,7 +120,8 @@ async function check(all) {
     return render(`<p>Not counted: a cover for ${esc(pet.name)} was already handed in from this device today, and one a day counts for each animal. Choose another animal, or come back tomorrow.</p>`);
   }
   // The animal is fixed before the wait: a result for an animal the volunteer has left, or for an older selection, is dropped.
-  const token = ++runs, target = pet, unread = [], wanted = () => token === runs && pet === target;
+  const token = ++runs, unread = [], wanted = () => token === runs && pet === target;
+  let target = pet;
   let box, view;   // the card can be redrawn while photos are scored (an animal went home): progress follows the box that is on the page
   const progress = (text, fraction) => {
     if (!wanted() || !$('#second-out')) return;
@@ -143,7 +149,12 @@ async function check(all) {
   // The species head answers only when it is clear, and a hand-in passes only when most of its photos are clearly the
   // right animal. Photos it cannot place (several animals, people, no head on this device) are not counted here: the
   // shelter, which sees the animal, can still take them in person.
-  const kind = speciesOf(target), other = kind === 'dog' ? 'cat' : 'dog', count = species => judged.filter(p => p.species === species).length;
+  const count = species => judged.filter(p => p.species === species).length, most = ['dog', 'cat'].find(species => count(species) > judged.length / 2);
+  // The proposed animal is of the other species than the photos: the photos decide, as long as the volunteer has not chosen.
+  const match = !picked && most && most !== speciesOf(target) && offered.find(p => speciesOf(p) === most && !checkedToday(p.name));
+  if (match) pet = target = match;
+  const moved = match ? `<p>These look like ${most} photos, so they were checked for ${esc(target.name)}, the ${most} most at risk on this list. For another animal, choose it above and add the photos again.</p>` : '';
+  const kind = speciesOf(target), other = kind === 'dog' ? 'cat' : 'dog';
   const tests = [
     {good: judged.length >= 2, pass: 'At least two photos can be judged',
       fail: `At least two judgeable photos are needed: ${aside.length ? `${aside.join(', ')} ${aside.length === 1 ? 'was' : 'were'} set aside` : 'one photo gives nothing to choose from'}`},
@@ -163,7 +174,7 @@ async function check(all) {
         : `Add shots that show ${esc(target.name)} alone, close and well lit.`)
       : photos.length < 2 ? `Add at least one more photo of ${esc(target.name)}: the mission is to choose between them.`
       : 'Add shots with the face visible, good light and the animal filling the frame.';
-    return render(`${left}<div class="second-result"><img src="${photos[0].image.src}" alt="${esc(photos[0].name)}"><div>${list}
+    return render(`${left}${moved}<div class="second-result"><img src="${photos[0].image.src}" alt="${esc(photos[0].name)}"><div>${list}
       <p>Not counted. ${next}</p></div></div>`, photos);
   }
   const {lead, current, points, clear} = coverAdvice(photos);
@@ -174,7 +185,7 @@ async function check(all) {
     : lead === current ? `The current cover is already ${esc(target.name)}'s best-scoring photo. Keep it.`
     : !clear ? `<b>${esc(lead.name)}</b> and the current cover score almost the same. Either can lead.`
     : `Lead with <b>${esc(lead.name)}</b>: about <b>${points.toFixed(1)} points</b> off ${esc(target.name)}'s chance of a 100-day wait, at no cost.`;
-  render(`${left}<div class="second-result"><img src="${lead.image.src}" alt="${esc(lead.name)}"><div>${list}
+  render(`${left}${moved}<div class="second-result"><img src="${lead.image.src}" alt="${esc(lead.name)}"><div>${list}
     <p>${verdict} ${credited ? 'Sent to the shelter for a last look.' : `No paws for this one: ${capReached() ? CAP_TEXT : STORAGE_TEXT}`}</p>
     <p class="note">${swapSource()}</p></div></div>${ranking(photos, lead, current)}`, photos);
 }

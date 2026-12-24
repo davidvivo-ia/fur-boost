@@ -19,6 +19,10 @@
 .q-dates, .q-who { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); gap: .6rem; }
 .q-note { margin: 0; color: var(--crit-ink); font-weight: 600; font-size: .9rem; overflow-wrap: anywhere; }
 .q-note:empty { display: none; }
+.q-field { display: flex; flex-direction: column; gap: .25rem; min-width: 0; }
+.q-facts { font-size: .88rem; }
+.q-facts li span { font-weight: 600; }
+.q-facts ul { margin: .2rem 0 0; padding-left: 1.1rem; display: grid; gap: .15rem; }
 .q-copy { position: fixed; top: 0; left: -999px; width: 1px; height: 1px; }
 
 /* What happened next, and the folded section for judges */
@@ -27,7 +31,6 @@
 .q-feed li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .5rem; align-items: start; font-size: .95rem; overflow-wrap: anywhere; }
 .q-feed .ic { margin-top: .2rem; color: var(--ink-2); }
 .q-feed .confirmed .ic { color: var(--good-ink); }
-.q-feed .void { color: var(--ink-2); }
 .q-feed .none { display: block; color: var(--ink-2); }
 #q-judges > summary { font-size: 1rem; min-height: 44px; display: flex; align-items: center; }
 #q-judges #q-test { margin-top: 1rem; }

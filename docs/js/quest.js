@@ -1,9 +1,10 @@
 /**
  * Paw Quest: small community actions that earn "paws" and release money from a corporate matching pool.
  * Each mission is a small task that this device can check where that is possible (a share that completed, a text that
- * reads like a description, a foster offer with real dates); a mission it cannot check says so. Three layers keep rewards honest:
- *   1. a behaviour check (logistic model on click timing and pointer movement, train/botfilter.py; a floor on how fast a
- *      task can be handed in from the keyboard);
+ * is not empty, a word list or a copy, a foster offer with real dates); a mission it cannot check says so. An honest hand-in
+ * is never refused for its style: every action is only pending until the shelter accepts it. Three layers keep rewards honest:
+ *   1. a timing check (presses that follow each other faster than a person can go from task to task are paused; where a
+ *      button was pressed is not read, because touch screens, switch access and voice control press the exact centre);
  *   2. a daily cap per device, by the local date and re-checked on every action;
  *   3. pay-out only after the action is verified (a friend opens the link, the shelter confirms).
  * Everything is simulated in this demo. The state lives in this browser's storage: it is read again before every check and
@@ -21,25 +22,21 @@ const MISSIONS = {
 };
 const DAILY_CAP = 5;       // actions per device per day
 const MATCH_RM = 2;        // RM released from the matching pool per verified action
-const WINDOW = 6;          // the behaviour check reads the last six clicks
+const WINDOW = 6;          // the timing check reads the last six presses
 const MIN_CLICKS = 4;      // and needs at least four to say anything
-const BURST_GAPS = 4;      // a click belongs to the burst before it when it follows within this many typical gaps
-const KEY_GAP_MS = 600;    // keyboard presses typically closer together than this cannot be a person going from task to task
+const FAST_GAP_MS = 300;   // presses typically closer together than this cannot be a person going from task to task
 const MIN_TASK_MS = 3000;  // a task handed in from the keyboard sooner than this after its fields were first touched, or after the last action that counted, was not done by a person
-const PAUSE_S = 10;        // after a pause nothing counts for this long, so the rest of a burst earns nothing either
+const PAUSE_S = 10;        // after a pause nothing counts for this long
 const SHARES_A_DAY = 2;
 const SHARE_GAP_S = 20;    // a share that follows another sooner than this was not sent to anyone
 const PHOTO_DAYS = 3;      // coming photo days offered for sign-up
-const MIN_WORDS = 30;      // a rewritten description shorter than this is not handed in
-const MIN_KNOWN = 0.6;     // share of its words that must be plain English
-const MIN_KNOWN_DISTINCT = 15;
-const MIN_SENTENCES = 3;   // sentences with a verb and a small word, the least that reads as a description
-const SENTENCE_WORDS = [4, 28];   // mean words per sentence: below it is a list of fragments, above it one breathless line
-const SMALL_SHARE = [0.25, 0.65]; // share of small words ("the", "is", "and") in written English; a list of nouns has fewer
-const MAX_ONCE = 0.85;     // share of the words that are used only once; sentences repeat their small words, a word list does not
-const MIN_TRAITS = 2;      // of temperament, health, home needs, age or size: what a listing has to say
-const SIGN_BITS = 128;     // size of a text's fingerprint
-const NEAR_COPY_BITS = 32; // two fingerprints that differ in at most this many bits are the same text, lightly edited
+const MIN_WORDS = 15;      // a description shorter than this adds too little to hand in
+const MIN_DISTINCT = 0.4;  // share of the words that must differ: below it the same few words come back again and again
+const MAX_NONWORDS = 0.5;  // share of the words that may be neither known nor shaped like a word; names, Malay and typos stay far below it
+const MIN_SMALL = 0.1;     // share of small words ("the", "is", "dan", "yang") below which a text is a list of words
+const LIST_TRAITS = 4;     // a list of words is still a listing when it holds this many different listing words ("Dewormed, vaccinated, spayed, calm.")
+const MIN_NEW_WORDS = 8;   // different words a text must add to the current one
+const COPY_SHARE = 0.8;    // share of an earlier hand-in's words found again (or of this text's words found in it) that makes a copy
 const MAX_NIGHTS = 14;     // a foster offer longer than this is not a weekend any more
 const MAX_AHEAD_MONTHS = 12;   // a foster offer further ahead than this cannot be planned by the shelter
 const FEED_KEPT = 12;      // actions remembered for the "What happened next" list
@@ -48,18 +45,22 @@ const LOG_KEPT = 200;      // hand-ins remembered, so the same one is not counte
 const DAY_MS = 86400000;
 
 /**
- * What a listing has to say about a shelter animal. A handed-in text must make a statement on at least MIN_TRAITS of
- * these, and the feedback names the ones that are missing. Words are in base form (endings are taken off before the lookup).
+ * What a listing says about a shelter animal, in English and Malay. The words are in base form (English endings are taken
+ * off before the lookup). They are used to tell a terse listing from a list of dictionary words, and to say in the thanks
+ * what a text covers. No text is refused for leaving a trait out.
  */
 const TRAITS = {
   temperament: new Set(('calm gentle playful shy friendly quiet curious loving sweet brave clever smart loyal affectionate energetic lively timid nervous'
     + ' confident cuddly patient independent cheerful happy relaxed active social trusting bold cautious easygoing soft kind mild lazy silly funny'
-    + ' stubborn sensitive obedient alert character nature temper').split(' ')),
-  health: new Set('health healthy vet vaccinate vaccination neuter spay deworm sterilise sterilize microchip medical medicine treatment injury ill sick blind deaf diet allergy'.split(' ')),
-  'home needs': new Set('home house flat apartment garden yard family child children kid couple visitor alone indoors outdoors balcony household retired'.split(' ')),
-  'age or size': new Set('old young age puppy kitten adult senior small medium large big tiny size kilo kg grown'.split(' ')),
+    + ' stubborn sensitive obedient alert character nature temper goofy cheeky chatty fearful anxious greedy'
+    + ' manja jinak mesra pemalu penyayang aktif tenang garang penakut lincah bijak nakal peramah periang setia').split(' ')),
+  health: new Set(('health healthy vet vaccinate vaccination neuter spay deworm sterilise sterilize microchip medical medicine medication treatment injury ill'
+    + ' sick blind deaf diet allergy castrate desex chip vaksin divaksin dimandulkan mandul kembiri dikembiri cacing sihat sakit ubat rawatan klinik buta pekak cedera').split(' ')),
+  'home needs': new Set(('home house flat apartment garden yard family child children kid couple visitor alone indoors outdoors balcony household retired'
+    + ' condo landed gate toddler adult rumah keluarga taman kanak budak halaman pangsapuri kondo').split(' ')),
+  'age or size': new Set('old young age year month puppy kitten senior small medium large big tiny size kilo kg grown umur tahun bulan kecil besar sederhana tua muda dewasa'.split(' ')),
 };
-/** Plain English a volunteer is likely to use, in base form (endings are taken off before the lookup). Keyboard mash is not in it. */
+/** Plain English a volunteer is likely to use, in base form (endings are taken off before the lookup). */
 const COMMON = new Set(('the be to of and a in that have i it for not on with he as you do at this but his by from they we say her she or an will my one'
   + ' all would there their what so up out if about who get which go me when make can like time no just him know take into year your good some could'
   + ' them see other than then now look only come its over think also back after use two how our work first well way even new want because any these'
@@ -74,40 +75,76 @@ const COMMON = new Set(('the be to of and a in that have i it for not on with he
   + ' warm cold sound noise loud stranger man men woman women friend human gets got goes went came made took gave knew saw felt kept left met ran sat'
   + ' slept ate lost born life world heart side end part three four five six seven eight nine ten walk play eat sleep sit run fetch purr bark chase'
   + ' nap cuddle greet wait follow climb jump lead leash toy ball treat food bowl litter tray train brush groom bath morning evening night lap sofa'
-  + ' bed window habit routine owner company pet space people person someone weigh suit').split(' '));
-/** The small words that hold English sentences together. */
+  + ' bed window habit routine owner company pet space people person someone weigh suit should must those fine total fully house toilet staff kennel'
+  + ' volunteer everywhere everything belly rub scratch handsome beautiful pretty lovely adore dislike watch join ideal ideally suitable thrive settle'
+  + ' pace trust quickly slowly once nicely afternoon energy plenty secure property rather share motivated command know roughly approximately mixed').split(' '));
+/** Plain Malay a volunteer is likely to use. */
+const MALAY = new Set(('yang dan di ke dari untuk dengan ini itu dia saya kami kita mereka anda awak sangat amat sudah telah belum akan sedang masih juga atau'
+  + ' tetapi tapi kerana sebab jika kalau bila apabila semasa selepas sebelum pada dalam luar atas bawah tidak tak bukan ada ialah adalah seekor ekor kucing'
+  + ' anjing haiwan suka gemar bermain main makan minum tidur duduk lari jalan berjalan lebih kurang satu dua tiga empat lima enam tujuh lapan sembilan sepuluh'
+  + ' sesuai mempunyai punya boleh perlu perlukan memerlukan mahu hendak sila hubungi tolong terima kasih bola orang lain baru baharu lama cepat selalu kadang'
+  + ' sering setiap hari minggu pagi petang malam jantan betina bulu warna hitam putih oren kelabu coklat mata kaki badan cantik comel baik manis sayang jaga'
+  + ' menjaga dijaga diselamatkan selamat jumpa dijumpai ditemui tepi longkang kedai pasar dilatih terlatih tandas pasir manusia tuan pemilik mencari cari'
+  + ' harap semoga dapat mendapat diberi beri memberi peluang hidup bersama sama semua lagi sahaja saja pun lah nya banyak sedikit agak cukup paling sekali'
+  + ' betul memang kepada daripada oleh serta seperti macam tinggal tempat kawan berkawan rakan bayi anak rumah diam senyap takut bising dukung peluk belai'
+  + ' doktor pergi datang balik bawa membawa lihat tengok tahu kenal nama umur berumur kira').split(' '));
+/** The small words that hold sentences together, in English and Malay. A list of dictionary words has almost none. */
 const SMALL = new Set(('the a an and or but of to in on at for with from by as is are was were be been am has have had do does did will would can could'
   + ' should must not no he she it they him her his its their this that these those who which when where while if so very also too than then there'
-  + ' here i you we me my our your').split(' '));
-/** Words that make a sentence say something: the common verbs of a description, in base form, and the irregular forms. */
-const VERBS = new Set(('is are was were am be been has have had can will would could should must does do did love like enjoy need want prefer walk play'
-  + ' eat sleep sit run fetch purr bark chase nap cuddle greet wait follow climb jump get go come know live stay keep make take give feel seem become'
-  + ' learn look see find help start bring show meet weigh suit gets got goes went came made took gave knew saw felt kept met ran sat slept ate').split(' '));
-/** How a sentence refers to the animal without its name. */
-const PRONOUNS = ['he', 'she', 'it', 'they', 'him', 'her', 'his', 'its', 'their'];
-const SPECIES_WORDS = {dog: ['dog', 'puppy', 'pup'], cat: ['cat', 'kitten', 'kitty']};
+  + ' here i you we me my our your yang dan di ke dari untuk dengan ini itu dia saya kami kita mereka sangat sudah telah akan juga atau tetapi tapi kerana'
+  + ' jika kalau pada dalam tidak tak ada ialah adalah seekor lebih kurang').split(' '));
+const SPECIES_WORDS = {dog: ['dog', 'dogs', 'puppy', 'pup', 'anjing'], cat: ['cat', 'cats', 'kitten', 'kitty', 'kucing']};
+/** Letter pairs that occur in the words above. A word that is not listed but is built from these pairs is taken for a name, a rarer word or a typo. */
+const PAIRS = new Set([COMMON, MALAY, SMALL, ...Object.values(TRAITS)].flatMap(words => [...words]).flatMap(word => [...word].slice(1).map((letter, i) => word[i] + letter)));
+
+/**
+ * What the shelter told us about each demo animal that is not in its record: temperament and the home it needs. Made up,
+ * like the animals, so that a volunteer has something true to the demo to write about. Keyed by the demo names (sponsor.js).
+ */
+const TOLD = {
+  Mochi: ['Shy for the first hour, then follows people around', 'A quiet home; fine with gentle older children'],
+  Bobby: ['Greets everyone at the gate and loves a ball', 'A house with a fenced yard and someone home most of the day'],
+  Coco: ['Calm, likes to sit beside people in the evening', 'A flat is fine; prefers to be the only pet'],
+  Lucky: ['Nervous with loud noise, gentle once settled', 'An adult home without small children'],
+  Oreo: ['Playful and curious, climbs on everything', 'A home with another young animal to play with'],
+  Milo: ['Easygoing, walks well on a lead', 'A family with time for two walks a day'],
+  Kiki: ['Chatty and affectionate, asks to be picked up', 'Indoors only; good with children'],
+  Snowy: ['Quiet and a little timid with strangers', 'A calm household with a patient adopter'],
+  Brownie: ['Energetic, learns quickly for a treat', 'An active family with a garden'],
+  Tiger: ['Independent, comes for a cuddle on its own terms', 'A house with safe access outdoors'],
+  Lily: ['Gentle and patient, good with the shelter\'s kittens and puppies', 'Any quiet home, with or without other pets'],
+  Max: ['Confident and strong, needs a steady hand on the lead', 'An experienced adopter, no small children'],
+  Putih: ['Sweet and trusting, sleeps on any lap', 'A flat or a house; good with visitors'],
+  Comel: ['Cheerful and greedy, will do anything for food', 'A family that can keep to a diet'],
+  Ginger: ['Curious and bold, first at the door', 'A home with a secure balcony or garden'],
+  Rocky: ['Loyal to one person, wary of others at first', 'A single adopter or a couple, no other dogs or cats'],
+  Bella: ['Affectionate and calm, likes to be brushed', 'A retired couple or a quiet family'],
+  Tompok: ['Lazy in the day, playful at night', 'Indoors, with someone who is home in the evening'],
+  Luna: ['Timid, hides at first and comes out for a soft voice', 'A quiet adult home with time to win its trust'],
+  Bujang: ['Friendly with people, pushy with other animals', 'The only pet, in a house with a yard'],
+  Choco: ['Happy and silly, loves water', 'A family with older children'],
+  Leo: ['Brave and lively, needs play every day', 'An active home; fine with another animal'],
+  Mimi: ['Soft and shy, purrs or leans in once stroked', 'A calm flat, no young children'],
+  Sandy: ['Obedient and alert, knows "sit" and "wait"', 'A house with a garden and a daily walk'],
+};
 
 export const CAP_TEXT = 'Daily limit reached: come back tomorrow.';
 export const STORAGE_TEXT = "Not saved: this browser's storage is full or blocked (private browsing). Nothing was counted.";
 const CONTACT_KEY = 'fb_quest_contact';   // first name and contact of a volunteer, for the shelter; read and written only by the two sign-up cards
 
-let bot;                   // the behaviour model and its test results (model/botfilter.json)
+let bot;                   // the pause level and the results of the simulated attacks (model/botfilter.json)
 let state;                 // counters, persisted in fb_quest
 let feed = [];             // this device's own actions and what became of them, persisted in fb_quest_feed
 let pets = [];             // the animals a mission can be done for
-let pointerMoves = 0;      // pointer movement since the last click
-let log = [];              // what was handed in on this device, so it is not counted twice: keys, dates and text fingerprints, never the text (fb_quest_done)
-let burst = [];            // unverified actions since the last verification, with the time of their click; struck out if those clicks look automated
+let log = [];              // what was handed in on this device, so it is not counted twice: keys, dates and number codes of a text's words, never the text (fb_quest_done)
 let pausedUntil = 0;       // end of the wait after a pause, on the performance.now() clock
-let lastScore = null;      // behaviour score of the visitor's latest click, shown to judges only
+let lastScore = null;      // timing score of the visitor's latest presses, shown to judges only
 let checkedShown = false;  // the status card holds a message of addChecked
 let rehearsal = false;     // the script demo for judges is running: nothing is read from storage or written to it
 let lastCounted = -Infinity;   // when the last action that counted was handed in, on the performance.now() clock
 const began = {};          // per mission: when its fields were first touched since its last hand-in, on the same clock
-const clicks = [];
+const presses = [];        // when the mission buttons were last pressed for something that could count
 
-const mean = values => values.reduce((a, b) => a + b, 0) / values.length;
-const spread = values => { const m = mean(values); return Math.sqrt(mean(values.map(v => (v - m) ** 2))); };
 const two = n => String(n).padStart(2, '0');
 /** The date on the visitor's own calendar, as 2026-12-24: a day ends at their midnight, not at midnight UTC. */
 const localDay = (date = new Date()) => `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
@@ -115,37 +152,21 @@ const dayOf = text => { const [y, m, d] = text.split('-').map(Number); return ne
 const shortDate = text => dayOf(text).toLocaleDateString('en-GB', {day: 'numeric', month: 'short', year: 'numeric'});
 const longDate = text => dayOf(text).toLocaleDateString('en-GB', {weekday: 'long', day: 'numeric', month: 'short'});
 const kind = pet => (pet.Type === 1 ? 'dog' : 'cat');
-const wordsOf = text => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+/** The words of a text, in lower case. A contraction is one word ("he's", "doesn't"). */
+const wordsOf = text => text.toLowerCase().match(/[\p{L}\p{N}]+(?:['’]\p{L}+)*/gu) ?? [];
 const capital = text => text[0].toUpperCase() + text.slice(1);
 
-const gapsOf = recent => recent.slice(1).map((click, i) => click.t - recent[i].t);
-const typical = gaps => [...gaps].sort((a, b) => a - b)[Math.floor(gaps.length / 2)];
-
 /**
- * Probability that the recent clicks come from a script, or null when there are too few to judge.
- * Pointer clicks go through the model. Features (the same six as train/botfilter.py): typical gap between clicks, how
- * regular the gaps are, pointer movement between clicks, how much the click position varies, how far from the button
- * centre, and touch or mouse.
- * A press of Enter or Space has no position and no pointer movement, which is exactly what the model reads as a script.
- * So a window with a keyboard activation in it is judged on timing alone: it reaches the threshold of 0.5 only when the
- * presses typically follow each other faster than KEY_GAP_MS, however regular they are.
+ * How much the recent presses look like a script, from 0 to 1, or null when there are too few to judge. Timing only: the
+ * score reaches the pause level of 0.5 when the last presses typically follow each other faster than FAST_GAP_MS, however
+ * regular they are. Where a button was pressed and how the pointer moved are not read: a tap in the exact centre with no
+ * pointer movement is what a touch screen, switch access, voice control and the keyboard produce.
  */
 function botScore(history) {
   const recent = history.slice(-WINDOW);
   if (recent.length < MIN_CLICKS) return null;
-  const gaps = gapsOf(recent), median = typical(gaps);
-  if (recent.some(click => click.keyed)) return 1 / (1 + (median / KEY_GAP_MS) ** 2);
-  const touch = recent.some(click => click.touch) ? 1 : 0;
-  const features = [
-    Math.log10(Math.max(1, median)),
-    spread(gaps) / mean(gaps),
-    Math.log1p(mean(recent.map(click => click.moves))) * (1 - touch),
-    (spread(recent.map(click => click.x)) + spread(recent.map(click => click.y))) / 2,
-    mean(recent.map(click => Math.hypot(click.x, click.y))),
-    touch,
-  ];
-  const z = features.reduce((sum, value, i) => sum + bot.coef[i] * (value - bot.mean[i]) / bot.scale[i], bot.intercept);
-  return 1 / (1 + Math.exp(-z));
+  const gaps = recent.slice(1).map((t, i) => t - recent[i]).sort((a, b) => a - b);
+  return 1 / (1 + (gaps[Math.floor(gaps.length / 2)] / FAST_GAP_MS) ** 2);
 }
 
 /** A photo day or a foster offer is remembered until its last day; everything else for good. */
@@ -167,19 +188,18 @@ function load() {
     && isText(entry.mission) && Object.hasOwn(FEED_END, entry.status) && (entry.gain === undefined || isText(entry.gain)));
   const optional = (value, valid) => value === undefined || valid(value);
   log = store.list('fb_quest_done', done => isRecord(done) && Number.isFinite(done.id) && isText(done.key) && isText(done.day) && optional(done.at, Number.isFinite)
-    && optional(done.from, isText) && optional(done.sign, sign => isText(sign) && sign.length === SIGN_BITS)
+    && optional(done.from, isText) && optional(done.said, said => Array.isArray(said) && said.every(Number.isFinite))
     && (isText(done.until) || !dated(done))).filter(stillOpen);
 }
 
 /**
  * Brings this tab up to date with storage before anything is checked or written, so that what another tab counted is
- * added to, never overwritten. A new local day opens the dates again and ends the burst.
+ * added to, never overwritten. A new local day opens the dates again.
  */
 function refresh() {
   if (rehearsal) return;
   const day = state?.day;
   load();
-  burst = day === state.day ? burst.filter(action => feed.some(entry => entry.id === action.id && entry.status === 'waiting')) : [];
   if (!day || day === state.day) return;
   save();                  // the new day and its empty counter
   if ($('#q-days')) renderMissions();   // the dates on offer and the earliest foster day move with the calendar
@@ -206,42 +226,37 @@ function commit(change) {
  * Counts one action as waiting, writes it in the feed and remembers its key so that it is not counted twice.
  * @param {{key: string, who: string, what: string, gain?: string, record?: object}} action `gain` is what the animal has once the
  *   action is confirmed; `record` is what else to remember with the key
- * @param {number} t when the click that did it was made
  * @returns {boolean} false when the browser could not store it, so nothing was counted
  */
-function count(mission, paws, {key, who, what, gain, record = {}}, t = performance.now()) {
+function count(mission, paws, {key, who, what, gain, record = {}}) {
   const id = Math.max(0, ...feed.map(entry => entry.id), ...log.map(done => done.id)) + 1;
-  const stored = commit(() => {
+  return commit(() => {
     state.today++; state.pending += paws; state.pendingActions++;
     feed = [...feed, {id, mission, who, what, gain, paws, status: 'waiting'}].slice(-FEED_KEPT);
     log = [...log, {id, key, day: state.day, ...record}].slice(-LOG_KEPT);
   });
-  if (stored) burst.push({id, paws, t});
-  return stored;
 }
 
 /**
- * The behaviour check on a click that is about to count. When the recent clicks look automated, the unverified actions
- * of the burst are struck out: those made by the last clicks that followed each other closely. What was done before
- * the burst stays, however few clicks ago it was.
- * @returns {{paused: boolean, score: number | null, voided: number}}
+ * The timing check on a press that is about to count. A pause stops what comes next for PAUSE_S seconds and nothing else:
+ * what was handed in before stays, because a wrong pause must not cost an honest volunteer earlier work.
+ * @param {number} t when the press was made  @returns {{paused: boolean, score: number | null}}
  */
-function judge(click) {
-  clicks.push(click);
-  const score = botScore(clicks);
-  if (score === null || score < bot.threshold) return {paused: false, score, voided: 0};
-  const recent = clicks.slice(-WINDOW), gaps = gapsOf(recent), limit = BURST_GAPS * typical(gaps);
-  let first = recent.length - 1;
-  while (first > 0 && gaps[first - 1] <= limit) first--;
-  const since = recent[first].t, struck = burst.filter(action => action.t >= since), ids = struck.map(action => action.id);
-  commit(() => {
-    for (const entry of feed) if (ids.includes(entry.id)) entry.status = 'void';
-    log = log.filter(done => !ids.includes(done.id));
-    state.pending -= struck.reduce((sum, action) => sum + action.paws, 0); state.pendingActions -= struck.length; state.today -= struck.length;
-  });
-  burst = burst.filter(action => action.t < since);
-  clicks.length = 0;       // the next try is judged on its own clicks
-  return {paused: true, score, voided: struck.length};
+function judge(t) {
+  presses.push(t);
+  const score = botScore(presses), paused = score !== null && score >= bot.threshold;
+  if (paused) presses.length = 0;   // the next try is judged on its own presses
+  return {paused, score};
+}
+
+/**
+ * How many seconds too early a press comes to count, or 0. From the keyboard (or a script, which looks the same) a task
+ * counts only MIN_TASK_MS after its own fields were first touched and after the last action that counted, because no task
+ * that needs typing or choosing is done sooner. Any other press only has to come FAST_GAP_MS after the last action that counted.
+ */
+function tooEarly(mission, {t, keyed}) {
+  const since = keyed ? MIN_TASK_MS - (t - Math.max(lastCounted, began[mission] ?? -Infinity)) : FAST_GAP_MS - (t - lastCounted);
+  return Math.max(0, Math.ceil(since / 1000));
 }
 
 /** True when no more actions count today. Safe to call before the screen has started. */
@@ -296,33 +311,36 @@ function verify() {
     }
   });
   if (!stored) return STORAGE_TEXT.replace('counted', 'verified');
-  burst = [];
   const gained = gains.length ? ` What it changed: ${esc(gains.slice(-3).join('; '))}${gains.length > 3 ? `; and ${gains.length - 3} more below` : ''}.` : '';
   return `Verified. ${fmt(paws)} paws confirmed, and the sponsor's matching pool released RM ${released} to the shelter (simulated).${gained}`;
 }
 
 /**
- * Evenly spaced clicks on the button centre with no pointer movement: what a cheap script looks like. It runs on a blank
- * copy of the counters that never reaches storage, and the visitor's own paws, actions and click history are put back afterwards.
+ * Evenly spaced presses 120 ms apart: what a cheap script looks like. It runs on a blank copy of the counters that never
+ * reaches storage, and the visitor's own paws, actions and press history are put back afterwards.
  */
 function simulateScript() {
-  const kept = JSON.stringify({state, feed, log, burst}), keptClicks = clicks.splice(0), start = performance.now();
+  const kept = JSON.stringify({state, feed, log}), keptPresses = presses.splice(0), keptCounted = lastCounted, start = performance.now();
   rehearsal = true;
   state = {...state, today: 0};
-  burst = [];
-  let result = {paused: false, score: null, voided: 0}, made = 0;
+  lastCounted = -Infinity;
+  let result = {paused: false, score: null}, made = 0, counted = 0;
   while (made < WINDOW && !result.paused) {
     const t = start + made * 120;
-    result = judge({t, x: 0, y: 0, moves: 0, touch: 0, keyed: false});
-    if (!result.paused) count('share', MISSIONS.share.paws, {key: `script:${made}`, who: `script ${made}`, what: 'scripted click'}, t);
+    result = judge(t);
+    if (!result.paused && !tooEarly('share', {t, keyed: false}) && count('share', MISSIONS.share.paws, {key: `script:${made}`, who: `script ${made}`, what: 'scripted press'})) {
+      lastCounted = t;
+      counted++;
+    }
     made++;
   }
-  ({state, feed, log, burst} = JSON.parse(kept));
-  clicks.splice(0, clicks.length, ...keptClicks);
+  ({state, feed, log} = JSON.parse(kept));
+  presses.splice(0, presses.length, ...keptPresses);
+  lastCounted = keptCounted;
   rehearsal = false;
   return result.paused
-    ? `${icon('stop')} Paused at the script's click ${made}: the pattern looks automated (bot score ${result.score.toFixed(2)}). The ${plural(result.voided, 'action')} the script had made before it ${result.voided === 1 ? 'was' : 'were'} struck out, so the script earned nothing. It ran on a blank copy of the counters: your own paws and actions are as they were.`
-    : `${icon('alert')} The script made ${made} clicks without being paused by the behaviour check. The daily limit and the shelter's confirmation are what stop it.`;
+    ? `${icon('stop')} Paused at the script's press ${made}: presses 120 ms apart are faster than a person goes from task to task (bot score ${result.score.toFixed(2)}). Of its ${made} presses ${counted} counted, as waiting: a pause never strikes out what came before, so that a wrong pause costs an honest volunteer nothing. The daily limit and the shelter's confirmation stop the rest. It ran on a blank copy of the counters: your own paws and actions are as they were.`
+    : `${icon('alert')} The script made ${made} presses without being paused by the timing check. The daily limit and the shelter's confirmation are what stop it.`;
 }
 
 /** On a phone the status card can be off screen when a mission is handed in: repeat the message where it is seen. */
@@ -355,7 +373,6 @@ function announce(text) {
 const FEED_END = {
   waiting: entry => (entry.mission === 'share' ? 'waiting for a friend to open the link' : 'waiting for the shelter'),
   confirmed: entry => `confirmed, RM ${MATCH_RM} released to the shelter${entry.gain ? `. ${capital(entry.gain)}.` : ''}`,
-  void: () => 'not counted: the clicks looked automated',
 };
 
 /** The status strip, the daily-limit notices and the feed: everything that follows the counters. */
@@ -367,9 +384,9 @@ function paint() {
   $('#q-cap').hidden = state.today < DAILY_CAP;
   const shown = feed.slice(-FEED_SHOWN).reverse();
   $('#q-feed-list').innerHTML = shown.length ? shown.map(entry =>
-    `<li class="${entry.status}">${icon(entry.status === 'confirmed' ? 'check' : entry.status === 'void' ? 'stop' : 'paw')} <span><b>${esc(entry.who)}</b>: ${esc(entry.what)}, ${esc(FEED_END[entry.status](entry))}</span></li>`).join('')
+    `<li class="${entry.status}">${icon(entry.status === 'confirmed' ? 'check' : 'paw')} <span><b>${esc(entry.who)}</b>: ${esc(entry.what)}, ${esc(FEED_END[entry.status](entry))}</span></li>`).join('')
     : '<li class="none">Nothing yet. What you do on this device is listed here, with what the shelter did about it.</li>';
-  $('#q-score').textContent = lastScore === null ? 'not enough clicks yet (it needs four)' : lastScore.toFixed(2);
+  $('#q-score').textContent = lastScore === null ? 'not enough presses yet (it needs four)' : lastScore.toFixed(2);
   document.dispatchEvent(new CustomEvent('fb-quest'));
 }
 
@@ -409,11 +426,13 @@ function renderMissions() {
     <span class="icon" aria-hidden="true">${icon(iconName)}</span><b class="t" id="q-${key}-title">${title}</b><span><span class="pill">+${paws} paws</span></span>
     ${body}<p class="q-note" id="q-${key}-note"></p></form>`; };
   const firstUnshared = pets.find(pet => !handedIn(`share:${pet.name}`));
-  const pick = (id, label, preferred) => `<label>${label} <select id="${id}" aria-describedby="${id.replace('-pet', '-note')}">${pets.map(pet =>
-    `<option value="${esc(pet.name)}"${pet === preferred ? ' selected' : ''}>${esc(id === 'q-share-pet' ? shareLabel(pet) : `${pet.name} · ${kind(pet)}`)}</option>`).join('')}</select></label>`;
+  // A field in its own box: when it is refused, the error line is put into the box, directly under the field.
+  const field = body => `<div class="q-field">${body}</div>`;
+  const pick = (id, label, preferred) => field(`<label>${label} <select id="${id}" aria-describedby="${id.replace('-pet', '-note')}">${pets.map(pet =>
+    `<option value="${esc(pet.name)}"${pet === preferred ? ' selected' : ''}>${esc(id === 'q-share-pet' ? shareLabel(pet) : `${pet.name} · ${kind(pet)}`)}</option>`).join('')}</select></label>`);
   const none = '<small>No animal is waiting at the moment, so there is nobody to do this for.</small>';
-  const who = key => `<div class="q-who"><label>First name <input id="q-${key}-name" autocomplete="given-name" maxlength="40" required aria-describedby="q-${key}-kept q-${key}-note"></label>
-      <label>Phone or email <input id="q-${key}-contact" maxlength="80" required aria-describedby="q-${key}-kept q-${key}-note"></label></div>
+  const who = key => `<div class="q-who">${field(`<label>First name <input id="q-${key}-name" autocomplete="given-name" maxlength="40" required aria-describedby="q-${key}-note q-${key}-kept"></label>`)}
+      ${field(`<label>Phone or email <input id="q-${key}-contact" autocomplete="tel" maxlength="80" required aria-describedby="q-${key}-note q-${key}-kept"></label>`)}</div>
       <small id="q-${key}-kept">So the shelter can reach you. Kept only in this browser in the demo, removed by Reset demo, never shown elsewhere.</small>`;
   const today = localDay(), last = lastFosterDay();
   holder.innerHTML = card('share', pets.length ? `${pick('q-share-pet', 'Animal', firstUnshared)}
@@ -427,11 +446,13 @@ function renderMissions() {
       <small>One sign-up for each date (the dates are made up for the demo). Your presence cannot be checked on your device: the paws count only when ${MISSIONS.photoday.until}.</small>`)
     + card('rewrite', pets.length ? `${pick('q-rewrite-pet', 'Animal')}
       <p class="q-quote" id="q-rewrite-old"></p>
-      <label>Your fuller description <textarea id="q-rewrite-text" rows="5" required aria-describedby="q-rewrite-count q-rewrite-note" placeholder="Temperament, health, the home that would suit, age or size…"></textarea></label>
+      <div class="q-facts" id="q-rewrite-facts"></div>
+      ${field(`<label>Your fuller description <textarea id="q-rewrite-text" rows="5" required aria-describedby="q-rewrite-note q-rewrite-count" placeholder="Temperament, health, the home that would suit, age or size…"></textarea></label>`)}
       <small id="q-rewrite-count"></small>
       <button class="act" data-mission="rewrite">Send description</button>
-      <small>This device can only check the form: several full sentences in plain English about this animal, on at least two of ${Object.keys(TRAITS).join(', ')}, and not a copy (only a fingerprint of your text is kept here, not the text). Whether it is true is checked by the shelter. The app's description model is not used here. The paws wait until ${MISSIONS.rewrite.until}.</small>` : none)
-    + card('foster', `<div class="q-dates"><label>From <input type="date" id="q-foster-from" min="${today}" max="${last}" required aria-describedby="q-foster-note"></label><label>To <input type="date" id="q-foster-to" min="${today}" max="${last}" required aria-describedby="q-foster-note"></label></div>
+      <small>Write it your way, in English or Malay: sentences, a list or “Age: 3 years” lines. The shelter reads every text before it counts. This device only turns away what is plainly not a description: a few words, the same words over and over, typed-at-random letters, a bare list of unrelated words, or a copy. It cannot tell whether a text is true or about this animal. Number codes of your words are kept in this browser to spot a copy, never the text. The app's description model is not used here. The paws wait until ${MISSIONS.rewrite.until}.</small>` : none)
+    + card('foster', `<div class="q-dates">${field(`<label>From <input type="date" id="q-foster-from" min="${today}" max="${last}" required aria-describedby="q-foster-note"></label>`)}
+      ${field(`<label>To <input type="date" id="q-foster-to" min="${today}" max="${last}" required aria-describedby="q-foster-note"></label>`)}</div>
       <label>I can take <select id="q-foster-type"><option>a dog</option><option>a cat</option><option>a dog or a cat</option></select></label>
       ${who('foster')}
       <button class="act" data-mission="foster">Send the offer</button>
@@ -444,12 +465,34 @@ function renderMissions() {
     else if (field.tagName !== 'SELECT' || [...field.options].some(option => option.value === value)) field.value = value;
   }
   showContact();
-  if (pets.length) { showShareText(); showWeakText(); showWordCount(); }
+  if (pets.length) { showShareText(); showRewritePet(); showWordCount(); }
   if (focus) ($(focus, holder.parentElement) ?? holder).focus();
 }
 
 const showShareText = () => { const pet = chosen('#q-share-pet'); $('#q-share-text').textContent = `${shareText(pet)} ${shareLink(pet)}`; };
-const showWeakText = () => { $('#q-rewrite-old').textContent = `Current text (made up for the demo, like the animal): “${weakText(chosen('#q-rewrite-pet'))}”`; };
+
+const SIZES = ['small', 'medium-sized', 'large'], FUR = ['short', 'medium-length', 'long'];
+/**
+ * What an honest volunteer can write about a demo animal: its record (sex, age, size, coat, health and care, as far as the
+ * record has them) and what TOLD adds on temperament and home. All of it is made up, and the card says so.
+ * @returns {[string, string][]} label and fact
+ */
+function factsOf(pet) {
+  const [temperament, home] = TOLD[pet.name] ?? [], sex = {1: 'Male', 2: 'Female'}[pet.Gender], size = SIZES[pet.MaturitySize - 1], fur = FUR[pet.FurLength - 1];
+  const care = [['vacc_yes', 'vaccinated'], ['deworm_yes', 'dewormed'], ['steril_yes', pet.Gender === 2 ? 'spayed' : 'neutered']].filter(([flag]) => flag in pet)
+    .map(([flag, done]) => (pet[flag] ? done : `not yet ${done}`));
+  const health = [{1: 'healthy', 2: 'a minor injury that is being treated', 3: 'a serious injury that is being treated'}[pet.Health], ...care].filter(Boolean);
+  return [['About', [sex, `${ageText(pet.Age)} old`, size, fur && `${fur} coat`].filter(Boolean).join(', ')], ['Temperament', temperament],
+    ['Health', health.length ? capital(health.join(', ')) : ''], ['Home needs', home]].filter(([, fact]) => fact);
+}
+
+/** The animal chosen for a description: its current text, and what the shelter told us about it. */
+function showRewritePet() {
+  const pet = chosen('#q-rewrite-pet');
+  $('#q-rewrite-old').textContent = `Current text (made up for the demo, like the animal): “${weakText(pet)}”`;
+  $('#q-rewrite-facts').innerHTML = `<span class="eyebrow">What the shelter told us about ${esc(pet.name)} (made up for the demo)</span>
+    <ul>${factsOf(pet).map(([label, fact]) => `<li><span>${label}:</span> ${esc(fact)}</li>`).join('')}</ul>`;
+}
 const showWordCount = () => { $('#q-rewrite-count').textContent = `${wordsOf($('#q-rewrite-text').value).length} words · at least ${MIN_WORDS}`; };
 
 /** Puts text on the clipboard; throws when the browser allows neither the clipboard API nor the older copy command. */
@@ -467,93 +510,63 @@ async function copy(text) {
   }
 }
 
+/** A contraction with and without what follows its apostrophe: "he's" may be "he", "doesn't" may be "does". */
+const formsOf = word => [word, word.replace(/n['’]t$/, ''), word.replace(/['’].*$/, '')];
 /** The forms a word may be an ending of: "sitting" may be "sit", "loves" may be "love", "vaccinated" may be "vaccinate". */
-const stemsOf = word => [word, word.replace(/s$/, ''), word.replace(/es$/, ''), word.replace(/ies$/, 'y'), word.replace(/ily$/, 'y'),
-  word.replace(/(ed|ing|ly|er|est)$/, ''), word.replace(/(ed|ing|er|est)$/, 'e'), word.replace(/(.)\1(ed|ing|er|est)$/, '$1'), word.replace(/d$/, '')];
-/** The word a text's word stands for in COMMON or TRAITS, or '' when it is not plain English. */
-const baseOf = word => stemsOf(word).find(form => COMMON.has(form) || Object.values(TRAITS).some(trait => trait.has(form))) ?? '';
-const isVerb = word => stemsOf(word).some(form => VERBS.has(form));
-/** "a, b and c" or "a, b or c" */
-const listOf = (items, last) => items.join(', ').replace(/, ([^,]+)$/, ` ${last} $1`);
-
+const stemsOf = word => formsOf(word).flatMap(form => [form, form.replace(/s$/, ''), form.replace(/es$/, ''),
+  form.replace(/ies$/, 'y'), form.replace(/ily$/, 'y'), form.replace(/(ed|ing|ly|er|est)$/, ''), form.replace(/(ed|ing|er|est)$/, 'e'),
+  form.replace(/(.)\1(ed|ing|er|est)$/, '$1'), form.replace(/d$/, '')]);
+/** The trait a word speaks of ("vaccinated" speaks of health), or undefined. */
+const traitOf = word => Object.keys(TRAITS).find(trait => stemsOf(word).some(form => TRAITS[trait].has(form)));
+const isSmall = word => formsOf(word).some(form => SMALL.has(form));
 /**
- * Why a text does not read as sentences, or '' when it does. Counted on its form alone: sentences that have a verb and a
- * small word, their mean length, the share of small words, and how many words are used only once. A list of dictionary
- * words fails on each of these; none of them can tell whether a sentence is true.
- * @param {string[]} words every word of the text  @param {string[][]} sentences its sentences, as words
- * @param {string[][]} full the sentences that have a verb and a small word
+ * True for what is neither a known word nor shaped like one: no vowel, or a pair of letters that no word above has
+ * ("sd", "qw", "zx"). Names, rarer words, Malay and most typos are shaped like words; a number or a measure ("12kg") is fine too.
  */
-function formProblem(words, sentences, full, counts) {
-  if (full.length < MIN_SENTENCES) return `Write at least ${MIN_SENTENCES} full sentences, each ending with a full stop: ${full.length} found.`;
-  const length = words.length / sentences.length, small = words.filter(word => SMALL.has(word)).length / words.length;
-  if (length < SENTENCE_WORDS[0]) return 'These are fragments, not sentences. Write it as you would say it.';
-  if (length > SENTENCE_WORDS[1]) return `The sentences run to ${Math.round(length)} words on average. Break them up so an adopter can read them.`;
-  if (small < SMALL_SHARE[0] || small > SMALL_SHARE[1] || words.filter(word => counts.get(word) === 1).length > words.length * MAX_ONCE) {
-    return 'This reads like a list of words, not like sentences. Write it as you would say it.';
-  }
-  return '';
+function isNonWord(word) {
+  if (/\p{N}/u.test(word) || traitOf(word) || stemsOf(word).some(form => COMMON.has(form) || MALAY.has(form) || SMALL.has(form))) return false;
+  const letters = word.replace(/['’]/g, '');
+  return !/[aeiou]/.test(letters) || [...letters].slice(1).some((letter, i) => !PAIRS.has(letters[i] + letter));
+}
+/** "a, b and c" */
+const listOf = items => items.join(', ').replace(/, ([^,]+)$/, ' and $1');
+/** A number code of a word (FNV-1a). The codes of a handed-in text's words are what is kept of it, so a copy is recognised without storing the text. */
+function codeOf(word) {
+  let hash = 0x811c9dc5;
+  for (const letter of word) hash = Math.imul(hash ^ letter.codePointAt(0), 0x01000193);
+  return hash >>> 0;
 }
 
 /**
- * A fingerprint of a set of words (SimHash): texts that share most of their words get fingerprints that differ in few bits,
- * whatever the order of the words. It is what is kept of a handed-in text, so a near-copy is recognised without storing the text.
- */
-function fingerprint(words) {
-  const sums = new Array(SIGN_BITS).fill(0);
-  for (const word of words) {
-    for (let part = 0; part < SIGN_BITS / 32; part++) {
-      let hash = 0x811c9dc5 + part;
-      for (const letter of word) hash = Math.imul(hash ^ letter.codePointAt(0), 0x01000193);
-      hash ^= hash >>> 16; hash = Math.imul(hash, 0x85ebca6b); hash ^= hash >>> 13; hash = Math.imul(hash, 0xc2b2ae35); hash ^= hash >>> 16;
-      for (let bit = 0; bit < 32; bit++) sums[32 * part + bit] += (hash >>> bit) & 1 ? 1 : -1;
-    }
-  }
-  return sums.map(sum => (sum > 0 ? 1 : 0)).join('');
-}
-const bitsApart = (a, b) => [...a].filter((bit, i) => bit !== b[i]).length;
-
-/**
- * Reads a rewritten description the way the device can: is it long enough, plain English in full sentences, about this
- * animal, on what a listing needs, and new? That is its form. It cannot tell whether the text is true or kind; that is the shelter's part.
- * @returns {{problem: string} | {words: number, sign: string, praise: string}} one line on what is missing, or what was good
+ * Reads a description the way the device can, and refuses only the cheapest junk: nothing or very little, the same words
+ * over and over, keyboard mash, a list of dictionary words that says nothing a listing says, and a copy of the current
+ * text or of an earlier hand-in. Style is not judged: contractions, lists, "Age: 3 years." lines, long sentences, Malay
+ * and typos all pass, and so does a well-formed text that is off the subject. Whether a text is true, kind and about this
+ * animal is for the shelter, which reads every text before it counts.
+ * @returns {{problem: string} | {words: number, said: number[], praise: string}} one line on what is wrong, or what to keep and to say
  */
 function readRewrite(text, pet) {
-  const words = wordsOf(text), counts = new Map();
-  for (const word of words) counts.set(word, (counts.get(word) ?? 0) + 1);
-  const unique = [...counts.keys()], name = wordsOf(pet.name), species = SPECIES_WORDS[kind(pet)].flatMap(word => [word, `${word}s`]);
+  const words = wordsOf(text), unique = [...new Set(words)];
   if (words.length < MIN_WORDS) return {problem: `Too short to help: ${words.length} of at least ${MIN_WORDS} words.`};
-  const [padding, times] = [...counts].filter(([word]) => word.length > 3).sort((a, b) => b[1] - a[1])[0] ?? ['', 0];
-  if (times > Math.max(3, words.length / 12)) return {problem: `“${padding}” comes back ${times} times. Say something new about ${pet.name} instead.`};
-  if (unique.length < words.length / 2) return {problem: `The same words come back too often. Say more about ${pet.name}.`};
-  const known = words.filter(word => baseOf(word)).length;
-  if (known < words.length * MIN_KNOWN || unique.filter(word => baseOf(word)).length < MIN_KNOWN_DISTINCT) {
-    return {problem: `Only ${known} of ${words.length} words read as plain English. Write full sentences about ${pet.name}.`};
-  }
-  const sentences = text.split(/[.!?\n]+/).map(wordsOf).filter(sentence => sentence.length);
-  const full = sentences.filter(sentence => sentence.some(isVerb) && sentence.some(word => SMALL.has(word)));
-  const form = formProblem(words, sentences, full, counts);
-  if (form) return {problem: form};
-  const named = name.every(part => counts.has(part));
-  if (!named && !species.some(word => counts.has(word))) {
-    return {problem: `Nothing says who this is about. Use the name ${pet.name}, or the word “${kind(pet)}”.`};
-  }
-  // A statement on a trait: a full sentence that refers to the animal and uses one of the trait's words.
-  const about = full.filter(sentence => sentence.some(word => name.includes(word) || species.includes(word) || PRONOUNS.includes(word)));
-  const covered = Object.keys(TRAITS).filter(trait => about.some(sentence => sentence.some(word => TRAITS[trait].has(baseOf(word)))));
-  if (covered.length < MIN_TRAITS) {
-    return {problem: `It says too little that a listing needs. Add a sentence on ${pet.name}'s ${listOf(Object.keys(TRAITS).filter(trait => !covered.includes(trait)), 'or')}.`};
+  if (unique.length < words.length * MIN_DISTINCT) return {problem: `The same words come back again and again. Say something new about ${pet.name}.`};
+  const odd = words.filter(isNonWord).length;
+  if (odd > words.length * MAX_NONWORDS) return {problem: `${odd} of these ${words.length} words do not read as words. Write what you know about ${pet.name}, in English or Malay.`};
+  const covered = Object.keys(TRAITS).filter(trait => unique.some(word => traitOf(word) === trait));
+  if (words.filter(isSmall).length < words.length * MIN_SMALL && unique.filter(traitOf).length < LIST_TRAITS) {
+    return {problem: `This reads like a list of words that says nothing a listing says. Write what you know about ${pet.name}: ${Object.keys(TRAITS).join(', ')}.`};
   }
   const old = new Set(wordsOf(weakText(pet)));
-  if (unique.filter(word => !old.has(word)).length < unique.length * 0.6) return {problem: 'Too close to the current text. Add what it leaves out.'};
-  const sign = fingerprint(unique.filter(word => !name.includes(word) && !species.includes(word)));
-  if (log.some(done => done.sign && bitsApart(done.sign, sign) <= NEAR_COPY_BITS)) {
-    return {problem: 'Almost the same as a description already handed in from this device. Write a new one for this animal.'};
+  if (unique.filter(word => !old.has(word)).length < MIN_NEW_WORDS) return {problem: 'Too close to the current text. Add what it leaves out.'};
+  // What the text says beyond whose it is and its small words: the same description under another animal's name is still a copy.
+  const whose = [...wordsOf(pet.name), ...Object.values(SPECIES_WORDS).flat()], said = unique.filter(word => !whose.includes(word) && !isSmall(word)).map(codeOf);
+  const shared = earlier => earlier.filter(code => said.includes(code)).length;
+  if (log.some(done => done.said?.length && shared(done.said) >= COPY_SHARE * Math.min(done.said.length, said.length))) {
+    return {problem: 'This repeats most of a description already handed in from this device. The shelter has that one: write a new one in your own words.'};
   }
   if (log.some(done => done.key === `rewrite:${pet.name}` && done.day === state.day)) {
     return {problem: `One description a day counts for each animal, and ${pet.name} has today's. Choose another animal.`};
   }
-  const praise = `${words.length} words in ${full.length} sentences that ${named ? `name ${pet.name}` : `describe the ${kind(pet)}`} and cover ${listOf(covered, 'and')}`;
-  return {words: words.length, sign, praise};
+  return {words: words.length, said, praise: `${words.length} words${covered.length ? ` on ${listOf(covered)}` : ''}`};
 }
 
 /** The last day a foster offer can reach: MAX_AHEAD_MONTHS from today. */
@@ -583,12 +596,16 @@ function fosterProblem(from, to) {
 const savedContact = () => store.get(CONTACT_KEY, {}, value => isRecord(value) && isText(value.name) && isText(value.contact));
 const contactOf = mission => ({name: $(`#q-${mission}-name`).value.trim(), contact: $(`#q-${mission}-contact`).value.trim()});
 
+/** The contact field takes a phone number or an email address: the browser is asked for the one that is being typed, a phone number at first. */
+const hintContact = field => { field.autocomplete = /[@\p{L}]/u.test(field.value) ? 'email' : 'tel'; };
+
 /** Fills the name and contact fields that are still empty with what was given at an earlier sign-up. */
 function showContact() {
   const {name = '', contact = ''} = savedContact();
   for (const mission of ['photoday', 'foster']) {
     $(`#q-${mission}-name`).value ||= name;
     $(`#q-${mission}-contact`).value ||= contact;
+    hintContact($(`#q-${mission}-contact`));
   }
 }
 
@@ -644,8 +661,8 @@ const TASKS = {
   rewrite() {
     const pet = chosen('#q-rewrite-pet'), read = readRewrite($('#q-rewrite-text').value, pet);
     if (read.problem) return {problem: read.problem, field: 'q-rewrite-text'};
-    return {key: `rewrite:${pet.name}`, who: pet.name, what: `new description handed in (${read.words} words)`, record: {sign: read.sign, words: read.words},
-      gain: `${pet.name}'s listing has a fuller description`, praise: `A text the shelter can use: ${read.praise}.`,
+    return {key: `rewrite:${pet.name}`, who: pet.name, what: `new description handed in (${read.words} words)`, record: {said: read.said, words: read.words},
+      gain: `${pet.name}'s listing has a fuller description`, praise: `Handed in: ${read.praise}. The shelter reads it before it counts.`,
       done: () => { $('#q-rewrite-text').value = ''; showWordCount(); }};
   },
   foster() {
@@ -656,57 +673,61 @@ const TASKS = {
   },
 };
 
-/** Shows why a mission was not counted, on its card and to a screen reader, and takes the visitor to the field to correct. */
+/**
+ * Shows why a mission was not counted and has a screen reader say it. An error that belongs to a field is put directly
+ * under that field, which is marked invalid, takes the focus and names the error in its aria-describedby; any other
+ * error stays at the foot of the card.
+ */
 function refuse(mission, problem, fieldId) {
-  $(`#q-${mission}-note`).textContent = problem;
+  const note = $(`#q-${mission}-note`), field = fieldId && document.getElementById(fieldId);
+  note.textContent = problem;
   say('');                 // an earlier "Thanks" no longer describes the last press
   announce(problem);
-  const field = fieldId && document.getElementById(fieldId);
   if (!field) return;
-  (field.closest('[role=radiogroup]') ?? field).setAttribute('aria-invalid', 'true');
+  const group = field.closest('[role=radiogroup]');
+  if (group) group.after(note); else field.closest('.q-field').append(note);
+  (group ?? field).setAttribute('aria-invalid', 'true');
   field.focus();
 }
 
-/** Takes the last refusal off a mission card. */
+/** Takes the last refusal off a mission card, and its line back to the foot of the card. */
 function clearRefusal(mission) {
-  $(`#q-${mission}-note`).textContent = '';
+  const note = $(`#q-${mission}-note`);
+  note.textContent = '';
+  $(`#q-${mission}`).append(note);
   for (const field of $$(`#q-${mission} [aria-invalid]`)) field.removeAttribute('aria-invalid');
 }
 
 const tooFast = seconds => `${icon('stop')} Too many fast clicks. Wait ${plural(seconds, 'second')}.`;
 
 /**
- * Runs a mission's task after its button is pressed, then counts it if the behaviour check, the daily limit and the
- * browser's storage allow. A task handed in from the keyboard (or by a script, which looks the same) has a floor: it
- * counts only MIN_TASK_MS after its own fields were first touched and after the last action that counted, because no
- * task that needs typing or choosing is done sooner. An early press loses nothing; it is told how long to wait.
+ * Runs a mission's task after its button is pressed, then counts it if the timing check, the daily limit and the
+ * browser's storage allow. A press that comes too early (see tooEarly) or during a pause loses nothing: it is told how
+ * long to wait, and what was handed in before stays.
+ * @param {{t: number, keyed: boolean}} press when the button was pressed, and whether from the keyboard
  */
-async function hand(mission, click) {
+async function hand(mission, press) {
   const button = $(`[data-mission=${mission}]`);
   clearRefusal(mission);
   if (capReached()) return say(CAP_TEXT);
-  const wait = Math.ceil((pausedUntil - click.t) / 1000);
+  const wait = Math.ceil((pausedUntil - press.t) / 1000);
   if (wait > 0) return say(tooFast(wait));
   const known = new Set(log.map(done => done.id)), task = await TASKS[mission]();
   if (task.problem) return refuse(mission, task.problem, task.field);
   refresh();               // a share sheet can stay open for a while: another tab may have counted the same thing since
   if (log.some(done => done.key === task.key && !known.has(done.id))) return refuse(mission, 'This was just handed in from another tab of this browser, so it is not counted twice.');
-  const early = click.keyed ? Math.ceil((MIN_TASK_MS - (click.t - Math.max(lastCounted, began[mission] ?? -Infinity))) / 1000) : 0;
-  const {paused, score, voided} = judge(click);
+  const early = tooEarly(mission, press), {paused, score} = judge(press.t);
   lastScore = score;
-  if (paused) {
-    pausedUntil = click.t + PAUSE_S * 1000;
-    renderMissions();      // what was struck out is open again: its date can be chosen, its animal shared
-  }
-  const allowed = !paused && early <= 0 && !capReached(), counted = allowed && count(mission, MISSIONS[mission].paws, task, click.t);
+  if (paused) pausedUntil = press.t + PAUSE_S * 1000;
+  const allowed = !paused && !early && !capReached(), counted = allowed && count(mission, MISSIONS[mission].paws, task);
   if (counted) {
-    lastCounted = click.t;
+    lastCounted = press.t;
     delete began[mission];
     task.done?.();
   }
   paint();
-  say(paused ? `${tooFast(PAUSE_S)}${voided ? ` The ${plural(voided, 'unverified action')} made in the same burst ${voided > 1 ? 'were' : 'was'} struck out.` : ''}`
-    : early > 0 ? tooFast(early)
+  say(paused ? `${tooFast(PAUSE_S)} What you handed in before is kept.`
+    : early ? tooFast(early)
     : !allowed ? CAP_TEXT
     : !counted ? STORAGE_TEXT
     : `Thanks! ${esc(task.praise)} +${MISSIONS[mission].paws} paws are waiting until ${MISSIONS[mission].until}.`);
@@ -719,15 +740,15 @@ function followShareLink() {
   if (name && location.hash === '#sponsor') $$('#sp-list .pet').find(card => $('.pet-head b', card)?.textContent === name)?.focus();
 }
 
-/** How the check was tested, including where it fails. */
+/** How an earlier, stricter check did on simulated attacks, and why it was taken out. */
 function renderTestResults() {
-  const bar = (label, share, digits) => `<div class="row"><span>${label}</span><div class="meter"><i style="width:${100 * share}%"></i></div><span class="val">${(100 * share).toFixed(digits)}%</span></div>`;
-  $('#q-test').innerHTML = `<h3>How the bot check was tested</h3>
-    <p>No public click logs exist for PetFinder.my, so we stress-tested the check on simulated sessions and report where it fails.</p>
-    <span class="eyebrow">Simulated attackers caught by the behaviour check</span>
+  const bar = (label, share, digits) => `<div class="row"><span>${esc(label)}</span><div class="meter"><i style="width:${100 * share}%"></i></div><span class="val">${(100 * share).toFixed(digits)}%</span></div>`;
+  $('#q-test').innerHTML = `<h3>What a stricter check was worth</h3>
+    <p>No public click logs exist for PetFinder.my, so an earlier check was stress-tested on simulated sessions. It was a model that also read where a button was pressed and how the pointer moved. It is no longer used: it paused honest people whose taps land in the exact centre, and it caught only the scripts that the timing check and the limits below stop anyway.</p>
+    <span class="eyebrow">Simulated attackers that the earlier model caught</span>
     <div class="rows">${Object.entries(bot.families).map(([family, result]) => bar(family, result.caught, 0)).join('')}</div>
-    <p>Honest sessions paused: ${(100 * bot.human_false_pause_rate).toFixed(2)}%. Cheap scripts are stopped; careful ones are not. So the money is protected by the next two layers:</p>
-    <span class="eyebrow">Share of the matching pool that reaches bots</span>
+    <p>Careful scripts were never caught by behaviour. The money is protected by the daily limit and by pay-out only after the shelter confirms:</p>
+    <span class="eyebrow">Share of the matching pool that reaches bots, in that simulation</span>
     <div class="rows">${Object.entries(bot.pool_leak).map(([defence, leak]) => bar(capital(defence), leak, 1)).join('')}</div>
     <p class="note">Scenario: 1,000 accounts, 5% bots trying 200 actions a day, 1 in 5 of them stealthy. Thresholds must be recalibrated on real logs before launch.</p>`;
 }
@@ -744,11 +765,12 @@ function build() {
       <ul id="q-feed-list" class="q-feed"></ul>
       <div class="demo"><span class="eyebrow">Demo control: play the shelter</span><button class="ghost" id="q-verify">Simulate verification</button></div></div>
     <details class="card" id="q-judges"><summary>For judges: how fake clicks are caught</summary>
-      <p>Every mission button records when and where it was pressed. A small model reads the last six presses that counted and pauses a pattern that looks scripted; the daily limit and the shelter's confirmation stop what gets past it.</p>
-      <p>A press of Enter or Space has no position and no pointer movement, so keyboard use is judged on timing alone. A task counts from the keyboard only ${MIN_TASK_MS / 1000} seconds after its own fields were first touched and after the last action that counted: nobody types or chooses faster. An early press loses nothing and is told how long to wait; presses that keep coming faster than a person can go from one task to the next are paused. A pause strikes out the actions of that burst, not what was done before it.</p>
-      <p>What this demo cannot stop: the counters live in this browser in the demo; in production they live on the server. A visitor who edits the browser's storage or its clock changes them here.</p>
-      <p>Behaviour score of your own latest clicks: <b id="q-score"></b>. A burst is paused from ${bot.threshold} up.</p>
-      <div class="demo"><span class="eyebrow">Play an attacker: evenly spaced clicks on the button centre</span><button class="ghost" id="q-bot">Simulate a script</button></div>
+      <p>These device checks stop only careless junk and fast scripts; cropped copies of a photo, screenshots from a gallery and a changed device clock pass here and would be caught on the server by comparing with stored photos and server time.</p>
+      <p>Every mission button records when it was pressed, and nothing else. Presses that keep coming faster than a person can go from one task to the next (typically under ${FAST_GAP_MS} ms apart) are paused for ${PAUSE_S} seconds. Where a button was pressed is not read: a tap in the exact centre is what touch screens, switch access and voice control produce. A pause never strikes out what was handed in before it.</p>
+      <p>A task counts from the keyboard only ${MIN_TASK_MS / 1000} seconds after its own fields were first touched and after the last action that counted: nobody types or chooses faster. An early press loses nothing and is told how long to wait. Every action is only pending until the shelter confirms it, and the daily limit holds whatever gets past.</p>
+      <p>What this demo cannot stop: the counters live in this browser in the demo; in production they live on the server. A visitor who edits the browser's storage changes them here.</p>
+      <p>Timing score of your own latest presses: <b id="q-score"></b>. Presses are paused from ${bot.threshold} up.</p>
+      <div class="demo"><span class="eyebrow">Play an attacker: evenly spaced presses, 120 ms apart</span><button class="ghost" id="q-bot">Simulate a script</button></div>
       <p id="q-bot-out" role="status"></p></details>`);
   $('#q-judges').append($('#q-test'));
   $('#q-test').classList.remove('card');
@@ -761,7 +783,6 @@ export function initQuest(botModel) {
   build();
   renderMissions();
   paint();
-  document.addEventListener('pointermove', () => pointerMoves++);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) paint(); });   // a tab left open overnight starts a new day
   // Another tab of this browser counted, verified or reset something: show it here at once.
   addEventListener('storage', e => { if (e.key === null || e.key.startsWith('fb_quest')) { refresh(); renderMissions(); paint(); } });
@@ -770,29 +791,19 @@ export function initQuest(botModel) {
   setTimeout(followShareLink);   // the Sponsor tab draws its cards after this screen has started
   $('#quests').addEventListener('change', e => {
     if (e.target.id === 'q-share-pet') showShareText();
-    if (e.target.id === 'q-rewrite-pet') showWeakText();
+    if (e.target.id === 'q-rewrite-pet') showRewritePet();
   });
   $('#quests').addEventListener('input', e => {
     began[e.target.closest('.quest').id.slice(2)] ??= performance.now();   // the work on this task starts here
     if (e.target.id === 'q-rewrite-text') showWordCount();
+    if (e.target.id.endsWith('-contact')) hintContact(e.target);
     (e.target.closest('[role=radiogroup]') ?? e.target).removeAttribute('aria-invalid');   // the field is being corrected
   });
   $('#quests').addEventListener('submit', e => e.preventDefault());   // Enter in a field presses the card's button, which is handled below
   $('#quests').addEventListener('click', e => {
     const button = e.target.closest('[data-mission]');
     if (!button) return;
-    // Where on the button the click landed, from -1 to 1 on each axis. A keyboard activation (detail 0) has no position.
-    const box = button.getBoundingClientRect(), keyed = e.detail === 0, real = e.isTrusted && !keyed && (e.clientX || e.clientY);
-    const click = {
-      t: performance.now(),
-      x: real ? (e.clientX - box.left - box.width / 2) / (box.width / 2) : 0,
-      y: real ? (e.clientY - box.top - box.height / 2) / (box.height / 2) : 0,
-      moves: pointerMoves,
-      touch: e.pointerType === 'touch' ? 1 : 0,
-      keyed,
-    };
-    pointerMoves = 0;
-    hand(button.dataset.mission, click);
+    hand(button.dataset.mission, {t: performance.now(), keyed: e.detail === 0});   // a keyboard activation has no click count
   });
   $('#q-verify').onclick = () => { const message = verify(); paint(); say(message); };
   $('#q-bot').onclick = () => { $('#q-bot-out').innerHTML = simulateScript(); paint(); };

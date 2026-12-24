@@ -1,6 +1,7 @@
 /**
  * Sponsor a Long-Stayer: a demo shelter ranked by the model, with a demo checkout, pledges for the adoption fee, a public ledger, and a staff view
- * that records outcomes, undoes them newest first, simulates a failed charge with its second request, and corrects a charged outcome with a refund.
+ * that records outcomes and spending, undoes outcomes newest first, simulates a failed charge with its second request, and corrects an adoption
+ * recorded by mistake, with a refund when money was charged.
  * The animals are synthetic and no real money moves; gifts are kept in this browser's storage.
  */
 import {$, $$, ageText, chip, esc, fmt, icon, isRecord, isText, riskClass, stat, store} from './dom.js';
@@ -51,7 +52,9 @@ const clip = (text, max = TEXT_MAX) => (text.length > max ? `${text.slice(0, max
 /** A part of a care gift: where that money is now, and whether it was spent there. A gift's lots always add up to the gift. */
 const isLot = lot => isRecord(lot) && isText(lot.pet) && isMoney(lot.amount);
 const isOutcome = o => isRecord(o) && isText(o.outcome) && isTime(o.t);
-const isLedgerRow = row => isRecord(row) && isText(row.id) && isText(row.pet) && isText(row.method) && isMoney(row.amount) && (row.t === undefined || isTime(row.t));
+/** A row carries money, except an `event` row: a dated record of something staff did that moved no money. */
+const isLedgerRow = row => isRecord(row) && isText(row.id) && isText(row.pet) && isText(row.method) && (isMoney(row.amount) || (row.amount === 0 && row.event === true))
+  && (row.t === undefined || isTime(row.t));
 
 /**
  * What one recorded outcome changed, kept so it can be put back: every ledger row it touched (by position) with its
@@ -89,7 +92,7 @@ const KEYS = {ledger: 'fb_ledger', funded: 'fb_fund', pledges: 'fb_pledge', gone
 function load() {
   const state = Object.fromEntries(Object.keys(KEYS).map(part => [part, saved[part]()]));
   for (const row of state.ledger) {
-    if (row.pledge || row.moved || row.refund || (row.lots && sum(row.lots) === row.amount)) continue;
+    if (row.pledge || row.moved || row.refund || row.event || (row.lots && sum(row.lots) === row.amount)) continue;
     row.lots = state.gone.includes(row.pet) ? [] : [{pet: row.pet, amount: row.amount, t: row.t}];
   }
   return state;
@@ -114,9 +117,8 @@ const announce = text => { $('#sp-live').textContent = text; };
 
 /** The demo's date: today plus the days added with the staff view's "Simulate ... later" controls. */
 const now = () => Date.now() + saved.clock() * DAY;
-/** "24 Dec 2026" and "24 Dec", the same on every device. */
+/** "24 Dec 2026", the same on every device. */
 const dateText = t => (isTime(t) ? new Date(t).toLocaleDateString('en-GB', {day: 'numeric', month: 'short', year: 'numeric'}) : '');
-const dayText = t => (isTime(t) ? new Date(t).toLocaleDateString('en-GB', {day: 'numeric', month: 'short'}) : '');
 const newId = kind => `FB-${kind}${(Date.now() + receipts++).toString(36).toUpperCase().slice(-5)}`;
 /** A receipt number in markup: it never breaks across two lines. */
 const receipt = id => `<span class="rid">${esc(id)}</span>`;
@@ -157,13 +159,19 @@ export const goalOf = pet => Math.max(30, Math.round(pet.need * EXTRA_DAYS * CAR
 
 const sum = rows => rows.reduce((total, row) => total + row.amount, 0);
 
+/** An animal's care money by its lots: what rests with it unspent, and what was spent on it since it was last put on the list. */
+function careOf(name, {ledger, outcomes}) {
+  const lots = ledger.flatMap(row => row.lots || []).filter(lot => lot.pet === name), since = outcomes[name]?.t ?? 0;
+  return {unspent: sum(lots.filter(lot => !lot.spent)), spent: sum(lots.filter(lot => lot.spent && lot.t >= since))};
+}
+
 /**
  * What shelter staff can record for an animal, and the rule each outcome applies to gifts and pledges.
  * `past` completes "NAME ..." in the ledger, `said` in the confirm step; `rule` is shown in the staff dialog before anything is recorded.
  */
 const OUTCOMES = {
   adopted: {label: 'Adopted', past: 'was adopted', said: 'was adopted', rule: name => `Gifts already spent stay with ${name}. Unspent gifts move as each sponsor chose: to the next animal on the list, only up to what is left of that animal's goal, or to the shelter's care fund. A pledge becomes due and is charged after a ${RETURN_DAYS}-day return window.`},
-  returned: {label: 'Returned after adoption', past: 'was returned to the shelter', said: 'was returned to the shelter', rule: name => `Only within ${RETURN_DAYS} days of an adoption: the pledge is not charged and stands again, and ${name} is back on the list. Gifts that already moved on stay where they are.`},
+  returned: {label: 'Returned after adoption', past: 'was returned to the shelter', said: 'was returned to the shelter', rule: name => `Only within ${RETURN_DAYS} days of an adoption: the pledge is not charged and stands again, also when its charge had failed, and ${name} is back on the list. Gifts that already moved on stay where they are.`},
   transferred: {label: 'Transferred', past: 'was transferred to another shelter', said: 'was transferred to another shelter', rule: () => 'A pledge is cancelled and never charged. Gifts already spent stay; unspent gifts move on by the same rule.'},
   died: {label: 'Died', past: 'died', said: 'has died', rule: () => 'A pledge is cancelled and never charged. Gifts already spent stay; unspent gifts move on by the same rule.'},
 };
@@ -186,10 +194,12 @@ const PLEDGE_TEXT = {
       paid < fee && rest > 0 ? `; the adopter paid the remaining RM ${fmt(rest)}` : ''}${unpaid ? `; RM ${fmt(unpaid)} is unpaid after a failed charge` : ''}`;
   },
   failed: row => `Charge failed: ${failedRule(unpaidText(row.amount))}. Not counted in the totals`,
-  closed: row => (row.asked ? `Closed: the second request was not paid either. Never charged; the shelter absorbed RM ${fmt(row.amount)}` : 'Closed after a failed charge, never charged'),
+  closed: row => (row.asked ? `Closed: the second request was not paid either. Never charged; the shelter absorbed RM ${fmt(row.amount)}`
+    : 'Closed, never charged: the charge had failed when staff corrected the adoption'),
   refunded: row => `Charged on ${dateText(row.chargedAt)}, refunded on ${dateText(row.at)}: staff corrected the outcome. Not counted in the totals`,
   cancelled: row => `Cancelled, never charged: ${row.why || 'on request'}`,
-  lapsed: () => `Lapsed after ${LAPSE_DAYS} days without an adoption, never charged`,
+  lapsed: row => (row.why ? `Lapsed after ${LAPSE_DAYS} days from the pledge, never charged: ${row.why} after an adoption and was not adopted again`
+    : `Lapsed after ${LAPSE_DAYS} days without an adoption, never charged`),
 };
 const statusOf = row => (Object.hasOwn(PLEDGE_TEXT, row.status) ? row.status : 'pledged');
 const pledgeText = (row, ledger) => PLEDGE_TEXT[statusOf(row)](row, ledger);
@@ -224,7 +234,7 @@ function settle() {
   }
   for (const row of ledger) {
     if (!row.pledge || statusOf(row) !== 'pledged' || !isTime(row.t) || t < row.t + LAPSE_DAYS * DAY) continue;
-    setStatus([row], 'lapsed', row.t + LAPSE_DAYS * DAY);
+    setStatus([row], 'lapsed', row.t + LAPSE_DAYS * DAY, row.why);   // a pledge that stood again after a return keeps saying so
     setAmount(pledges, row.pet, (pledges[row.pet] || 0) - row.amount);
     news.push(`The pledge of RM ${fmt(row.amount)} for ${row.pet} lapsed after ${LAPSE_DAYS} days and was not charged.`);
   }
@@ -238,8 +248,8 @@ function settle() {
 }
 
 /**
- * Moves care gifts away from an animal. When it leaves the list, money is spent oldest gift first and what was spent
- * stays with the animal; when it keeps waiting, only the gifts that rested with it for GIFT_DAYS move. What moves
+ * Moves care gifts away from an animal. When it leaves the list, money is spent oldest gift first and what was spent,
+ * then or earlier with "Record spending", stays with the animal; when it keeps waiting, only the gifts that rested with it for GIFT_DAYS move. What moves
  * follows each gift's own choice: down the list, each other animal taking no more than what is left of its goal, or
  * to the shelter's care fund. Money that no other goal has room for goes to the care fund too.
  * Every row written here is marked `moved`: it is the same money again, so it does not count as raised.
@@ -247,8 +257,8 @@ function settle() {
  * @returns {{first: object | undefined, moves: {pet: string, amount: number}[], toFund: number, noRoom: number}}
  *   the first animal that received money, what each animal received, and what went to the care fund by choice and for lack of room
  */
-function moveGifts(name, why, spent, {funded, ledger, gone}, t, leaving = true) {
-  const held = funded[name] || 0, moves = [];
+function moveGifts(name, why, spent, {funded, ledger, gone, outcomes}, t, leaving = true) {
+  const held = funded[name] || 0, moves = [], spentBefore = careOf(name, {ledger, outcomes}).spent;
   let toSpend = spent, toFund = 0, noRoom = 0, tracked = 0, first;
   /** Places an amount down the list and returns the lots it became; what found no room is a care-fund lot. */
   const place = amount => {
@@ -277,7 +287,7 @@ function moveGifts(name, why, spent, {funded, ledger, gone}, t, leaving = true) 
       row.lots.splice(row.lots.indexOf(lot), 1, ...parts);
     }
   }
-  if (leaving) place(Math.max(0, held - tracked - toSpend));   // money on the goal that no stored gift accounts for moves down the list
+  if (leaving) place(Math.max(0, held - spentBefore - tracked - toSpend));   // money on the goal that no stored gift accounts for moves down the list
   setAmount(funded, name, leaving ? 0 : held - tracked);
   const add = (kind, pet, amount, method) => ledger.push({id: newId(kind), pet, amount, method, moved: true, t});
   if (spent) add('S', name, spent, `Already spent on ${name}'s care, stays with ${name}`);
@@ -296,16 +306,16 @@ const leftWhy = (name, outcome) => `Moved from ${name}, who ${OUTCOMES[outcome].
 function recordOutcome(pet, outcome, spent, note) {
   const state = load(), {funded, pledges, ledger, outcomes} = state, t = now(), name = pet.name;
   const undo = {pet: name, outcome, t, prev: outcomes[name] || null, funded: funded[name] || 0, pledged: pledges[name] || 0, rows: {}, moves: [], added: []};
+  const size = ledger.length, before = JSON.stringify(ledger);
   ledger.forEach((row, i) => {
-    if (row.pledge && row.pet === name) undo.rows[i] = {status: statusOf(row), at: row.at, why: row.why};
+    if (row.pledge && row.pet === name) undo.rows[i] = {status: statusOf(row), at: row.at, why: row.why, failedAt: row.failedAt};
     else if (row.lots?.some(lot => lot.pet === name && !lot.spent)) undo.rows[i] = {lots: structuredClone(row.lots)};
   });
   let target = pet;
   if (outcome === 'returned') {
-    const failed = pledgeRows(ledger, name, 'failed');
+    // One rule for every pledge of a returned animal: it is not charged and stands again, also when its charge had failed.
+    for (const row of pledgeRows(ledger, name, 'failed')) Object.assign(row, {status: 'pledged', at: t, why: `the charge failed and ${name} ${OUTCOMES.returned.past}`, failedAt: undefined});
     setStatus(pledgeRows(ledger, name, 'due'), 'pledged', t, `${name} ${OUTCOMES.returned.past}`);
-    setStatus(failed, 'closed', t);
-    setAmount(pledges, name, (pledges[name] || 0) - sum(failed));
     state.gone = state.gone.filter(other => other !== name);
   } else {
     if (outcome === 'adopted') setStatus(pledgeRows(ledger, name, 'pledged'), 'due', t);
@@ -314,11 +324,13 @@ function recordOutcome(pet, outcome, spent, note) {
       delete pledges[name];
     }
     state.gone.push(name);
-    const size = ledger.length, moved = moveGifts(name, leftWhy(name, outcome), Math.min(spent, funded[name] || 0), state, t);
+    const moved = moveGifts(name, leftWhy(name, outcome), Math.min(spent, funded[name] || 0), state, t);
     target = moved.first;
     undo.moves = moved.moves;
-    undo.added = ledger.slice(size).map((row, i) => size + i);
   }
+  // An outcome that changed no gift and no pledge still gets its dated row, so the ledger shows every recorded outcome.
+  if (JSON.stringify(ledger) === before) ledger.push({id: newId('O'), pet: name, amount: 0, method: `Outcome recorded by staff: ${name} ${OUTCOMES[outcome].past}`, event: true, t});
+  undo.added = ledger.slice(size).map((row, i) => size + i);
   for (const [i, was] of Object.entries(undo.rows)) if (ledger[i].pledge) was.after = statusOf(ledger[i]);
   outcomes[name] = note ? {outcome, t, note} : {outcome, t};
   state.undo = [...state.undo, undo].slice(-UNDO_DEPTH);
@@ -331,10 +343,11 @@ function recordOutcome(pet, outcome, spent, note) {
 function undoBlocked(undo, ledger) {
   const rows = Object.entries(undo.rows), gone = 'It can no longer be undone here: ';
   const fits = ([i, was]) => ledger[i] && (ledger[i].pledge ? isText(was.status) && ledger[i].pet === undo.pet : Array.isArray(was.lots) && !!ledger[i].lots);
-  if (!rows.every(fits) || !undo.added.every(i => ledger[i]?.moved)) return `${gone}the ledger on this device no longer matches it.`;
+  if (!rows.every(fits) || !undo.added.every(i => ledger[i]?.moved || ledger[i]?.event)) return `${gone}the ledger on this device no longer matches it.`;
   if (rows.some(([i, was]) => was.after && statusOf(ledger[i]) !== was.after)) return `${gone}its pledge has since been charged, cancelled, closed or lapsed.`;
-  if (ledger.some((row, i) => row.pet === undo.pet && !row.moved && !(i in undo.rows) && row.t >= undo.t)) return `${gone}${undo.pet} has received a gift or a pledge since.`;
-  return ledger.some((row, i) => row.moved && !row.reversed && row.t >= undo.t && !undo.added.includes(i)) ? `${gone}gifts have moved between animals since.` : '';
+  if (ledger.some((row, i) => row.pet === undo.pet && row.event && !row.reversed && row.t >= undo.t && !undo.added.includes(i))) return `${gone}a later outcome or correction for ${undo.pet} is in the ledger.`;
+  if (ledger.some((row, i) => row.pet === undo.pet && !row.moved && !row.event && !(i in undo.rows) && row.t >= undo.t)) return `${gone}${undo.pet} has received a gift or a pledge since.`;
+  return ledger.some((row, i) => row.moved && !row.reversed && row.t >= undo.t && !undo.added.includes(i)) ? `${gone}gifts have moved between animals or been spent since.` : '';
 }
 
 /**
@@ -346,7 +359,7 @@ function undoOutcome(state) {
   const {funded, pledges, ledger, outcomes} = state, undo = state.undo.pop(), t = now();
   ledger.forEach((row, i) => {
     const was = undo.rows[i];
-    if (was) Object.assign(row, row.pledge ? {status: was.status, at: was.at, why: was.why} : {lots: was.lots});
+    if (was) Object.assign(row, row.pledge ? {status: was.status, at: was.at, why: was.why, failedAt: was.failedAt} : {lots: was.lots});
     if (undo.added.includes(i)) row.reversed = t;
   });
   for (const move of undo.moves) setAmount(funded, move.pet, (funded[move.pet] || 0) - move.amount);
@@ -369,24 +382,57 @@ function changePledges(pet, status, change) {
   return save(state) ? '' : SAVE_FAILED;
 }
 
-/** The demo's failed charge: the pledge of an adopted animal is marked failed, by the rule the pledge dialog states. */
-const failCharge = pet => changePledges(pet, 'due', rows => { for (const row of rows) Object.assign(row, {status: 'failed', at: now(), failedAt: now()}); });
+/**
+ * The demo's failed charge: the pledge of an adopted animal is marked failed, by the rule the pledge dialog states.
+ * The failure is dated on the day the charge is attempted, which is the day the return window closes.
+ */
+const failCharge = pet => changePledges(pet, 'due', (rows, {outcomes}) => {
+  const attempted = outcomes[pet.name].t + RETURN_DAYS * DAY;
+  for (const row of rows) Object.assign(row, {status: 'failed', at: attempted, failedAt: attempted});
+});
 
 /** The demo's second request for a failed charge: the sponsor pays after all, or the pledge is closed and the shelter absorbs it. */
 const askAgain = (pet, paid) => changePledges(pet, 'failed', rows => { for (const row of rows) Object.assign(row, {status: paid ? 'charged' : 'closed', at: now(), asked: paid ? 'paid' : 'closed'}); });
 
 /**
- * Corrects an adoption whose pledge was already charged: the charge is refunded on a new ledger row, the charged rows
- * stay and are marked refunded, and the animal is back on the list. Nothing is deleted.
+ * Corrects an adoption recorded by mistake, once its return window has closed, whatever became of the charge. It records
+ * what it reverses: a charge is refunded on a new ledger row and the charged rows stay, marked refunded; when nothing
+ * was charged a correction row without money is written instead. A failed charge still open is closed. The row carries
+ * the reason staff gave, the animal is back on the list and nothing is deleted.
+ * @returns {string} '' when it was stored, otherwise why not
  */
-const correctCharged = (pet, note) => changePledges(pet, 'charged', (rows, state) => {
-  const t = now();
-  for (const row of rows) Object.assign(row, {status: 'refunded', chargedAt: row.at, at: t});
-  setStatus(pledgeRows(state.ledger, pet.name, 'failed'), 'closed', t);
-  state.ledger.push({id: newId('F'), pet: pet.name, amount: sum(rows), method: 'Refund to the sponsor: staff corrected a charged outcome', refund: true, t});
-  state.gone = state.gone.filter(name => name !== pet.name);
-  state.outcomes[pet.name] = {outcome: 'corrected', t, note};
-});
+function correctAdoption(pet, note) {
+  const state = load(), {ledger, outcomes} = state, name = pet.name, t = now(), charged = pledgeRows(ledger, name, 'charged');
+  if (outcomes[name]?.outcome !== 'adopted' || !outcomes[name].final) return STALE;
+  for (const row of charged) Object.assign(row, {status: 'refunded', chargedAt: row.at, at: t});
+  setStatus(pledgeRows(ledger, name, 'failed'), 'closed', t);
+  ledger.push(charged.length ? {id: newId('F'), pet: name, amount: sum(charged), method: 'Refund to the sponsor, staff corrected a charged outcome', why: note, refund: true, t}
+    : {id: newId('C'), pet: name, amount: 0, method: 'Staff corrected an adoption recorded by mistake, nothing was charged so nothing is refunded', why: note, event: true, t});
+  state.gone = state.gone.filter(other => other !== name);
+  outcomes[name] = {outcome: 'corrected', t, note};
+  return save(state) ? '' : SAVE_FAILED;
+}
+
+/**
+ * Staff record money spent on the care of an animal that is still waiting: the oldest unspent gifts are marked spent,
+ * so they stay with the animal and no longer move, and a dated ledger row says what it was for.
+ * @returns {string} '' when it was stored, otherwise why not
+ */
+function recordSpending(pet, amount, what) {
+  const state = load(), {ledger} = state, name = pet.name, t = now();
+  if (state.gone.includes(name) || amount > careOf(name, state).unspent) return STALE;
+  let rest = amount;
+  for (const row of ledger) {
+    for (const lot of (row.lots || []).filter(l => l.pet === name && !l.spent)) {
+      const used = Math.min(rest, lot.amount);
+      if (!used) continue;
+      rest -= used;
+      row.lots.splice(row.lots.indexOf(lot), 1, {pet: name, amount: used, spent: true, t}, ...(used < lot.amount ? [{...lot, amount: lot.amount - used}] : []));
+    }
+  }
+  ledger.push({id: newId('S'), pet: name, amount, method: `Spent on ${name}'s care`, why: what, moved: true, t});
+  return save(state) ? '' : SAVE_FAILED;
+}
 const boostsFor = goal => ['cover photo check', goal >= 120 && 'featured week', goal >= 200 && 'vet check'].filter(Boolean);
 
 // A gift is asked for as one whole thing the animal gets, never as a bare amount: in a study with 8,673 people a whole
@@ -399,7 +445,7 @@ const PLEDGE_CHIPS = [20, 50];   // part pledges toward the adoption fee; the re
 /** The words a sponsor sees for the model's risk band; the percentage is kept beside it in small print. */
 const WAIT_LABEL = {lo: 'Likely to find a home sooner', mid: 'May wait 100+ days', hi: 'Likely to wait 100+ days'};
 
-/** New money only: a pledge counts while it is charged, and a row that moves money between animals or refunds it never does. */
+/** New money only: a pledge counts while it is charged, and a row that moves, spends or refunds money never does. */
 const raisedIn = ledger => ledger.reduce((total, row) => total + (row.moved || row.refund || (row.pledge && statusOf(row) !== 'charged') ? 0 : row.amount), 0);
 
 function renderStats(waiting, {ledger, gone, outcomes}) {
@@ -428,7 +474,8 @@ const BACK_LINE = {
 };
 
 function petCard(pet, {funded, pledges, outcomes, ledger}) {
-  const i = pets.indexOf(pet), name = esc(pet.name), got = funded[pet.name] || 0, goal = goalOf(pet), done = got >= goal;
+  const i = pets.indexOf(pet), name = esc(pet.name), got = funded[pet.name] || 0, goal = goalOf(pet), done = got >= goal, care = careOf(pet.name, {ledger, outcomes});
+  const staffTool = (data, label) => `<button class="link staff" data-${data}="${i}" aria-label="${label} for ${name}">${label}</button>`;
   const pledged = Math.min(pet.Fee, pledges[pet.name] || 0), percent = Math.round(pet.risk * 100), back = outcomes[pet.name];
   const feeText = pledged ? `Pledge toward the RM ${pet.Fee - pledged} still open` : `Cover the RM ${pet.Fee} adoption fee`;
   return `<article class="card pet" data-card="${i}" tabindex="-1">${portrait(pet, 'banner')}
@@ -437,13 +484,14 @@ function petCard(pet, {funded, pledges, outcomes, ledger}) {
       ${back && BACK_LINE[back.outcome] ? `<p class="fee">${icon('alert')} ${esc(BACK_LINE[back.outcome](back.t))}</p>` : ''}
       <div class="tags" aria-label="The goal covers extra care and">${boostsFor(goal).map(b => `<span>${b}</span>`).join('')}<span>extra care</span></div>
       <div><div class="goal"><span><b>RM ${fmt(got)}</b> raised</span><span>goal RM ${fmt(goal)}</span></div>
-      <div class="meter" role="img" aria-label="RM ${got} of RM ${goal} raised"><i style="width:${Math.min(100, got / goal * 100)}%"></i></div></div>
+      <div class="meter" role="img" aria-label="RM ${got} of RM ${goal} raised"><i style="width:${Math.min(100, got / goal * 100)}%"></i></div>
+      ${care.spent ? `<small class="spent">RM ${fmt(care.spent)} of it spent on ${name}'s care so far.</small>` : ''}</div>
       ${pet.Fee > 0 ? feeLine(pet, pledged) : ''}
       ${got && !done && goal - got <= FINISH_UNDER ? `<p class="finish">${icon('check')} <b>RM ${goal - got}</b> completes ${name}'s goal.</p>` : ''}
       <button class="act" data-pet="${i}" ${done ? 'disabled' : ''}>${done ? `${icon('check')} Fully funded` : `Sponsor ${name}`}</button>
       ${pet.Fee > pledged ? `<button class="ghost" data-fee="${i}" aria-label="${feeText} for ${name}">${feeText}</button>` : ''}
       ${pledgeRows(ledger, pet.name, 'pledged').map(row => `<button class="ghost rid" data-unpledge="${i}" data-id="${esc(row.id)}" aria-label="Cancel pledge ${esc(row.id)} of RM ${fmt(row.amount)} for ${name}">Cancel pledge ${esc(row.id)}</button>`).join('')}
-      ${staff ? `<button class="link staff" data-home="${i}" aria-label="Record outcome (shelter staff) for ${name}">Record outcome (shelter staff)</button>` : ''}</article>`;
+      ${staff ? staffTool('home', 'Record outcome (shelter staff)') : ''}${staff && care.unspent ? staffTool('spend', 'Record spending (shelter staff)') : ''}</article>`;
 }
 
 /** What became of the animal a care gift was for, in one sentence for "Your gifts". */
@@ -454,12 +502,12 @@ function giftOutcome(row, {gone, outcomes}) {
   return `${row.pet} ${outcomeWord(outcome?.outcome)}${outcome ? ` on ${dateText(outcome.t)}` : ''}.`;
 }
 
-/** Where each ringgit of a care gift is now: "RM 30 spent on Bujang · RM 20 moved to Coco on 24 Dec". */
+/** Where each ringgit of a care gift is now: "RM 30 spent on Bujang · RM 20 moved to Coco on 24 Dec 2026". */
 function whereNow(row) {
   const parts = new Map();
   for (const lot of row.lots) {
-    const text = lot.spent ? `spent on ${lot.pet}` : lot.pet === CARE_FUND ? `given to the shelter's care fund on ${dayText(lot.t)}`
-      : lot.pet === row.pet ? `with ${lot.pet}, not yet spent` : `moved to ${lot.pet} on ${dayText(lot.t)}`;
+    const text = lot.spent ? `spent on ${lot.pet}` : lot.pet === CARE_FUND ? `given to the shelter's care fund on ${dateText(lot.t)}`
+      : lot.pet === row.pet ? `with ${lot.pet}, not yet spent` : `moved to ${lot.pet} on ${dateText(lot.t)}`;
     parts.set(text, (parts.get(text) || 0) + lot.amount);
   }
   return [...parts].map(([text, amount]) => `RM ${fmt(amount)} ${text}`).join(' · ');
@@ -467,10 +515,12 @@ function whereNow(row) {
 
 /** The animal a gift or pledge was for, when it is one of the app's own: only then is there anything to share. */
 const petOf = row => pets.find(p => p.name === row.pet);
+/** A gift or a pledge a sponsor made, not a row the shelter's own records wrote. */
+const isGiven = row => !row.moved && !row.refund && !row.event;
 
 /** "Your gifts": every gift and pledge made on this device, newest first, with its date, what became of it and where the money is now. */
 function renderMine(state) {
-  const mine = state.ledger.filter(row => !row.moved && !row.refund).reverse();
+  const mine = state.ledger.filter(isGiven).reverse();
   const item = row => `<li><span><b>RM ${fmt(row.amount)}</b> ${row.pledge ? 'pledged toward the adoption fee of' : 'for'} ${esc(row.pet)} · ${esc(dateText(row.t))} · ${receipt(row.id)}</span>
     <small>${esc(row.pledge ? pledgeText(row, state.ledger) : giftOutcome(row, state))}</small>
     ${row.pledge || !row.lots.length ? '' : `<small class="where">${esc(whereNow(row))}</small>`}
@@ -485,7 +535,7 @@ function renderMine(state) {
  * The message is built from the app's own animal, never from the stored text, so nothing planted in storage is shared.
  */
 async function shareGift(button) {
-  const row = load().ledger.find(r => r.id === button.dataset.share && !r.moved && !r.refund), pet = row && petOf(row);
+  const row = load().ledger.find(r => r.id === button.dataset.share && isGiven(r)), pet = row && petOf(row);
   if (!pet) return;
   const text = `${row.pledge ? `I pledged toward the adoption fee of ${pet.name}` : `I sponsored ${pet.name}`}, ${pet.Type === 1 ? 'a dog' : 'a cat'} who needs a little extra help to find a home. Join me on Fur Boost.`;
   const url = `${location.origin}${location.pathname}#sponsor`;
@@ -515,13 +565,13 @@ function adoptionRow(pet, {ledger, outcomes}) {
     ${due ? tool(`data-fail="${i}"`, 'Simulate a failed charge') : ''}
     ${failed && outcome.final ? `<span class="ask" role="group" aria-label="Simulate the second request for ${name}">Simulate the second request:
       ${['paid', 'closed'].map(result => `<button class="link staff" data-ask="${i}" data-result="${result}" aria-label="Simulate the second request for ${name}: ${result}">${result}</button>`).join('')}</span>` : ''}
-    ${charged && outcome.final ? tool(`data-correct="${i}"`, 'Correct a charged outcome') : ''}</span></li>`;
+    ${outcome.final ? tool(`data-correct="${i}"`, charged ? 'Correct a charged outcome' : 'Correct this adoption') : ''}</span></li>`;
 }
 
-/** The staff view: the adoptions that are open or had a failed charge, the outcomes that can be undone, and the controls that move the demo's date forward. */
+/** The staff view: every adoption, with its correction once the return window has closed, the outcomes that can be undone, and the controls that move the demo's date forward. */
 function renderStaff(state, news) {
   const {ledger, outcomes} = state, days = saved.clock(), undo = state.undo.at(-1), blocked = undo ? undoBlocked(undo, ledger) : '';
-  const open = pets.filter(p => outcomes[p.name]?.outcome === 'adopted' && (!outcomes[p.name].final || ledger.some(row => row.pledge && row.pet === p.name && (isTime(row.failedAt) || statusOf(row) === 'charged'))));
+  const open = pets.filter(p => outcomes[p.name]?.outcome === 'adopted');
   const later = (id, add, label) => `<button class="ghost" id="${id}" data-later="${add}" ${days + add > MAX_CLOCK ? 'disabled' : ''}>Simulate ${label} later</button>`;
   $('#sp-staff').innerHTML = !staff ? '' : `<h3>Shelter staff (demo)</h3>
     <p class="note">Only shelter staff record outcomes; in production this view needs a staff sign-in. Each card above now has a “Record outcome” control.${days ? ` Demo date: <b>${esc(dateText(now()))}</b>, ${days} days simulated.` : ''}</p>
@@ -535,8 +585,10 @@ function renderStaff(state, news) {
 function renderLedger(ledger) {
   const rows = [...ledger].reverse(), columns = ['Date', 'Receipt', 'Pet', 'Amount', 'Method', 'Status'];
   const status = row => (row.reversed ? `Reversed on ${dateText(row.reversed)}: staff undid the outcome` : row.pledge ? pledgeText(row, ledger) : row.moved ? 'Same money, not counted again'
-    : row.refund ? 'Paid back to the sponsor (simulated). The charged row stays in the ledger' : 'Shelter account (simulated)');
-  const cells = row => [esc(dateText(row.t)), receipt(row.id), esc(row.pet), `${row.refund ? '−' : ''}RM ${fmt(row.amount)}`, esc(row.method), esc(status(row))];
+    : row.refund ? 'Paid back to the sponsor (simulated). The charged row stays in the ledger' : row.event ? 'No money moved' : 'Shelter account (simulated)');
+  /** What staff wrote for a refund, a correction or spending follows the method; a pledge's `why` is part of its status. */
+  const method = row => (row.why && !row.pledge ? `${row.method}: ${row.why}` : row.method);
+  const cells = row => [esc(dateText(row.t)), receipt(row.id), esc(row.pet), `${row.refund ? '−' : ''}RM ${fmt(row.amount)}`, esc(method(row)), esc(status(row))];
   $('#sp-ledger').innerHTML = !rows.length ? '' : `<h3>Ledger</h3><table class="cards">
     <tr>${columns.map(name => `<th scope="col"${name === 'Amount' ? ' class="num"' : ''}>${name}</th>`).join('')}</tr>
     ${(showAll ? rows : rows.slice(0, LEDGER_SHORT)).map(row => `<tr${row.reversed ? ' class="reversed"' : ''}>${cells(row).map((cell, i) => `<td data-label="${columns[i]}"${columns[i] === 'Amount' ? ' class="num"' : ''}>${cell}</td>`).join('')}</tr>`).join('')}</table>
@@ -624,14 +676,14 @@ function pressChip(chips, chosen) {
  */
 function openOutcome(pet) {
   const name = esc(pet.name), index = pets.indexOf(pet), before = load(), away = before.gone.includes(pet.name);
-  const got = before.funded[pet.name] || 0, pledged = before.pledges[pet.name] || 0;
+  const got = before.funded[pet.name] || 0, pledged = before.pledges[pet.name] || 0, recorded = careOf(pet.name, before).spent, free = got - recorded;
   const close = openDialog('', index), dialog = $('#modal .dialog');
   clearErrors(dialog);
   const giftEffect = (outcome, spent) => {
     const preview = load();
     preview.gone.push(pet.name);
     const {moves, toFund, noRoom} = moveGifts(pet.name, leftWhy(pet.name, outcome), spent, preview, now());
-    return [spent && `RM ${fmt(spent)} already spent stays with ${name}.`,
+    return [recorded && `RM ${fmt(recorded)} recorded as spent earlier stays with ${name}.`, spent && `RM ${fmt(spent)} already spent stays with ${name}.`,
       moves.length && `RM ${fmt(sum(moves))} unspent moves down the list, only up to what is left of each goal: ${moves.map(m => `RM ${fmt(m.amount)} to ${esc(m.pet)}`).join(', ')}.`,
       toFund && `RM ${fmt(toFund)} unspent goes to the shelter's care fund, as its sponsors chose.`,
       noRoom && `RM ${fmt(noRoom)} unspent goes to the shelter's care fund, because no other goal on the list has room.`].filter(Boolean).join(' ');
@@ -643,7 +695,7 @@ function openOutcome(pet) {
       returned: `The pledge of RM ${fmt(pledged)} is not charged and stands again.`}[outcome],
     pledged && outcome !== 'adopted' && outcome !== 'returned' && `The pledge of RM ${fmt(pledged)} is cancelled and never charged.`,
     note && `Staff note: ${esc(note)}`,
-    `A wrong outcome can be taken back with “Undo last outcome” in the staff view${pledged && outcome === 'adopted' ? ', and after the charge with “Correct a charged outcome”, which records a refund' : ''}.`,
+    `A wrong outcome can be taken back with “Undo last outcome” in the staff view${outcome === 'adopted' ? `, and once the return window has closed with the correction in the staff view, which records what it reverses${pledged ? ', with a refund if the pledge was charged' : ''}` : ''}.`,
   ].filter(Boolean);
   const confirm = (outcome, spent, note) => {
     const title = `Confirm: ${name} ${OUTCOMES[outcome].said}`;
@@ -668,7 +720,8 @@ function openOutcome(pet) {
       <fieldset class="sp-outcomes" id="out-what" role="radiogroup" aria-labelledby="out-what-l" aria-required="true"><legend id="out-what-l">What happened to ${name}?</legend>
       ${Object.entries(OUTCOMES).map(([key, o]) => `<label><input type="radio" name="outcome" value="${key}" ${key === picked ? 'checked' : ''} ${(key === 'returned') === away ? '' : 'disabled'}>
         <span><b>${o.label}</b><small>${esc(o.rule(pet.name))}</small></span></label>`).join('')}</fieldset>
-      ${got && !away ? `<label>Already spent on ${name}'s care, of the RM ${fmt(got)} given (RM) <input id="out-spent" type="number" min="0" max="${got}" value="${spent}"></label>` : ''}
+      ${free > 0 && !away ? `<label>${recorded ? `Spent on ${name}'s care and not yet recorded, of the RM ${fmt(free)} still unspent (RM)` : `Already spent on ${name}'s care, of the RM ${fmt(got)} given (RM)`}
+        <input id="out-spent" type="number" min="0" max="${free}" value="${spent}"></label>` : ''}
       <label>Reason or note for the staff record (optional, up to ${NOTE_MAX} characters) <input id="out-note" type="text" maxlength="${NOTE_MAX}" value="${esc(note)}"></label>
       <div class="foot"><p id="pay-err" role="alert"></p>
         <div class="actions"><button class="act" id="pay-go">Continue</button><button class="ghost" id="pay-x">Cancel</button></div></div>`;
@@ -677,7 +730,7 @@ function openOutcome(pet) {
     $('#pay-go').onclick = () => {
       const outcome = $('[name=outcome]:checked', dialog)?.value, used = $('#out-spent') ? +$('#out-spent').value : 0;
       if (!outcome) fieldError($('#out-what'), 'Choose an outcome first.');
-      else if (used < 0 || used > got || used !== Math.round(used)) fieldError($('#out-spent'), `Enter a whole amount between RM 0 and RM ${fmt(got)}.`);
+      else if (used < 0 || used > free || used !== Math.round(used)) fieldError($('#out-spent'), `Enter a whole amount between RM 0 and RM ${fmt(free)}.`);
       else confirm(outcome, used, $('#out-note').value.trim().slice(0, NOTE_MAX));
     };
   };
@@ -685,31 +738,60 @@ function openOutcome(pet) {
 }
 
 /**
- * Staff correct an adoption that was recorded by mistake after its pledge was charged. The dialog says what the
- * correction writes: a refund on a new ledger row, with the charged row kept.
+ * Staff correct an adoption that was recorded by mistake, once its return window has closed. The dialog says what the
+ * correction writes: a refund on a new ledger row with the charged row kept, or a correction row when nothing was charged.
  */
 function openCorrect(pet) {
-  const name = esc(pet.name), index = pets.indexOf(pet), {ledger, outcomes} = load(), charged = sum(pledgeRows(ledger, pet.name, 'charged'));
-  const close = openDialog(`${DEMO_LINE}<h3 id="pay-title">Correct a charged outcome for ${name}</h3>
+  const name = esc(pet.name), index = pets.indexOf(pet), {ledger, outcomes} = load(), amount = status => sum(pledgeRows(ledger, pet.name, status));
+  const charged = amount('charged'), failed = amount('failed'), title = charged ? `Correct a charged outcome for ${name}` : `Correct the adoption recorded for ${name}`;
+  const writes = charged ? [`RM ${fmt(charged)} is refunded to the sponsor, on a new ledger row.`, 'Nothing is deleted: the charged row stays in the ledger and is marked as refunded.']
+    : ['A dated correction row is written to the ledger. It refunds nothing, because no money was charged.', 'Nothing is deleted.'];
+  const close = openDialog(`${DEMO_LINE}<h3 id="pay-title">${title}</h3>
     <p class="staff-only">${icon('lock')} For shelter staff only.</p>
-    <p>${name} was recorded as adopted on ${esc(dateText(outcomes[pet.name]?.t))} and <b>RM ${fmt(charged)}</b> was charged. If ${name} was not adopted after all:</p>
-    <ul class="pledge"><li>${icon('check')} RM ${fmt(charged)} is refunded to the sponsor, on a new ledger row.</li>
-      <li>${icon('check')} Nothing is deleted: the charged row stays in the ledger and is marked as refunded.</li>
-      <li>${icon('check')} ${name} goes back on the list. Gifts that already moved on stay where they are.</li></ul>
+    <p>${name} was recorded as adopted on ${esc(dateText(outcomes[pet.name]?.t))} and ${charged ? `<b>RM ${fmt(charged)}</b> was charged` : '<b>nothing was charged</b>'}. If ${name} was not adopted after all:</p>
+    <ul class="pledge">${[...writes, failed && `The failed charge of RM ${fmt(failed)} is closed and never asked for again.`, 'Your reason is written on that ledger row.',
+      `${name} goes back on the list. Gifts that already moved on stay where they are.`].filter(Boolean).map(line => `<li>${icon('check')} ${line}</li>`).join('')}</ul>
     <label>Reason for the staff record (required, up to ${NOTE_MAX} characters) <input id="out-note" type="text" maxlength="${NOTE_MAX}" aria-required="true"></label>
     <div class="foot"><p id="pay-err" role="alert"></p>
-      <div class="actions"><button class="act" id="pay-go">Record the refund of RM ${fmt(charged)}</button><button class="ghost" id="pay-x">Cancel</button></div></div>`, index);
+      <div class="actions"><button class="act" id="pay-go">${charged ? `Record the refund of RM ${fmt(charged)}` : 'Record the correction'}</button><button class="ghost" id="pay-x">Cancel</button></div></div>`, index);
   clearErrors($('#modal .dialog'));
   $('#pay-x').onclick = close;
   $('#out-note').focus();
   $('#pay-go').onclick = () => {
     const note = $('#out-note').value.trim().slice(0, NOTE_MAX);
     if (!note) return fieldError($('#out-note'), 'Give the reason for the correction.');
-    const problem = correctCharged(pet, note);
+    const problem = correctAdoption(pet, note);
     if (problem) { $('#pay-err').textContent = problem; return; }
     render();
     close();
-    announce(`Outcome corrected: RM ${fmt(charged)} is refunded on a new ledger row and ${pet.name} is back on the list. Nothing was deleted.`);
+    announce(`Outcome corrected: ${charged ? `RM ${fmt(charged)} is refunded on a new ledger row` : 'a correction row without money is in the ledger'} and ${pet.name} is back on the list. Nothing was deleted.`);
+  };
+}
+
+/** Staff record what was spent on a waiting animal's care, up to what was given for it and is not yet spent, and what it was for. */
+function openSpend(pet) {
+  const name = esc(pet.name), index = pets.indexOf(pet), free = careOf(pet.name, load()).unspent;
+  const close = openDialog(`${DEMO_LINE}<h3 id="pay-title">Record spending for ${name}</h3>
+    <p class="staff-only">${icon('lock')} For shelter staff only.</p>
+    <p><b>RM ${fmt(free)}</b> given for ${name} is not yet spent.</p>
+    <ul class="pledge"><li>${icon('check')} A dated row with the amount and what it was for goes into the public ledger.</li>
+      <li>${icon('check')} Money recorded as spent stays with ${name}: it no longer moves after 12 months or when ${name} leaves the list.</li></ul>
+    <label>Amount spent on ${name}'s care (RM) <input id="spend-amount" type="number" min="1" max="${free}" aria-required="true"></label>
+    <label>What it was for (required, up to ${NOTE_MAX} characters) <input id="spend-what" type="text" maxlength="${NOTE_MAX}" aria-required="true"></label>
+    <div class="foot"><p id="pay-err" role="alert"></p>
+      <div class="actions"><button class="act" id="pay-go">Record spending</button><button class="ghost" id="pay-x">Cancel</button></div></div>`, index);
+  clearErrors($('#modal .dialog'));
+  $('#pay-x').onclick = close;
+  $('#spend-amount').focus();
+  $('#pay-go').onclick = () => {
+    const amount = +$('#spend-amount').value, what = $('#spend-what').value.trim().slice(0, NOTE_MAX);
+    if (amount < 1 || amount > free || amount !== Math.round(amount)) return fieldError($('#spend-amount'), `Enter a whole amount between RM 1 and RM ${fmt(free)}.`);
+    if (!what) return fieldError($('#spend-what'), 'Say what the money was spent on.');
+    const problem = recordSpending(pet, amount, what);
+    if (problem) { $('#pay-err').textContent = problem; return; }
+    render();
+    close();
+    announce(`Spending recorded: RM ${fmt(amount)} on ${pet.name}'s care, on a new ledger row. RM ${fmt(free - amount)} given for ${pet.name} is still unspent.`);
   };
 }
 
@@ -861,7 +943,7 @@ function openCheckout(pet) {
 }
 
 /**
- * The staff view's own buttons: a failed charge and its second request, the correction of a charged outcome, the undo
+ * The staff view's own buttons: a failed charge and its second request, the correction of an adoption, the undo
  * of the newest outcome and the demo's clock. Each one reads storage again when it is pressed, so a view that another
  * tab has overtaken changes nothing. Focus stays on a control of the same view.
  */
@@ -904,11 +986,12 @@ export function initSponsor(model) {
     <p class="note">Off for sponsors and visitors. Switched on, each card gets a “Record outcome” control and the staff tools appear here.</p><div id="sp-staff"></div></div>`);
   document.body.insertAdjacentHTML('beforeend', '<p id="sp-live" class="sr" role="status"></p>');
   $('#sp-list').addEventListener('click', e => {
-    const button = e.target.closest('[data-pet]'), home = e.target.closest('[data-home]'), fee = e.target.closest('[data-fee]'), mine = e.target.closest('[data-unpledge]');
+    const button = e.target.closest('[data-pet]'), home = e.target.closest('[data-home]'), spend = e.target.closest('[data-spend]'), fee = e.target.closest('[data-fee]'), mine = e.target.closest('[data-unpledge]');
     if (button) openCheckout(pets[button.dataset.pet]);
     if (fee) openPledge(pets[fee.dataset.fee]);
     if (mine) openCancel(pets[mine.dataset.unpledge], mine.dataset.id);
     if (home) openOutcome(pets[home.dataset.home]);
+    if (spend) openSpend(pets[spend.dataset.spend]);
   });
   $('#sp-mine').addEventListener('click', e => {
     const button = e.target.closest('[data-share]');

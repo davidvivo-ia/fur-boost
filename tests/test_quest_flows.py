@@ -165,12 +165,27 @@ def second_checks(browser):
     tab(page, 'quest')
     page.wait_for_selector('#second h3')
     first = page.inner_text('#second [data-second="0"]')
+    cat = page.inner_text('#second [data-second="2"]').split(' · ')[0]
+    proposed = page.inner_text('#second [data-second].on')
+    # The card proposes the animal most at risk, a dog. The volunteer has chosen nothing and adds photos of a cat.
     page.set_input_files('#second-in', [TAIL, CLOSE])
     page.wait_for_selector('#second-out .second-result', timeout=120000)
     out = page.inner_text('#second-out')
-    check('second: photos of the wrong species are refused and nothing is counted (the first animal is a dog, the photos are of a cat)',
-          first.endswith('· dog') and f"These look like cat photos; {first.split(' · ')[0]} is a dog" in out and 'Not counted' in out and 'Sent to the shelter' not in out
-          and page.evaluate(QUEST).get('pending', 0) == 0 and page.evaluate('localStorage.fb_second') is None, out)
+    check('second: the animal proposed is only a default: cat photos added before any choice are handed in for the cat most at risk, and the result says so',
+          proposed == first and first.endswith('· dog') and f'These look like cat photos, so they were checked for {cat}, the cat most at risk on this list' in out
+          and 'choose it above and add the photos again' in out and 'Sent to the shelter' in out and page.inner_text('#second [data-second].on') == f'{cat} · cat'
+          and f"choose {cat}'s cover photo" in page.inner_text('#second h3') and page.evaluate(QUEST).get('pending', 0) == 40
+          and f'{cat}: cover handed in' in page.evaluate(FEED), out)
+    # An animal the volunteer chose is never changed: cat photos for a dog are refused.
+    page.evaluate("['fb_quest', 'fb_quest_done', 'fb_quest_feed', 'fb_second'].forEach(key => localStorage.removeItem(key))")
+    page.click('#second [data-second="0"]')
+    page.evaluate("document.querySelector('#second-out').innerHTML = ''")
+    page.set_input_files('#second-in', [TAIL, CLOSE])
+    page.wait_for_selector('#second-out .second-result', timeout=120000)
+    out = page.inner_text('#second-out')
+    check('second: photos of the wrong species for an animal the volunteer chose are refused and nothing is counted (the first animal is a dog, the photos are of a cat)',
+          f"These look like cat photos; {first.split(' · ')[0]} is a dog" in out and 'Not counted' in out and 'Sent to the shelter' not in out and 'they were checked for' not in out
+          and page.inner_text('#second [data-second].on') == first and page.evaluate(QUEST).get('pending', 0) == 0 and page.evaluate('localStorage.fb_second') is None, out)
     page.click('#second [data-second="2"]')   # a cat, for the cat photos of the fixtures
     chip = page.inner_text('#second [data-second].on')
     name = chip.split(' · ')[0]
@@ -276,14 +291,15 @@ def quest_checks(browser):
     human_click(page, '[data-mission=rewrite]')
     copied = page.inner_text('#q-rewrite-note')
     check('quest: Rewrite refuses a short text and a copy of the original', 'Too short' in short and copied != '' and 'Too short' not in copied and page.evaluate(QUEST)['pending'] == 10, f'{short} | {copied}')
-    page.fill('#q-rewrite-text', LONG_TEXT.replace('%s', 'She'))
-    human_click(page, '[data-mission=rewrite]')
-    unnamed = page.inner_text('#q-rewrite-note')
     pet = page.evaluate("document.querySelector('#q-rewrite-pet').value")
-    check('quest: Rewrite refuses a text that does not say who it is about', f'Nothing says who this is about. Use the name {pet}' in unnamed and page.evaluate(QUEST)['pending'] == 10, unnamed)
-    page.fill('#q-rewrite-text', LONG_TEXT % pet)
+    facts = page.inner_text('#q-rewrite-facts')
+    check('quest: Rewrite gives the volunteer something to write about: what the shelter told us, labelled as made up',
+          f'What the shelter told us about {pet} (made up for the demo)'.upper() in facts.upper() and all(label in facts for label in ('Temperament:', 'Health:', 'Home needs:')), facts)
+    page.fill('#q-rewrite-text', LONG_TEXT.replace('%s', 'She'))   # neither the name nor the species: not for the device to refuse
     human_click(page, '[data-mission=rewrite]')
-    check('quest: Rewrite hands in a fuller text and says how it was checked', page.evaluate(QUEST)['pending'] == 30 and f'{pet}: new description handed in' in page.evaluate(FEED) and f'name {pet}' in page.inner_text('#qmsg')
+    check('quest: Rewrite hands in a fuller text and says who reads it', page.inner_text('#q-rewrite-note') == '' and page.evaluate(QUEST)['pending'] == 30
+          and f'{pet}: new description handed in' in page.evaluate(FEED) and 'The shelter reads it before it counts' in page.inner_text('#qmsg')
+          and 'The shelter reads every text before it counts.' in page.inner_text('#q-rewrite')
           and 'description model is not used' in page.inner_text('#q-rewrite') and page.input_value('#q-rewrite-text') == '', page.evaluate(FEED))
 
     # Foster: a short form with dates and pet type, pending for the shelter.

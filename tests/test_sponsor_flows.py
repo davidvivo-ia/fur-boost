@@ -248,6 +248,8 @@ def returned_cancelled_lapsed(browser):
     ledger = tab.text('#sp-ledger')
     check('lapse: after 90 days without an adoption the pledge lapses, uncharged', 'Lapsed after 90 days' in ledger and tab.raised() == 0 and pet not in (tab.stored('fb_pledge') or {})
           and 'Fee sponsored' not in tab.card(pet).inner_text(), ledger[:300])
+    check('lapse: a pledge that was adopted, then returned, says so instead of "without an adoption"', 'without an adoption' not in ledger
+          and f'never charged: {pet} was returned to the shelter after an adoption and was not adopted again' in ledger, ledger[:300])
     tab.close()
 
     # Cancel my pledge, then transferred and died.

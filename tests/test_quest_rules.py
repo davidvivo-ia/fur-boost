@@ -1,7 +1,8 @@
-"""Checks for Paw Quest after the third review: keyboard use is not taken for a script, paws are not given for nothing,
-errors are tied to their fields, and a confirmed action says what the animal gained. After the tester's round: one open
-foster offer with dates inside a year, descriptions that read as sentences about what a listing needs, a floor on how fast
-a task counts from the keyboard, a full storage that is said, and two tabs that add up.
+"""Checks for Paw Quest: keyboard use is not taken for a script, paws are not given for nothing, errors are tied to their
+fields and shown under them, and a confirmed action says what the animal gained. One open foster offer with dates inside a
+year, a floor on how fast a task counts from the keyboard, a full storage that is said, and two tabs that add up.
+After the volunteers' round: honest work is never refused for its style. Every genuine description of GENUINE must pass and
+every text of JUNK must be refused; taps in the exact centre of a button count like any other; a pause strikes nothing out.
 
 Serve docs/ locally, then run:  NO_PROXY=localhost python3 tests/test_quest_rules.py http://localhost:8765/
 Prints "ok name" or "FAIL name" for each check and exits non-zero when one fails.
@@ -44,9 +45,82 @@ DONE = "JSON.parse(localStorage.fb_quest_done || '[]')"
 FEED = "document.querySelector('#q-feed-list').innerText"
 FOCUS = "document.activeElement.id || document.activeElement.dataset.mission || document.activeElement.tagName"
 # What a field's error is tied to: the texts of the nodes its aria-describedby names.
+# True when the node `note` is the last thing in the box of the field `id`, straight after the label that holds the field.
+UNDER = "([note, id]) => (n => n.textContent !== '' && n.parentElement.classList.contains('q-field') && !n.nextElementSibling && n.previousElementSibling.contains(document.getElementById(id)))(document.getElementById(note))"
 DESCRIBED = "id => (document.getElementById(id).getAttribute('aria-describedby') || '').split(' ').map(ref => document.getElementById(ref)?.textContent ?? '<missing>').join(' | ')"
 MASH = 'asdf jkl qwer uiop zxcv bnm ghty rtyu fghj vbnm sdfg hjkl wert yuio xcvb nmqw erty uiop asdfg hjklz xcvbn mqwer tyuio pasdf ghjkl zxcvb nmqwe rtyui opasd fghjk lzxcv bnmqa'
+WORDS = 'window bowl street golden heart nine morning lost world chance paw ginger orange weight noise stranger floor water door ball toy leash bed sofa lap tray litter food treat face nose coat tail ear'
+RANDOM = 'abacus quorum lantern velvet harbour compass thimble orchard pebble anchor biscuit canyon dagger ember falcon gravel hammock igloo jigsaw kettle ladder magnet napkin oyster pillow quiver ribbon saddle tunnel umbrella'
 ALPHABET = ' '.join('abcdefghijklmnopqrstuvwxyz0123456789')
+# Genuine descriptions in the styles volunteers write in: {N} is the animal's name, {K} "dog" or "cat", {M} the same in Malay. Every one must be accepted.
+GENUINE = [
+    # plain sentences, 23 words
+    '{N} is a sweet, shy two-year-old {K}. He is vaccinated and neutered. He would suit a quiet home without small children.',
+    # two long sentences
+    '{N} is a sweet and shy {K} who warms up quickly once he trusts you. He is fully vaccinated, neutered and litter trained. '
+    'He would do best in a quiet adult home where he can settle at his own pace.',
+    # contractions and an exclamation
+    "Meet {N}! This handsome tabby adores chin scratches and will headbutt your hand for more. He's about three, neutered, vaccinated and "
+    "toilet-trained. He gets on fine with other cats but would rather not share his humans with dogs.",
+    # a story, a Malay word, verbless lists
+    '{N} was rescued from a drain in Subang last March. Extremely manja, loves belly rubs, and follows the kennel staff everywhere. '
+    'Dewormed, vaccinated, spayed. Good with kids and other dogs. Needs a landed property with a secure gate, no condos please.',
+    # starts with adjectives
+    'Friendly, playful and very food-motivated, {N} is a medium-sized mixed breed of roughly four years. She walks well on a leash, knows sit and paw, '
+    'and is house-trained. Vaccinated and spayed. Would thrive with an active family.',
+    # contractions
+    "{N} is blind in one eye but it doesn't slow her down at all. She's a gentle senior who mostly wants a soft bed and a lap. "
+    "Healthy otherwise, on no medication. Ideal for a retired couple or a calm household.",
+    # no capitals, no name, no full stop at the end
+    'a very loving {K}, about 2 years old, neutered and vaccinated. gets along with kids and other pets. needs a home with a garden as he has lots of energy. '
+    'please give him a chance, he has waited so long',
+    # label lines
+    '{N} is calm.\nAge: 3 years.\nHealth: vaccinated, dewormed, neutered.\nTemperament: gentle, quiet, a little timid with strangers.\n'
+    'Best home: an apartment is fine, with someone who is around during the day because he dislikes being left alone.',
+    # Malay
+    '{N} seekor {M} yang sangat manja dan jinak. Sudah divaksin dan dimandulkan. Umur lebih kurang dua tahun. Sesuai untuk keluarga yang mempunyai anak kecil. '
+    'Dia suka bermain bola dan tidur di sofa. Sila hubungi kami.',
+    # one very long sentence and a second one
+    '{N} is the gentlest {K} in the shelter; volunteers call him the professor because he watches everything thoughtfully before joining in. '
+    'Around five years old, fully vaccinated, neutered and microchipped, he would suit a peaceful household, ideally one without boisterous toddlers.',
+    # fragments, slang, neither the name nor the species
+    'This boy is a total goofball. Zoomies every morning, snores every afternoon. Around 18 months, 12kg, vaccinated and neutered. Not suitable for flats. '
+    'Great with older children.',
+    # short plain sentences
+    '{N} loves people. She is three years old and healthy. She needs a home with a garden. She is good with children and other dogs, and she walks nicely on the lead.',
+    # Malay, informal, with short forms
+    '{N} ni {M} jantan yg sgt aktif dan peramah. Umur dalam 3 tahun, sihat, dah divaksin tapi belum dikembiri. Dia tak garang, suka dibelai dan ikut orang ke mana-mana. '
+    'Sesuai utk rumah yang ada halaman. Tolong beri dia peluang.',
+    # Malay and English mixed
+    '{N} memang manja gila, very clingy one. Dah vaccinated and dewormed, tapi belum spayed. Dia okay dengan kids, cuma takut bunyi kuat like thunder. '
+    'Prefer rumah landed with a small garden, condo pun boleh if ada orang at home.',
+    # a bare list, almost no small words
+    '{N}. Male. Three years. Medium size, short coat. Calm, gentle, friendly, quiet. Vaccinated, dewormed, neutered, healthy. House trained. Good with children, cats, dogs.',
+    # typos
+    '{N} is a verry frendly {K} and realy loves peple. He is vacinated and dewormd, the vet says he is helthy. He neeeds a famly with a gardn becuase he has alot of enrgy.',
+    # about 80 words
+    '{N} came to us as a stray and spent the first week hiding at the back of the kennel. Three months on, the same {K} runs to the gate when a volunteer arrives '
+    'and leans in for an ear scratch. {N} is about four years old, of medium size, vaccinated, dewormed and neutered, with no health problems that we know of. '
+    'A quiet home would suit best, with a patient adopter who lets trust grow slowly. Older children are fine; very young ones may be too loud.',
+]
+# The cheapest junk: every one must be refused. {OLD} is the text the listing has now.
+JUNK = [
+    ('empty', ''),
+    ('two words', 'Nice {K}.'),
+    ('fourteen words', '{N} is a nice {K} and he is very good, please adopt him today.'),
+    ('one word repeated', ' '.join(['{K}'] * 40)),
+    ('the name repeated', ' '.join(['{N}'] * 30)),
+    ('two words repeated', ' '.join(['good {K}'] * 20)),
+    ('keyboard mash', MASH),
+    ('mash with the name', '{N} sdfgh jklqw zxcvb qwrtp mnbvc lkjhg pqwzx wrtyp dfghj cvbnm qazws edcrf vtgby hnujm ikolp plokm ijnuh bygvt fcrdx eszwa'),
+    ('the alphabet and the digits', ALPHABET),
+    ('the name and dictionary words', '{N} ' + WORDS),
+    ('the name and dictionary words, with full stops', '{N} window bowl street golden heart. Nine morning lost world chance paw. Ginger orange weight noise stranger floor. '
+     'Water door ball toy leash bed. Sofa lap tray litter food treat face nose coat tail ear.'),
+    ('the name and random dictionary words', '{N} ' + RANDOM),
+    ('the current text, eight times', ' '.join(['{OLD}'] * 8)),
+    ('the current text with a few words added', '{OLD} {N} is a {K} for adoption now, please adopt {N} now.'),
+]
 
 
 def described(page, field):
@@ -69,9 +143,7 @@ def other_text(name):
             'fetches a ball. He is two years old and of medium size. He waits by the door every morning.')
 
 
-# What the tester handed in: the name and 34 dictionary words, the same with full stops, and a story that has "dog" and "cat" in it.
-WORDS = 'window bowl street golden heart nine morning lost world chance paw ginger orange weight noise stranger floor water door ball toy leash bed sofa lap tray litter food treat face nose coat tail ear'
-DOTTED = 'window bowl street golden heart. Nine morning lost world chance paw. Ginger orange weight noise stranger floor. Water door ball toy leash bed. Sofa lap tray litter food treat face nose coat tail ear.'
+# Well-formed but off the subject: the device lets it through, and the shelter reads it.
 STORY = ('My dog and my cat went with me to the market yesterday and we bought some fruit. The weather was nice and the street was full of people. '
          'We met a friend who told us about a new car. Then we came back and had a long lunch together.')
 FULL = "Not saved: this browser's storage is full or blocked (private browsing). Nothing was counted."
@@ -229,25 +301,30 @@ def script_checks(browser):
     message, feed, now = page.inner_text('#qmsg'), page.evaluate(FEED), state(page)
     check('script: a burst of scripted activations is still paused', message.strip().startswith('Too many fast clicks. Wait 10 seconds.'), message)
     # The first activation of the burst came three seconds after the last action, so it counted; the second was too early; the third paused the burst.
-    check('script: what the burst had earned is struck out, and the message says so', 'The 1 unverified action made in the same burst was struck out.' in message
-          and feed.count('not counted: the clicks looked automated') == 1, f'{message} | {feed}')
-    check('script: the honest action made before the burst is kept', now['pending'] == 10 and now['today'] == 1 and 'waiting for a friend to open the link' in feed, now)
-    check('script: a struck-out sign-up is open again', page.evaluate("document.querySelectorAll('#q-days input:disabled').length") == 0 and len(page.evaluate(DONE)) == 1, page.evaluate(DONE))
+    check('script: a pause strikes nothing out, and the message says so', 'What you handed in before is kept.' in message and 'struck out' not in message
+          and 'not counted' not in feed and now['pending'] == 40 and now['today'] == 2 and len(page.evaluate(DONE)) == 2, f'{message} | {feed} | {now}')
+    check('script: the honest action made before the burst is kept', 'waiting for a friend to open the link' in feed and 'signed up for Saturday' in feed, feed)
     page.evaluate("document.querySelector('[data-mission=foster]').click()")
     page.wait_for_timeout(200)
     check('script: what the script sends straight after the pause does not count', re.fullmatch(r'Too many fast clicks\. Wait (10|9) seconds\.', page.inner_text('#qmsg').strip())
-          and state(page)['pending'] == 10, page.inner_text('#qmsg'))
+          and state(page)['pending'] == 40, page.inner_text('#qmsg'))
     page.wait_for_timeout(10000)
-    page.check(f'#q-day-{dates[0]}')
+    page.check('#q-days input:not(:disabled)')
     human_click(page, '[data-mission=photoday]')
-    check('script: ten seconds later an honest action counts again', state(page)['pending'] == 40 and 'Thanks' in page.inner_text('#qmsg'), page.inner_text('#qmsg'))
+    check('script: ten seconds later an honest action counts again', state(page)['pending'] == 70 and 'Thanks' in page.inner_text('#qmsg'), page.inner_text('#qmsg'))
 
-    # The demo for judges: the message says whose actions were struck out.
+    # The demo for judges: the script is paused at its fourth press, and the message says what it got before that.
     before = page.evaluate('[localStorage.fb_quest, localStorage.fb_quest_feed, localStorage.fb_quest_done]')
     page.click('#q-judges summary'); page.click('#q-bot')
     text = page.inner_text('#q-bot-out')
-    check('simulation: the message says the three struck-out actions were the script\'s', re.search(r"The 3 actions the script had made before it were struck out, so the script earned nothing", text)
+    check('simulation: the script is paused at its fourth press, and the message says honestly what it earned', "Paused at the script's press 4" in text
+          and 'Of its 4 presses 1 counted, as waiting' in text and 'a pause never strikes out what came before' in text
           and 'bot score' in text and 'your own paws and actions are as they were' in text and 'Nothing was counted' not in text, text)
+    judges = page.inner_text('#q-judges')
+    check('judges: the limit of the device checks is said in one sentence', 'These device checks stop only careless junk and fast scripts; cropped copies of a photo, screenshots from a gallery '
+          'and a changed device clock pass here and would be caught on the server by comparing with stored photos and server time.' in judges, judges[:400])
+    check('judges: the section says that position is not read and that the figures are of an earlier model', 'Where a button was pressed is not read' in judges
+          and 'It is no longer used' in judges and 'A pause never strikes out what was handed in before it' in judges, judges)
     check('simulation: the visitor\'s own counters and hand-ins are untouched', page.evaluate('[localStorage.fb_quest, localStorage.fb_quest_feed, localStorage.fb_quest_done]') == before)
     page.click('#q-verify')
     feed = page.evaluate(FEED)
@@ -282,7 +359,7 @@ def exploit_checks(browser):
     check('share: a second share counts after 20 seconds, a third the same day does not', second == 20 and state(page)['pending'] == 20
           and '2 shares a day count' in page.inner_text('#q-share-note'), f'{second} {state(page)} {page.inner_text("#q-share-note")}')
 
-    # Rewrite: text that is not English about this animal.
+    # Rewrite: junk is refused under the field; a real description counts.
     page.select_option('#q-rewrite-pet', index=1)
     name = names[1]
 
@@ -292,38 +369,34 @@ def exploit_checks(browser):
         return page.inner_text('#q-rewrite-note')
 
     mash, alphabet = hand_in(MASH), hand_in(ALPHABET)
-    check('rewrite: keyboard mash is refused, with what is missing', 'read as plain English' in mash and f'full sentences about {name}' in mash and state(page)['pending'] == 20, mash)
-    check('rewrite: the alphabet plus digits is refused', 'read as plain English' in alphabet and state(page)['pending'] == 20, alphabet)
+    check('rewrite: keyboard mash is refused, with what to do', 'do not read as words' in mash and f'Write what you know about {name}, in English or Malay' in mash and state(page)['pending'] == 20, mash)
+    check('rewrite: the alphabet plus digits is refused', 'do not read as words' in alphabet and state(page)['pending'] == 20, alphabet)
     field = page.evaluate("(({id}, t) => ({focus: id, invalid: t.getAttribute('aria-invalid'), required: t.required}))(document.activeElement, document.querySelector('#q-rewrite-text'))")
     check('a11y: a refused text marks its field invalid, moves the focus to it and is tied to it', field == {'focus': 'q-rewrite-text', 'invalid': 'true', 'required': True}
           and alphabet in described(page, 'q-rewrite-text'), f'{field} {described(page, "q-rewrite-text")}')
-    anonymous = hand_in(good_text('This one'))
-    check('rewrite: a text that names neither the animal nor its species is refused', f'Use the name {name}' in anonymous and state(page)['pending'] == 20, anonymous)
-    padded = hand_in(f'{name} is very very very very very good and likes to play with a ball in the garden every morning and sleeps on the sofa at night with the family and the children.')
-    check('rewrite: a word repeated to pad the text is refused, and named', '“very” comes back 5 times' in padded and state(page)['pending'] == 20, padded)
-    empty = hand_in(f'{name} is the one that you see here and it is what we have now for you. It is for all of us. So come and see it when you can. Or ask us about it some time soon.')
-    check('rewrite: plain sentences that say nothing a listing needs are refused, with what to add',
-          f"It says too little that a listing needs. Add a sentence on {name}'s temperament, health, home needs or age or size." in empty and state(page)['pending'] == 20, empty)
-    listed, dotted, story = hand_in(f'{name} {WORDS}'), hand_in(f'{name} {DOTTED}'), hand_in(STORY)
-    check('rewrite: the name and 34 dictionary words are refused, with or without full stops', all('Write at least 3 full sentences' in t for t in (listed, dotted)) and state(page)['pending'] == 20, f'{listed} | {dotted}')
-    check('rewrite: an unrelated story that has "dog" and "cat" in it is refused', 'It says too little that a listing needs' in story and state(page)['pending'] == 20, story)
-    breathless = hand_in(good_text(name).replace('. ', ', '))
-    small = hand_in(f'{name} the of and calm. Is home he old was for. A in vet she garden it with. Has small to they healthy on at be. The and of a in that have it for not on with he as you do at.')
-    check('rewrite: one breathless line, and small words in no order, are not sentences', 'Write at least 3 full sentences' in breathless and 'reads like a list of words' in small
-          and state(page)['pending'] == 20, f'{breathless} | {small}')
+    check('a11y: the error of a refused text is directly under the text field', page.evaluate(UNDER, ['q-rewrite-note', 'q-rewrite-text']), page.evaluate(UNDER, ['q-rewrite-note', 'q-rewrite-text']))
     honest = page.inner_text('#q-rewrite')
-    check('rewrite: the card says the device checks the form only and the shelter checks the truth', 'This device can only check the form' in honest
-          and 'Whether it is true is checked by the shelter' in honest and 'temperament, health, home needs, age or size' in honest, honest[-400:])
-    page.keyboard.type(' ')
+    check('rewrite: the card says that the shelter checks the truth and that the device stops only junk', 'The shelter reads every text before it counts.' in honest
+          and 'It cannot tell whether a text is true or about this animal' in honest and 'in English or Malay' in honest and 'never the text' in honest, honest[-600:])
+    facts = page.inner_text('#q-rewrite-facts')
+    check('rewrite: the card lists what the shelter told us about the chosen animal, labelled as made up', f'What the shelter told us about {name} (made up for the demo)'.upper() in facts.upper()
+          and all(label in facts for label in ('About:', 'Temperament:', 'Health:', 'Home needs:')) and re.search(r'About: (Male|Female), [\d.]+ (months?|years?) old, ', facts)
+          and re.search(r'Health: .*(vaccinated).*(dewormed).*(neutered|spayed)', facts), facts)
+    page.select_option('#q-rewrite-pet', index=0)
+    other = page.inner_text('#q-rewrite-facts')
+    page.select_option('#q-rewrite-pet', index=1)
+    check('rewrite: the facts are those of the animal chosen', names[0].upper() in other.upper() and other != facts and page.inner_text('#q-rewrite-facts') == facts, other)
+    page.focus('#q-rewrite-text'); page.keyboard.type(' ')
     check('a11y: the invalid mark is taken off as soon as the field is corrected', page.get_attribute('#q-rewrite-text', 'aria-invalid') is None)
     accepted = hand_in(good_text(name))
     praise = page.inner_text('#qmsg')
-    check('rewrite: a real description is accepted with a short positive line', accepted == '' and state(page)['pending'] == 40
-          and re.search(rf'Thanks! A text the shelter can use: \d+ words in 4 sentences that name {name} and cover temperament, health and home needs', praise), f'{accepted} | {praise}')
+    check('rewrite: a real description is accepted with a short positive line that says who reads it', accepted == '' and state(page)['pending'] == 40
+          and re.search(r'Thanks! Handed in: \d+ words on temperament, health and home needs\. The shelter reads it before it counts\.', praise), f'{accepted} | {praise}')
+    check('a11y: with no error on show the error line is back at the foot of the card, empty', page.evaluate("(n => n.textContent === '' && n.parentElement.id === 'q-rewrite')(document.querySelector('#q-rewrite-note'))"))
     stored = page.evaluate('JSON.stringify(localStorage)')
     record = [r for r in page.evaluate(DONE) if r['key'] == f'rewrite:{name}']
-    check('rewrite: only a fingerprint and a word count of the text are stored, never the text', len(record) == 1 and re.fullmatch('[01]{128}', record[0]['sign']) and record[0]['words'] > 30
-          and not re.search(r'gentle|sitting|evening|visitors', stored), record)
+    check('rewrite: only number codes of its words and a word count are stored, never the text', len(record) == 1 and len(record[0]['said']) > 15
+          and all(isinstance(code, int) for code in record[0]['said']) and record[0]['words'] > 30 and not re.search(r'gentle|sitting|evening|visitors', stored), record)
 
     # Photo day: a sign-up for a date, not a tap.
     human_click(page, '[data-mission=photoday]')
@@ -331,14 +404,25 @@ def exploit_checks(browser):
                           "(document.activeElement, document.querySelector('#q-days'))")
     dates = page.evaluate("[...document.querySelectorAll('#q-days input')].map(i => i.value)")
     check('photo day: one tap without a date counts nothing, and the error is tied to the dates', state(page)['pending'] == 40
-          and group == {'focus': f'q-day-{dates[0]}', 'invalid': 'true', 'role': 'radiogroup', 'note': 'Choose one of the dates first.'}, group)
+          and group == {'focus': f'q-day-{dates[0]}', 'invalid': 'true', 'role': 'radiogroup', 'note': 'Choose one of the dates first.'}
+          and page.evaluate("document.querySelector('#q-days').nextElementSibling.id") == 'q-photoday-note', group)
     check('photo day: the dates offered are the shelter\'s next three Saturdays', dates == ['2026-12-26', '2027-01-02', '2027-01-09'] and 'Saturday' in page.inner_text('#q-days'), dates)
     page.check(f'#q-day-{dates[0]}')
     human_click(page, '[data-mission=photoday]')
     nameless = page.inner_text('#q-photoday-note'), page.evaluate(FOCUS), page.get_attribute('#q-photoday-name', 'aria-invalid'), state(page)['pending']
+    under = [page.evaluate(UNDER, ['q-photoday-note', 'q-photoday-name'])]
     sign(page, 'photoday', 'Aisha', 'call me')
     human_click(page, '[data-mission=photoday]')
     unreachable = page.inner_text('#q-photoday-note'), page.evaluate(FOCUS), state(page)['pending']
+    under.append(page.evaluate(UNDER, ['q-photoday-note', 'q-photoday-contact']))
+    check('sign-up: each error is directly under its field, which names it in aria-describedby', under == [True, True] and nameless[0] != unreachable[0]
+          and page.evaluate("document.querySelector('#q-photoday-contact').getAttribute('aria-describedby').split(' ')[0]") == 'q-photoday-note', under)
+    fill = page.evaluate("['photoday-name', 'foster-name', 'foster-contact'].map(field => document.getElementById(`q-${field}`).autocomplete)")   # the foster card is still empty
+    page.fill('#q-foster-contact', 'aisha@example.org')
+    mail = page.get_attribute('#q-foster-contact', 'autocomplete')
+    page.fill('#q-foster-contact', '')
+    check('sign-up: the contact fields tell the browser what to fill in: a given name, and a phone number or an email address as fits',
+          fill == ['given-name', 'given-name', 'tel'] and mail == 'email' and page.get_attribute('#q-foster-contact', 'autocomplete') == 'tel', f'{fill} {mail}')
     check('sign-up: a photo day needs a first name and a phone number or an email address', nameless == ('Add your first name, so the shelter knows who to expect.', 'q-photoday-name', 'true', 40)
           and unreachable == ('Add a phone number or an email address the shelter can use.', 'q-photoday-contact', 40) and unreachable[0] in described(page, 'q-photoday-contact'), f'{nameless} {unreachable}')
     beside = page.inner_text('#q-photoday-kept')
@@ -391,12 +475,15 @@ def exploit_checks(browser):
     check('share: an animal already shared does not count again the next day', state(page)['today'] == 0 and f'{names[0]} was already shared from this device' in again
           and page.evaluate(FOCUS) == 'q-share-pet' and page.get_attribute('#q-share-pet', 'aria-invalid') == 'true' and again in described(page, 'q-share-pet'), f'{state(page)} {again}')
     check('share: the list shows which animals were shared', page.evaluate("[...document.querySelectorAll('#q-share-pet option')].filter(o => o.textContent.includes('already shared')).length") == 2)
-    copy, mashed = hand_in(near_copy(name)), hand_in(MASH)
-    check('rewrite: yesterday\'s text, turned round and lightly edited, does not count again', 'Almost the same as a description already handed in' in copy and state(page)['today'] == 0, copy)
-    check('rewrite: the same mash is refused the next day too', 'read as plain English' in mashed and state(page)['today'] == 0, mashed)
+    REPEAT = 'This repeats most of a description already handed in from this device'
+    copy, exact, mashed = hand_in(near_copy(name)), hand_in(good_text(name)), hand_in(MASH)
+    check('rewrite: yesterday\'s text does not count again, as it was or turned round and lightly edited', REPEAT in copy and REPEAT in exact and state(page)['today'] == 0, f'{copy} | {exact}')
+    check('rewrite: the same mash is refused the next day too', 'do not read as words' in mashed and state(page)['today'] == 0, mashed)
+    padded = hand_in(f'{good_text(name)} {STORY}')
+    check('rewrite: yesterday\'s text with 49 unrelated words after it is still a copy', len(STORY.split()) == 49 and REPEAT in padded and state(page)['today'] == 0, padded)
     page.select_option('#q-rewrite-pet', index=0)
     moved = hand_in(good_text(names[0]))
-    check('rewrite: the same text with another animal\'s name does not count either', 'Almost the same' in moved and state(page)['today'] == 0, moved)
+    check('rewrite: the same text with another animal\'s name does not count either', REPEAT in moved and state(page)['today'] == 0, moved)
     page.select_option('#q-rewrite-pet', index=1)
     fresh = hand_in(other_text(name))
     check('rewrite: a new description of the same animal counts the next day', fresh == '' and state(page)['today'] == 1 and state(page)['pending'] == 140, f'{fresh} {state(page)}')
@@ -441,6 +528,81 @@ def exploit_checks(browser):
     page.screenshot(path=str(Path(tempfile.gettempdir()) / 'r3_quest.png'), full_page=True)
     check('layout: no horizontal overflow at 390 px after a day of use', page.evaluate('document.documentElement.scrollWidth - innerWidth') <= 0)
     check('exploits: no JavaScript errors', not page.errors, page.errors)
+    page.context.close()
+
+
+def text_checks(browser):
+    """Every genuine description is accepted and every piece of junk refused, each on a clean slate (the storage is emptied before each hand-in)."""
+    page = open_quest(browser)
+    pets = [option.split(' · ') for option in page.locator('#q-rewrite-pet option').all_inner_texts()]
+
+    def hand_in(text, pet):
+        page.evaluate("['fb_quest', 'fb_quest_done', 'fb_quest_feed'].forEach(key => localStorage.removeItem(key))")
+        page.select_option('#q-rewrite-pet', pet[0])
+        old = page.inner_text('#q-rewrite-old').split('“')[1].rstrip('”')
+        text = text.replace('{N}', pet[0]).replace('{K}', pet[1]).replace('{M}', {'dog': 'anjing', 'cat': 'kucing'}[pet[1]]).replace('{OLD}', old)
+        page.fill('#q-rewrite-text', text)
+        human_click(page, '[data-mission=rewrite]')
+        return text, page.inner_text('#q-rewrite-note').strip(), page.inner_text('#qmsg').strip(), state(page).get('pending', 0)
+
+    lengths, passed = [], 0
+    for i, genuine in enumerate(GENUINE):
+        text, note, card, pending = hand_in(genuine, pets[i % len(pets)])
+        lengths.append(len(text.split()))
+        ok = note == '' and pending == 20 and card.startswith('Thanks! Handed in:')
+        passed += ok
+        check(f'genuine {i + 1}: accepted ({lengths[-1]} words: {text[:40]!r}…)', ok, note or card)
+    check('genuine: at least 12 descriptions of 20 to 90 words, two of them in Malay and one mixed', len(GENUINE) >= 12 and min(lengths) >= 20 and max(lengths) <= 90
+          and sum('{M}' in text for text in GENUINE) == 2 and any('memang manja' in text and 'vaccinated' in text for text in GENUINE), lengths)
+    refused = 0
+    for name, junk in JUNK:
+        text, note, card, pending = hand_in(junk, pets[0])
+        no = note != '' and pending == 0 and 'Thanks' not in card
+        refused += no
+        check(f'junk: {name} is refused', no, f'{note} | {card}')
+    # A copy of a description that was handed in: as it was, lightly edited, and with unrelated words after it.
+    first, note, card, pending = hand_in(GENUINE[1], pets[0])
+    for name, copy in (('an exact copy of a description already handed in', first), ('a near copy of it', first.replace('quickly', 'fast').replace('quiet', 'peaceful')),
+                       ('the same text with 49 unrelated words after it', f'{first} {STORY}'), ('the unrelated words before it', f'{STORY} {first}')):
+        page.fill('#q-rewrite-text', copy)
+        human_click(page, '[data-mission=rewrite]')
+        note = page.inner_text('#q-rewrite-note')
+        no = 'repeats most of a description already handed in' in note and state(page)['pending'] == 20
+        refused += no
+        check(f'junk: {name} is refused', no, note)
+    print(f'     {passed} of {len(GENUINE)} genuine descriptions accepted, {refused} of {len(JUNK) + 4} junk texts refused')
+    # Off the subject but well formed, and a text with unknown words in it: not for the device to refuse.
+    story = hand_in(STORY, pets[1])
+    mixed = hand_in('{N} is a calm {K} and he is old. He has a home with qwe asd zxc. He is healthy and the vet saw him rty fgh vbn. He likes to play and eat uio jkl bnm wer sdf.', pets[2])
+    check('rewrite: a well-formed text that is off the subject passes here, because the shelter reads it', story[1] == '' and story[3] == 20 and 'The shelter reads it before it counts' in story[2], story[1:])
+    check('rewrite: a text in which some words are not words passes; only a clear majority is refused', mixed[1] == '' and mixed[3] == 20, mixed[1:])
+    check('texts: no JavaScript errors', not page.errors, page.errors)
+    page.context.close()
+
+
+def tap_checks(browser):
+    """Taps in the exact centre of the buttons, as a touch screen, switch access or voice control make them: five actions, none refused or struck out."""
+    page = open_quest(browser, has_touch=True, is_mobile=True)
+    sign(page, 'photoday', 'Aisha', '012-345 6789'); sign(page, 'foster', 'Aisha', '012-345 6789')
+    span = days_from_now(page, 2, 3)
+    page.fill('#q-foster-from', span[0]); page.fill('#q-foster-to', span[1])
+    said = []
+    for mission in ('photoday', 'photoday', 'photoday', 'foster', 'share'):
+        page.wait_for_timeout(900)
+        if mission == 'photoday':
+            page.locator('#q-days input:not(:disabled)').first.check()
+        button = page.locator(f'[data-mission={mission}]')
+        button.scroll_into_view_if_needed()
+        box = button.bounding_box()
+        page.touchscreen.tap(box['x'] + box['width'] / 2, box['y'] + box['height'] / 2)
+        page.wait_for_timeout(300)
+        said.append(page.inner_text('#qmsg').strip() or page.inner_text(f'#q-{mission}-note'))
+    now, feed = state(page), page.evaluate(FEED)
+    check('taps: five taps in the exact centre of the buttons all count', now.get('today') == 5 and now.get('pending') == 150 and all(m.startswith('Thanks!') for m in said), f'{now} {said}')
+    check('taps: nothing is struck out and nothing is called automated', 'not counted' not in feed and 'automated' not in feed and feed.count('waiting for') == 5, feed)
+    page.click('#q-judges summary')
+    check('taps: the score shown to judges is below the pause level', float(page.inner_text('#q-score')) < 0.5, page.inner_text('#q-score'))
+    check('taps: no JavaScript errors', not page.errors, page.errors)
     page.context.close()
 
 
@@ -532,6 +694,8 @@ with sync_playwright() as p:
     block('keyboard', keyboard_checks, chrome)
     block('script', script_checks, chrome)
     block('exploits', exploit_checks, chrome)
+    block('texts', text_checks, chrome)
+    block('taps', tap_checks, chrome)
     block('storage', stored_checks, chrome)
     block('honest', honest_checks, chrome)
     chrome.close()

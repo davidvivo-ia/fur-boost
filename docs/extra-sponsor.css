@@ -77,3 +77,5 @@ fieldset.sp-outcomes { border: 0; background: none; margin: 0 0 .8rem; padding: 
   #sp-stats .stat > span { grid-area: 1 / 1; }
   #sp-stats .stat small { grid-column: 1 / -1; margin: 0; }
 }
+/* sponsor, round 5: what staff recorded as spent, under the meter */
+.pet .spent { display: block; margin-top: .3rem; color: var(--ink-2); font-size: .78rem; }
