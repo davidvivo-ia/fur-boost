@@ -238,7 +238,8 @@ def control_checks(browser):
 
     page = open_page(browser, 768, 1024)
     last = page.evaluate("(() => { const nav = document.querySelector('nav'), tab = nav.lastElementChild.getBoundingClientRect(); return [tab.right <= innerWidth, nav.scrollWidth <= nav.clientWidth, nav.className]; })()")
-    check('at 768 px the last tab is fully in view', last == [True, True, ''], str(last))
+    # With a wider system font the six tabs do not fit; then the strip must scroll and show the fade on the right.
+    check('at 768 px the last tab is in view, or the strip says more tabs wait on the right', last == [True, True, ''] or (last[1] is False and 'more-right' in last[2]), str(last))
     page.close()
 
 
