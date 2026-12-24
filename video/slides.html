@@ -1,95 +1,27 @@
-<!DOCTYPE html><html><head><meta charset="utf-8"><style>
-:root{--brand:#c2410c;--ink:#231c17;--ink2:#5f544c;--mark:#dd5a1b;--track:#fbe3d3;--line:#eadfd4}
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>Fur Boost video cards</title><style>
+/* The title card and the end card of the video. rec.py opens slides.html#t0 and slides.html#z9 at 1280x720 and takes one still of each. */
+:root{--brand:#c2410c;--ink:#231c17;--ink2:#5f544c;--mark:#dd5a1b;--line:#eadfd4}
 body{margin:0;width:1280px;height:720px;overflow:hidden;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);
  background:radial-gradient(900px 480px at 92% -8%,#fbe3d3,transparent 70%),radial-gradient(700px 420px at -6% 108%,#fff1e7,transparent 70%),#faf6f1}
-.s{display:none;position:absolute;inset:0;padding:56px 76px;box-sizing:border-box}.s.on{display:block}
-h1{font-size:68px;letter-spacing:-2.5px;margin:0;line-height:1.05}h2{font-size:46px;letter-spacing:-1.4px;margin:0 0 26px}
-em{font-style:normal;color:var(--brand)}
-.f{opacity:0;animation:in .7s cubic-bezier(.2,.7,.2,1) forwards}@keyframes in{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
-.pop{opacity:0;animation:pop .8s cubic-bezier(.2,1.4,.4,1) forwards}@keyframes pop{from{opacity:0;transform:scale(.7)}to{opacity:1;transform:none}}
-.sub{font-size:30px;line-height:1.35;color:var(--ink2)}.sub b{color:var(--ink)}
-.card{background:#fff;border:1px solid var(--line);border-radius:22px;box-shadow:0 2px 4px #231c170f,0 18px 44px #c2410c22}
-.kpi{padding:20px 26px;font-size:23px;color:var(--ink2)}.kpi b{display:block;font-size:54px;letter-spacing:-1.5px;color:var(--brand);line-height:1.1}
-.row{display:flex;gap:26px;align-items:stretch}
-.brand{display:flex;align-items:center;gap:14px;font-weight:800;font-size:30px}
-.meter{height:22px;border-radius:11px;background:var(--track);overflow:hidden}.meter i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--mark),var(--brand));border-radius:11px;animation:grow 1.6s ease forwards}
-@keyframes grow{to{width:var(--w)}}
-.chip{display:inline-block;background:#fde8e8;color:#9b1c1c;font-weight:700;border-radius:999px;padding:6px 16px;font-size:24px}
-.band{position:absolute;left:0;right:0;bottom:0;height:10px;background:linear-gradient(90deg,var(--brand),var(--mark))}
-table{border-collapse:collapse;width:100%;font-size:27px}td{padding:13px 18px;border-top:1px solid var(--line)}td.n{text-align:right;font-weight:800;font-variant-numeric:tabular-nums;font-size:34px}
-tr.hi td{background:#fff1e7}tr.hi td.n{color:var(--brand)}
-.bar{height:44px;border-radius:10px;display:flex;align-items:center;padding-left:14px;color:#fff;font-weight:800;font-size:24px;box-sizing:border-box;width:0;overflow:hidden;white-space:nowrap;animation:grow 1.2s ease forwards}
-.lbl{font-size:23px;margin:14px 0 6px;color:var(--ink2)}
-.q{font-size:76px;font-weight:800;letter-spacing:-3px;line-height:1.05}
+.s{display:none;position:absolute;inset:0;padding:0 96px 150px;box-sizing:border-box;flex-direction:column;justify-content:center}.s.on{display:flex}
+.brand{display:flex;align-items:center;gap:20px;font-weight:800;font-size:54px;letter-spacing:-1.5px}
+h1{font-size:74px;letter-spacing:-2.6px;margin:30px 0 0;line-height:1.06}em{font-style:normal;color:var(--brand)}
+.sub{font-size:27px;line-height:1.4;color:var(--ink2);margin:28px 0 0}
+.url{font-size:50px;font-weight:800;letter-spacing:-1.4px;color:var(--brand);margin:34px 0 0}
+.three{font-size:38px;font-weight:700;letter-spacing:-.8px;margin:26px 0 0}
+.band{position:absolute;left:0;right:0;top:0;height:12px;background:linear-gradient(90deg,var(--brand),var(--mark))}
 </style></head><body>
-<!-- s1: cold open with Coco -->
-<div class="s" id="s1"><div class="row" style="gap:60px;align-items:center;height:100%">
- <div class="card pop" data-at="0" style="width:440px;overflow:hidden;flex:none"><div id="coco1"></div>
-  <div style="padding:22px 28px 26px"><div style="font-size:50px;font-weight:800;letter-spacing:-1.5px">Coco</div>
-   <div class="sub f" data-at=".1" style="font-size:26px">Dog · 2 years · healthy · friendly</div>
-   <div class="f" data-at=".32" style="margin-top:18px"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><span style="font-size:22px;color:var(--ink2)">Still waiting after 100 days</span><span class="chip">54%</span></div>
-   <div class="meter"><i data-at=".34" style="--w:54%"></i></div></div></div></div>
- <div style="flex:1"><div class="sub f" data-at=".3" style="font-size:34px">On the day she is listed:</div>
-  <div class="f" data-at=".36" style="font-size:150px;font-weight:800;letter-spacing:-6px;color:var(--brand);line-height:1">54%</div>
-  <div class="sub f" data-at=".48">chance she is still waiting after 100 days.</div>
-  <div class="sub f" data-at=".68" style="margin-top:26px">Nobody at her shelter knows that yet.</div>
-  <div class="q f" data-at=".86" style="margin-top:22px">What if they <em>did?</em></div></div>
-</div><div class="band"></div></div>
-
-<!-- s2: what Fur Boost is, and the honest numbers -->
-<div class="s" id="s2"><div class="brand f" data-at="0"><svg width="54" height="54" viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="#c2410c"/><g fill="#fff"><ellipse cx="10" cy="13" rx="2.6" ry="3.3"/><ellipse cx="16" cy="10.5" rx="2.6" ry="3.3"/><ellipse cx="22" cy="13" rx="2.6" ry="3.3"/><path d="M16 15.5c-3.6 0-6.6 3.2-6.6 6 0 1.9 1.5 2.9 3.2 2.9 1.3 0 2.2-.6 3.4-.6s2.1.6 3.4.6c1.700 0 3.200-1 3.200-2.900 0-2.800-3-6-6.600-6z"/></g></svg>Fur Boost <span style="font-weight:500;color:var(--ink2);font-size:24px">for PetFinder.my</span></div>
- <h1 class="f" data-at=".02" style="margin:22px 0 30px">Find the pets who will wait longest.<br><em>Fund the help they need.</em></h1>
- <div class="row">
-  <div class="card kpi f" data-at=".2" style="flex:1"><b>28%</b>of listed pets wait<br>more than 100 days</div>
-  <div class="card kpi f" data-at=".36" style="flex:1"><b>14,993</b>real adoption records,<br>tested on <b style="display:inline;font-size:23px;color:var(--ink)">unseen rescuers</b></div>
-  <div class="card kpi f" data-at=".62" style="flex:1"><b>0.78</b>AUC of the model<br>inside the app</div>
-  <div class="card kpi f" data-at=".8" style="flex:1"><b>0.82</b>AUC of a larger model<br>that reads every photo</div>
- </div><div class="band"></div></div>
-
-<!-- sv: views or the picture -->
-<div class="s" id="sv"><h2 class="f" data-at="0">What should a boost buy? <em>Views, or a better picture?</em></h2>
- <div class="row" style="gap:34px;align-items:flex-start">
-  <div class="card kpi f" data-at=".2" style="flex:.8"><b>1,663</b>listings where the <b style="display:inline;font-size:23px;color:var(--ink)">real page views</b> are known<div style="margin-top:14px;font-size:21px">compared inside the same rescuer, with the same animal</div></div>
-  <div style="flex:1.4">
-   <div class="f" data-at=".42"><div class="lbl">Ten more points of real popularity (page views)</div><div class="row" style="gap:14px;align-items:center"><div class="bar" data-at=".44" style="--w:70px;background:#9c938b;padding-left:0"></div><div style="font-size:27px"><b>−0.6 points</b> of risk: inside the noise</div></div></div>
-   <div class="f" data-at=".62" style="margin-top:14px"><div class="lbl">Ten more points of <b style="color:var(--ink)">how good the photo looks</b></div><div class="bar" data-at=".64" style="--w:520px;background:#0a8a3a">−6.6 points of risk</div></div>
-   <div class="f" data-at=".7" style="font-size:20px;color:var(--ink2);margin-top:12px">Observed in the data, not an experiment.</div>
-  </div></div>
- <div class="q f" data-at=".84" style="margin-top:34px;font-size:56px">The cover's score <em>predicts best</em>.</div>
- <div class="band"></div></div>
-
-<!-- s7: we attacked our own number -->
-<div class="s" id="s7"><h2 class="f" data-at="0">Can you trust the numbers? <em>We attacked our own.</em></h2>
- <div class="row" style="gap:34px">
- <div class="card f" data-at=".12" style="flex:1.25;padding:8px 6px;align-self:flex-start"><table>
-  <tr class="hi f" data-at=".12"><td>Published: tested on unseen rescuers</td><td class="n">0.820</td></tr>
-  <tr class="f" data-at=".2"><td>Rescuers who share photos kept together</td><td class="n">0.817</td></tr>
-  <tr class="f" data-at=".36"><td>Photos shuffled between listings<div style="font-size:21px;color:var(--ink2)">the gain disappears, as it should</div></td><td class="n">0.779</td></tr>
-  <tr class="f" data-at=".52"><td>One rescuer in five set aside, scored once</td><td class="n">0.798</td></tr></table></div>
- <div class="f" data-at=".7" style="flex:1"><div style="font-size:28px;font-weight:800;margin-bottom:4px">One honest surprise</div>
-  <div class="lbl">5+ photos, all listings</div><div class="bar" data-at=".72" style="--w:380px;background:#9c938b">−9.2 points</div>
-  <div class="lbl">5+ photos, inside the same rescuer</div><div style="font-size:25px"><b>+0.1 points</b>: it vanishes</div>
-  <div class="f" data-at=".86"><div class="lbl">A better <b style="color:var(--ink)">cover photo</b>, inside the same rescuer</div><div class="bar" data-at=".87" style="--w:200px;background:#0a8a3a">−4.0 points</div></div></div>
- </div><div class="band"></div></div>
-
-<!-- s9: close -->
-<div class="s" id="s9"><div class="row" style="gap:60px;align-items:center;height:100%">
- <div style="flex:1"><div class="row f" data-at="0" style="gap:18px;margin-bottom:34px">
-   <div class="card kpi" style="flex:1"><b>RM 0</b>hosting and AI cost</div>
-   <div class="card kpi" style="flex:1"><b>MIT</b>code and public notebooks</div></div>
-  <div class="sub f" data-at=".34">Find the pets like Coco <b>on day one</b>.</div>
-  <div class="sub f" data-at=".52">Fund the help they need.</div>
-  <h1 class="f" data-at=".7" style="margin-top:18px"><em>Get them home sooner.</em></h1>
-  <div class="sub f" data-at=".8" style="margin-top:26px;font-size:26px">davidvivo-ia.github.io/fur-boost</div></div>
- <div class="pop" data-at=".3" style="width:380px;height:380px;border-radius:50%;overflow:hidden;flex:none;box-shadow:0 18px 44px #c2410c33" id="coco9"></div>
-</div><div class="band"></div></div>
-<script type="module">
-import {portrait} from './portrait.js';
-const coco = {name: 'Coco', Type: 1, Color1: 1};
-document.getElementById('coco1').innerHTML = portrait(coco, 'banner');
-document.getElementById('coco9').innerHTML = portrait(coco);
-const [id, d] = location.hash.slice(1).split(','), s = document.getElementById(id), dur = +d || 15;
-for (const el of s.querySelectorAll('[data-at]')) el.style.animationDelay = (+el.dataset.at * dur).toFixed(2) + 's';
-s.classList.add('on');
-</script>
+<svg width="0" height="0" style="position:absolute"><defs><g id="logo"><rect width="32" height="32" rx="9" fill="#c2410c"/><g fill="#fff"><ellipse cx="10" cy="13" rx="2.6" ry="3.3"/><ellipse cx="16" cy="10.5" rx="2.6" ry="3.3"/><ellipse cx="22" cy="13" rx="2.6" ry="3.3"/><path d="M16 15.5c-3.6 0-6.6 3.2-6.6 6 0 1.9 1.5 2.9 3.2 2.9 1.3 0 2.2-.6 3.4-.6s2.1.6 3.4.6c1.7 0 3.2-1 3.2-2.9 0-2.8-3-6-6.6-6z"/></g></g></defs></svg>
+<div class="s" id="t0"><div class="band"></div>
+ <div class="brand"><svg width="84" height="84" viewBox="0 0 32 32"><use href="#logo"/></svg>Fur Boost</div>
+ <h1>Find the pets who will wait longest. <em>Help them first.</em></h1>
+ <p class="sub">An entry for the PetFinder.my AI Fur Good hackathon. The demo shows drawn, made-up animals, and no real money moves.</p>
+</div>
+<div class="s" id="z9"><div class="band"></div>
+ <div class="brand"><svg width="84" height="84" viewBox="0 0 32 32"><use href="#logo"/></svg>Fur Boost</div>
+ <p class="url">https://davidvivo-ia.github.io/fur-boost/</p>
+ <p class="three">Open source. Runs in the browser. No server cost.</p>
+ <p class="sub">Demo with made-up animals. Payments are simulated. Not affiliated with PetFinder.my.</p>
+</div>
+<script>const s = document.getElementById(location.hash.slice(1).split(',')[0] || 't0'); if (s) s.classList.add('on');</script>
 </body></html>

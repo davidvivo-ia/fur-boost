@@ -1,62 +1,169 @@
 [
  {
-  "id": "s1",
-  "kind": "slide",
-  "text": "This is Coco. Two years old, healthy, friendly. On the day she is listed, there is already a fifty four percent chance she will still be waiting after one hundred days. She is not alone. More than one in four listed pets waits that long.",
-  "dur": 14.658666666666667
+  "id": "t0",
+  "kind": "card",
+  "sents": [
+   {
+    "say": "Fur Boost: find the pets who will wait longest, and help them first.",
+    "cap": "Fur Boost: find the pets who will wait longest, and help them first."
+   }
+  ]
  },
  {
-  "id": "s2",
-  "kind": "slide",
-  "text": "Nobody at her shelter knows. Fur Boost, built for PetFinder dot my shelters, tells them on day one, and shows what to change. It is trained on fifteen thousand real adoption records, and tested only on rescuers the model had never seen.",
-  "dur": 15.768
+  "id": "a1",
+  "kind": "home",
+  "sents": [
+   {
+    "say": "More than one in four pets listed for adoption is still waiting after one hundred days.",
+    "cap": "More than one in four pets listed for adoption is still waiting after 100 days."
+   },
+   {
+    "say": "This is Coco, a made-up example: two years old, with a fifty four percent chance of a long wait.",
+    "cap": "This is Coco, a made-up example: two years old, with a 54% chance of a long wait."
+   },
+   {
+    "say": "Fur Boost shows the shelter who is at risk on day one, and what to try.",
+    "cap": "Fur Boost shows the shelter who is at risk on day one, and what to try."
+   }
+  ],
+  "gap": 1.3,
+  "tail": 0.9
  },
  {
-  "id": "s3",
+  "id": "b2",
   "kind": "doctor",
-  "text": "Coco's shelter opens Profile Doctor. It reads the form, the description, and the cover photo, right in the browser. The risk updates live. It shows what moves the estimate, and which edits to try.",
-  "dur": 12.866666666666667
+  "sents": [
+   {
+    "say": "A shelter worker opens Profile Doctor and types a new listing. Only the essentials come first.",
+    "cap": "A shelter worker opens Profile Doctor and types a new listing. Only the essentials come first."
+   },
+   {
+    "say": "The chance of a long wait updates as they type, right in the browser.",
+    "cap": "The chance of a long wait updates as they type, right in the browser."
+   },
+   {
+    "say": "It shows what moves the estimate, and ranks edits to try.",
+    "cap": "It shows what moves the estimate, and ranks edits to try."
+   },
+   {
+    "say": "Then it writes out an improved description, ready to copy.",
+    "cap": "Then it writes out an improved description, ready to copy."
+   }
+  ],
+  "gap": 0.7,
+  "tail": 0.8
  },
  {
-  "id": "s4",
+  "id": "c3",
   "kind": "photo",
-  "text": "Here is a cat's listing. The cover photo picker scores its photos on the device. It flags dark or blurry shots, stars the one to lead with, and says what moving it to the front could be worth.",
-  "dur": 12.12
+  "sents": [
+   {
+    "say": "Next, the cover photo. The picker scores each photo on the device. Nothing is uploaded.",
+    "cap": "Next, the cover photo. The picker scores each photo on the device. Nothing is uploaded."
+   },
+   {
+    "say": "It stars the photo to lead with, and says what moving it to the front could be worth.",
+    "cap": "It stars the photo to lead with, and says what moving it to the front could be worth."
+   },
+   {
+    "say": "On real listings, the cover photo counts for more than the second photo: about three point nine points more, per standard deviation of photo score.",
+    "cap": "On real listings, the cover photo counts for more than the second photo: about 3.9 points more, per standard deviation of photo score."
+   },
+   {
+    "say": "That is a pattern, not proof: a better cover goes with a shorter wait.",
+    "cap": "That is a pattern, not proof: a better cover goes with a shorter wait."
+   }
+  ],
+  "gap": 0.85,
+  "tail": 0.8
  },
  {
-  "id": "sv",
-  "kind": "slide",
-  "text": "But what should a boost buy? Most would sell visibility. We checked. With the same rescuer and the same animal, the look of the photo predicts the wait. The real page view score adds nothing beyond it. And of all an animal's photos, the cover's score predicts best.",
-  "dur": 15.938666666666666
- },
- {
-  "id": "s5",
+  "id": "d4",
   "kind": "sponsor",
-  "text": "Sponsor a Long-Stayer ranks the shelter's animals. In the data, pets listed with no adoption fee wait less often. So a supporter can cover a pet's adoption fee. It is a pledge, charged only on the day the pet goes home. The shelter still gets its fee, and still screens the adopter. No adoption, no charge. And care, like a week of food, is sold as care, not speed.",
-  "dur": 22.829333333333334
+  "sents": [
+   {
+    "say": "Sponsors see the shelter's animals, ranked by risk.",
+    "cap": "Sponsors see the shelter's animals, ranked by risk."
+   },
+   {
+    "say": "A sponsor can pledge toward an adoption fee, alone or pooled with others.",
+    "cap": "A sponsor can pledge toward an adoption fee, alone or pooled with others."
+   },
+   {
+    "say": "The pledge is charged only fourteen days after the adoption, if the pet is not returned. No adoption, no charge.",
+    "cap": "The pledge is charged only 14 days after the adoption, if the pet is not returned. No adoption, no charge."
+   },
+   {
+    "say": "Shelter staff record each outcome, and the ledger shows when the charge falls due.",
+    "cap": "Shelter staff record each outcome, and the ledger shows when the charge falls due."
+   },
+   {
+    "say": "Payments here are simulated. And in the data, a free listing is a lead, not a proven effect.",
+    "cap": "Payments here are simulated. And in the data, a free listing is a lead, not a proven effect."
+   }
+  ],
+  "tail": 1.35
  },
  {
-  "id": "s6",
+  "id": "e5",
   "kind": "quest",
-  "text": "And the community helps for free. Only one listing in three leads with its best photo. Second Look asks a volunteer to go through a long-stayer's photos, here Bobby's. The network on the phone checks them. One too dark: not counted. Two good shots: it names the cover, and what it could gain, at most two and a half points. The same photos again: not counted. Clicking scripts are stopped by a behaviour check, a daily cap, and verification.",
-  "dur": 24.6
+  "sents": [
+   {
+    "say": "Volunteers help through Paw Quest: share a listing, write a fuller description, offer a weekend of fostering, or sign up for a photo day.",
+    "cap": "Volunteers help through Paw Quest: share a listing, write a fuller description, offer a weekend of fostering, or sign up for a photo day."
+   },
+   {
+    "say": "Each task counts only once the shelter confirms it.",
+    "cap": "Each task counts only once the shelter confirms it."
+   },
+   {
+    "say": "Fast scripted clicks are caught on the device. In production, the server would check.",
+    "cap": "Fast scripted clicks are caught on the device. In production, the server would check."
+   }
+  ],
+  "tail": 1.15
  },
  {
-  "id": "s7",
-  "kind": "slide",
-  "text": "Can you trust the numbers? We attacked our own. Keep rescuers who share photos together: zero point eight two barely moves. Shuffle the photos between listings: the gain disappears, as it should. Set one rescuer in five aside, and score them once: zero point eight oh. And more photos do not help. A better cover does.",
-  "dur": 19.714666666666666
+  "id": "f6",
+  "kind": "evidence",
+  "sents": [
+   {
+    "say": "Does the ranking work? It was tested on almost fifteen thousand real listings.",
+    "cap": "Does the ranking work? It was tested on almost 15,000 real listings."
+   },
+   {
+    "say": "The model ranks a pair correctly about seventy eight times in a hundred. That is an A U C of zero point seven seven nine, cross-validated, and zero point seven seven on rescuers it never saw.",
+    "cap": "The model ranks a pair correctly about 78 times in 100. That is an AUC of 0.779, cross-validated, and 0.77 on rescuers it never saw."
+   },
+   {
+    "say": "Boosting a shelter's top twenty percent reaches one point eight eight times as many long-stayers as a random pick, and one point five five times on unseen rescuers.",
+    "cap": "Boosting a shelter's top 20% reaches 1.88 times as many long-stayers as a random pick, and 1.55 times on unseen rescuers."
+   },
+   {
+    "say": "In a replay, of every one thousand ringgit of boosts, three hundred and thirty seven reach a pet that really waited, against one hundred and seventy five at random.",
+    "cap": "In a replay, of every RM 1,000 of boosts, RM 337 reach a pet that really waited, against RM 175 at random."
+   }
+  ]
  },
  {
-  "id": "s8",
-  "kind": "impact",
-  "text": "What does it buy? Of every thousand ringgit in boosts, three hundred and thirty seven reach a pet that really waited. That is almost double a random pick. One thousand monthly users send about five hundred ringgit to shelters. And the running cost is zero, because everything runs in the visitor's browser.",
-  "dur": 18.541333333333334
+  "id": "g7",
+  "kind": "cost",
+  "sents": [
+   {
+    "say": "And the running cost is zero. Static files on free hosting, with the models running in the visitor's browser.",
+    "cap": "And the running cost is zero. Static files on free hosting, with the models running in the visitor's browser."
+   }
+  ]
  },
  {
-  "id": "s9",
-  "kind": "slide",
-  "text": "Fur Boost is open source, with public notebooks that rebuild every number. Find the pets like Coco on day one. Fund the help they need. And get them home sooner.",
-  "dur": 10.562666666666667
+  "id": "z9",
+  "kind": "card",
+  "sents": [
+   {
+    "say": "Fur Boost. Open source. Runs in the browser. No server cost.",
+    "cap": "Fur Boost. Open source. Runs in the browser. No server cost."
+   }
+  ],
+  "tail": 1.6
  }
 ]
