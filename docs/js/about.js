@@ -56,7 +56,7 @@ function renderHeadline(h) {
       `<tr><td>${esc(state(g.group))}</td>${cells([reached(g, 'reached_one_budget'), reached(g, 'reached_inside_shelter'), `${count(g.long_stayers)} (${count(g.long_stayers_in_shelters_10plus)})`])}</tr>`).join('');
   const one = name => pct(groups.find(g => g.group.startsWith(name)).reached_one_budget);
   const slope = c => `${c.slope.toFixed(2)} (${c.slope_ci95[0].toFixed(2)} to ${c.slope_ci95[1].toFixed(2)})`, cal = h.calibration;
-  const flagged = cal.subgroups.filter(c => c.flag).map(c => `${c.group.toLowerCase().startsWith(c.split.toLowerCase()) ? '' : c.split.toLowerCase() + ' '}${c.group.toLowerCase().replace(/ \(breed1 = \d+\)/, '')}, ${slope(c)}${c.slope_interval_excludes_1 ? '' : ', an interval that still includes 1'}`);
+  const flagged = cal.subgroups.filter(c => c.flag).map(c => `${c.group.toLowerCase().includes(c.split.toLowerCase()) ? '' : c.split.toLowerCase() + ' '}${c.group.toLowerCase().replace(/ \(breed1 = \d+\)/, '')}, ${slope(c)}${c.slope_interval_excludes_1 ? '' : ', an interval that still includes 1'}`);
   $('#fair-note').textContent = `The share of each group's true long-stayers that sit in the ${fair.budget_percent}% highest scores, with 95% intervals. ` +
     `The ranking under-serves animals under 3 months (${one('Under 3 months')} reached, against ${pct(fair.overall.reached_one_budget)} overall), cats (${one('Cats')}, dogs ${one('Dogs')}) and non-mixed breeds (${one('Not mixed')}, mixed ${one('Mixed breed')}). ` +
     'These groups wait less often, so the model scores them low, and a shelter that boosts only from the top of the ranking would pass over most of their long-stayers: look at them separately. ' +
