@@ -15,10 +15,10 @@ Everything runs in the browser, with no server and no tracking. The demo shows d
 ## Three numbers
 
 1. **About 28% of listings still wait after 100 days**: 4,197 of 14,993 in the competition data.
-2. **The app model ranks them with AUC 0.779** in cross-validation with folds grouped by linked rescuers (95% interval 0.762 to 0.796) **and 0.767 on a fifth of rescuers locked away** (0.737 to 0.797). A plain logistic regression on the same form reaches 0.762 in cross-validation.
-3. **With a 20% budget, the ranking reaches 1.88× the long-stayers that random choice would inside the same shelter** in cross-validation (1.65× to 2.13×) **and 1.55× on the locked fifth** (1.24× to 2.05×). Reach is counted inside each shelter of 10 or more listings: its top 20% by score (at least one) against a random pick of the same size.
+2. **The app model ranks them with AUC 0.779** in cross-validation with folds grouped by linked rescuers (95% interval 0.762 to 0.796) **and 0.767 on a fifth of rescuers set aside** (0.737 to 0.797). A plain logistic regression on the same form reaches 0.762 in cross-validation and 0.747 on that fifth. The app model's AUC minus the regression's, with the same rescuers resampled for both, is +0.017 (0.002 to 0.032) in cross-validation and +0.020 (0.002 to 0.038) on the fifth set aside: small, and clear of zero.
+3. **With a 20% budget, the ranking reaches 1.88× the long-stayers that random choice would inside the same shelter** in cross-validation (1.65× to 2.13×) **and 1.55× on the locked fifth** (1.24× to 2.05×). Reach is counted inside each shelter of 10 or more listings: its top 20% by score (at least one) against a random pick of the same size. **Against the plain logistic regression this gain is not clear of zero**: the regression reaches 1.78× in cross-validation and 1.52× on the locked fifth, and the paired difference is +0.11× (−0.04× to +0.25×) and +0.03× (−0.23× to +0.23×). Both intervals include zero.
 
-Source: `docs/model/headline.json`. Accounts linked by a copied photo or description stay in one fold. The app and its model files still show the older figures, AUC 0.784, same-shelter AUC 0.814 and reach 1.92×: those come from folds grouped by rescuer account only and one run with no fixed seed, which let linked accounts fall on both sides of a fold. Across other fold assignments and seeds the stricter figures move by about as much (AUC 0.777 to 0.785, reach 1.87× to 1.93×). Details: [ANALYSIS.md](ANALYSIS.md#the-app-model-on-rescuers-it-never-saw-and-simple-baselines).
+Source: `docs/model/headline.json`. Accounts linked by a copied photo or description stay in one fold. The locked fifth was set aside before the final figures; the photo network had been chosen earlier using all rescuers, so this is a stricter check, not a perfectly untouched one. The app and its model files still show the older figures, AUC 0.784, same-shelter AUC 0.814 and reach 1.92×: those come from folds grouped by rescuer account only and one run with no fixed seed, which let linked accounts fall on both sides of a fold. Across other fold assignments and seeds the stricter figures move by about as much (AUC 0.777 to 0.785, reach 1.87× to 1.93×). Details: [ANALYSIS.md](ANALYSIS.md#the-app-model-on-rescuers-it-never-saw-and-simple-baselines).
 
 ## What it does
 
@@ -32,7 +32,8 @@ Each tab in full: [ANALYSIS.md](ANALYSIS.md#what-the-app-does-in-detail).
 ## What we found that is not flattering
 
 - **It is weaker on rescuers it has not seen.** AUC falls from 0.779 to 0.767 and the reach from 1.88× to 1.55×. Inside a shelter the AUC is 0.822 in cross-validation and 0.725 on the locked fifth (0.614 to 0.816); it counts pairs, so one shelter holds a third of it, and the plain mean over shelters is 0.742.
-- **The fee result is a lead, not an effect.** Listings with no adoption fee wait less (−5.2 points, ±1.9), but that rests on a few dozen rescuers and no longer passes the 5% line once the twelve coefficients tested are corrected for (p = 0.09).
+- **It is not shown to reach more long-stayers than a plain logistic regression.** With a 20% budget the paired difference in reach is +0.11× in cross-validation (−0.04× to +0.25×) and +0.03× on the locked fifth (−0.23× to +0.23×). The AUC gap is clear of zero in both tests (+0.017 and +0.020); the same-shelter AUC gap is clear in cross-validation (+0.108, 0.031 to 0.147) and not on the locked fifth (+0.079, −0.024 to +0.141).
+- **The fee result is a lead, not an effect.** Listings with no adoption fee wait less (−5.2 points, ±1.95), but that rests on a few dozen rescuers and no longer passes the 5% line once the twelve coefficients tested are corrected for (p = 0.09).
 - **Puppies and kittens under 3 months are under-reached.** A 20% budget over all listings reaches 18% of their long-stayers, against 43% overall.
 
 More in [Limitations](ANALYSIS.md#limitations).
@@ -74,7 +75,8 @@ Then open http://localhost:8765/. There is no build step. Retraining the models 
 | `tests/test_sponsor_flows.py`, `tests/test_sponsor_rules.py` | Staff-recorded outcomes, pooled pledges, donor labels, the ledger and the demo checkout |
 | `tests/test_quest_flows.py`, `tests/test_quest_rules.py`, `tests/test_photo.py` | The photo model download, Second Look and the Paw Quest tasks |
 | `tests/test_layout.py`, `tests/test_shell.py` | Layout, copy and loading on phones, tablets and with enlarged text |
-| `tests/test_about.py` | The slot-test table in "How it works" against `docs/model/cover_slot.json` |
+| `tests/test_about.py` | The slot-test table in "How it works" against `docs/model/cover_slot.json`, and the wording of the observational verdicts |
+| `tests/test_figures.py` | Every figure on Overview, Impact and "How it works" against the file it comes from, including the baselines on the locked fifth and the paired intervals |
 
 ```
 node --test

@@ -4,9 +4,12 @@
   "cv_rescuer_folds_as_first_published": "The same four figures with folds grouped by RescuerID only (the first version of this file); listings_in_linked_groups_that_straddle_folds; linked_minus_rescuer_only: cross_validated minus these.",
   "fold_assignment_check": "by_assignment: the four figures on other ways of dealing the linked groups into 5 folds; range_including_cross_validated; inner_folds_also_linked; reported_by_audit_not_reproduced: the figures the independent audit reported.",
   "reach_across_seeds": "linked_group_folds and rescuer_only_folds: reach20_x, auc and same_shelter_auc of the app model for each LightGBM seed, and their ranges; reported_by_audit_not_rerun: the range the independent audit reported.",
-  "locked": "App model trained on the rescuers outside the lock, scored once on the locked ones. Same figures as cross_validated; brier_of_base_rate uses the training rate.",
+  "locked": "App model trained on the rescuers outside the lock, scored on the locked ones (set aside before the final figures; the photo network had been chosen earlier using all rescuers). Same figures as cross_validated; brier_of_base_rate uses the training rate.",
   "published_check": "On rescuer-only folds, as published. rerun_without_random_state: the 5-fold figures with LightGBM settings exactly as published; model_meta_json: the published figures; largest_gap_to_model_meta: largest absolute difference between the two.",
-  "baselines": "One row per model on the same 5 linked-group folds: auc, same_shelter_auc, brier, reach20_x, reach20_share; app_minus_this_auc {value, ci95} is the paired rescuer-bootstrap gap in AUC to the app model.",
+  "baselines": "One row per model on the same 5 linked-group folds: auc, same_shelter_auc, brier, reach20_x, reach20_share; app_minus_this_auc {value, ci95} is the paired rescuer-bootstrap gap in AUC to the app model; app_minus_this: the same paired gap for each of the five figures, {value, ci95, interval_includes_zero}.",
+  "locked_baselines": "The same rows as baselines, each model trained on the rescuers outside the lock and scored on the locked fifth; gaps are to the locked app model, resampling the locked rescuer groups.",
+  "app_minus_onehot_logistic": "cross_validated and locked: app model minus the one-hot logistic regression, paired, for auc, same_shelter_auc, brier, reach20_x, reach20_share: {value, ci95, interval_includes_zero}.",
+  "full_model_offline": "The full offline model as docs/model/audit.json has it: cross_validated (rescuer-only folds) and locked, each auc {value, ci95}, same_shelter_auc, reach20_x (no interval); cross_validated_linked_groups has no interval.",
   "calibration": "overall and subgroups[]: n, long_stayers, observed and predicted long-stay rate, slope and intercept of y ~ intercept + slope*logit(p) with ci95, ece10 (expected calibration error, 10 equal-width bins), auc, flag (slope < 0.85 or > 1.15), slope_interval_excludes_1. flagged: names of flagged subgroups. locked: the same for the locked fifth (model trained on the other rescuers; interval from resampling the locked groups).",
   "fairness": "Per subgroup: reached_one_budget = share of its true long-stayers among the 20% highest scores of all listings; reached_inside_shelter = share of its long-stayers (in shelters with 10+ listings) among the 20% boosted inside their own shelter; boosted_* = share of the subgroup that is boosted; ci95 by rescuer bootstrap. overall: the same shares for all listings. under_3_months_inside_shelter: the inside-shelter share for animals under 3 months, with its interval and count.",
   "leakage_probe": "words_removed; share_with_any / share_by_word: fraction of listings whose name or description contains them; long_stay_rate_*; as_shipped and words_removed_result: 5-fold figures of the app model with the shipped word list and with the extra words removed; change: {value, se, ci95} of the difference (removed minus shipped), paired rescuer bootstrap; shipped_coefficients: their coefficients in docs/model/text_model.json.",
@@ -17,10 +20,11 @@
  "notes": [
   "Target: long stay = AdoptionSpeed 4. In the PetFinder.my data, class 4 means \"no adoption after 100 days of being listed\"; it includes animals that were never adopted inside the data window, so it is \"not adopted within 100 days\", not \"adopted after 100 days\". 4197 of 14993 listings are class 4.",
   "Expected days: the data give a band (same day, 1-7, 8-30, 31-90 days, 100+), never the day. The error is measured against the band midpoints [0.0, 4.0, 19.0, 60.0, 100.0], with class 4 counted as exactly 100 days. It is an error against midpoints capped at 100, not against real waiting days; for class 4 the real wait is unknown and longer.",
-  "Every figure is out of sample: 5 folds grouped by LINKED rescuer groups (cross_validated, baselines, calibration, fairness, leakage_probe, expected_days) or the locked rescuers scored once (locked). Accounts linked by a copied cover photo or a copied description (train/audit.py) are one group and never fall on both sides of a fold. Text and photo scores are refitted inside each training part; the inner folds that make them inside a training part are grouped by RescuerID as in train/app_model_v2.py (they are part of how the model is fitted, not of how it is scored).",
+  "Every figure is out of sample: 5 folds grouped by LINKED rescuer groups (cross_validated, baselines, calibration, fairness, leakage_probe, expected_days) or the locked rescuers, scored by a model trained on the others (locked, locked_baselines). Accounts linked by a copied cover photo or a copied description (train/audit.py) are one group and never fall on both sides of a fold. Text and photo scores are refitted inside each training part; the inner folds that make them inside a training part are grouped by RescuerID as in train/app_model_v2.py (they are part of how the model is fitted, not of how it is scored).",
   "Correction: the first version of this file grouped the 5 folds by RescuerID only, so 1535 listings sat in 21 linked groups that straddled folds. Those figures are kept under cv_rescuer_folds_as_first_published. published_check and docs/model/model_meta.json / impact.json are also rescuer-only folds (and one unseeded run).",
   "Intervals: whole rescuer groups (rescuers linked by a shared cover photo or copied description count as one, as in train/audit.py) are resampled with replacement 1000 times, seed 0; 2.5th and 97.5th percentiles. The model is not refitted in a resample.",
-  "The lock was chosen by a hash, but set aside after the model had been designed: a check, not a pre-registration. The locked model is trained on four fifths of the rescuers, so it is not the shipped model (trained on all).",
+  "The locked fifth was chosen by a hash and set aside before the final figures; the photo network had been chosen earlier using all rescuers, so this is a stricter check, not a perfectly untouched one, and not a pre-registration. The locked model is trained on four fifths of the rescuers, so it is not the shipped model (trained on all).",
+  "Baselines on the locked fifth (locked_baselines): every simpler model is trained on the rescuers outside the lock and scored on the locked ones, like the app model. app_minus_this is a PAIRED difference: the same resampled rescuer groups score both models. Where interval_includes_zero is true the app model is not distinguishable from that baseline on that figure.",
   "reach20_x (reach) is computed WITHIN each shelter (RescuerID) that has 10 or more listings: the shelter boosts the top 20%% of its own listings by score (rounded, at least one). Reach = long-stayers among the boosted, summed over those shelters, divided by the number a random pick of the same size inside each shelter would reach on average (boosts times the shelter's long-stay rate). 1.0 is random choice. reach20_share: share of those shelters' long-stayers that are boosted. Listings of shelters with fewer than 10 listings are not in these two figures.",
   "same_shelter_auc is PAIR-WEIGHTED: it pools every pair of one long-stayer and one other animal of the same shelter (10+ listings), so each shelter counts by its number of such pairs. In the cross-validated scores the largest shelter holds 33% of the pairs. The unweighted mean of the per-shelter AUCs is lower (0.742 against 0.822); without the largest shelter the pair-weighted figure is 0.802. See same_shelter_auc_unweighted_shelter_mean, largest_shelter_share_of_pairs and docs/model/within.json.",
   "Fairness: reached_one_budget and boosted_one_budget use ONE GLOBAL 20%% budget (the 20%% highest scores of all listings, whatever the shelter). Only the keys named *_inside_shelter use the per-shelter rule of reach20_x. The headline reach is the per-shelter rule.",
@@ -54,7 +58,7 @@
    "scikit_learn": "1.10.0",
    "lightgbm": "4.7.0"
   },
-  "seconds": 425
+  "seconds": 292
  },
  "target": {
   "adoption_speed_counts": {
@@ -462,6 +466,48 @@
      0.15492636262711806
     ]
    },
+   "app_minus_this": {
+    "auc": {
+     "value": 0.13840855467344082,
+     "ci95": [
+      0.12007998471244916,
+      0.15492636262711806
+     ],
+     "interval_includes_zero": false
+    },
+    "same_shelter_auc": {
+     "value": 0.14625287837554957,
+     "ci95": [
+      0.05742209867045272,
+      0.19311556208882666
+     ],
+     "interval_includes_zero": false
+    },
+    "brier": {
+     "value": -0.033513025066906454,
+     "ci95": [
+      -0.03868694456154132,
+      -0.029042175874763498
+     ],
+     "interval_includes_zero": false
+    },
+    "reach20_x": {
+     "value": 0.43061662654769717,
+     "ci95": [
+      0.19122744243211795,
+      0.6940153959235077
+     ],
+     "interval_includes_zero": false
+    },
+    "reach20_share": {
+     "value": 0.0861244019138756,
+     "ci95": [
+      0.03811523422347045,
+      0.1388914800995025
+     ],
+     "interval_includes_zero": false
+    }
+   },
    "note": "ties inside a shelter are broken at random (fixed seed)"
   },
   {
@@ -478,6 +524,48 @@
      0.17270520790122218
     ]
    },
+   "app_minus_this": {
+    "auc": {
+     "value": 0.134989999737811,
+     "ci95": [
+      0.09484055676086825,
+      0.17270520790122218
+     ],
+     "interval_includes_zero": false
+    },
+    "same_shelter_auc": {
+     "value": 0.305327611471635,
+     "ci95": [
+      0.236092703649962,
+      0.3562459642318253
+     ],
+     "interval_includes_zero": false
+    },
+    "brier": {
+     "value": -0.031013675321647116,
+     "ci95": [
+      -0.03876473790914082,
+      -0.022988273105695855
+     ],
+     "interval_includes_zero": false
+    },
+    "reach20_x": {
+     "value": 0.8947256573824374,
+     "ci95": [
+      0.6308772561428728,
+      1.1518934136613919
+     ],
+     "interval_includes_zero": false
+    },
+    "reach20_share": {
+     "value": 0.17894736842105263,
+     "ci95": [
+      0.12645133995799568,
+      0.2305306420000956
+     ],
+     "interval_includes_zero": false
+    }
+   },
    "note": "ties inside a shelter are broken at random (fixed seed)"
   },
   {
@@ -493,6 +581,48 @@
      0.05350129428132641,
      0.10334028319123437
     ]
+   },
+   "app_minus_this": {
+    "auc": {
+     "value": 0.07920794930799313,
+     "ci95": [
+      0.05350129428132641,
+      0.10334028319123437
+     ],
+     "interval_includes_zero": false
+    },
+    "same_shelter_auc": {
+     "value": 0.15079547833368223,
+     "ci95": [
+      0.09098330116503947,
+      0.17432693918571873
+     ],
+     "interval_includes_zero": false
+    },
+    "brier": {
+     "value": -0.021102203468957387,
+     "ci95": [
+      -0.027067650308471983,
+      -0.01477296473184415
+     ],
+     "interval_includes_zero": false
+    },
+    "reach20_x": {
+     "value": 0.28229312184793476,
+     "ci95": [
+      0.1265000165385737,
+      0.41667729823643856
+     ],
+     "interval_includes_zero": false
+    },
+    "reach20_share": {
+     "value": 0.056459330143540654,
+     "ci95": [
+      0.025489214402068926,
+      0.08319162182594386
+     ],
+     "interval_includes_zero": false
+    }
    }
   },
   {
@@ -508,6 +638,48 @@
      0.0017063952506473302,
      0.031947037275619566
     ]
+   },
+   "app_minus_this": {
+    "auc": {
+     "value": 0.016775477340816636,
+     "ci95": [
+      0.0017063952506473302,
+      0.031947037275619566
+     ],
+     "interval_includes_zero": false
+    },
+    "same_shelter_auc": {
+     "value": 0.10796525015700231,
+     "ci95": [
+      0.03108439836550172,
+      0.14733030035895775
+     ],
+     "interval_includes_zero": false
+    },
+    "brier": {
+     "value": -0.006107369490173126,
+     "ci95": [
+      -0.01042327706077477,
+      -0.0015396848640529994
+     ],
+     "interval_includes_zero": false
+    },
+    "reach20_x": {
+     "value": 0.10526184204499267,
+     "ci95": [
+      -0.03518612042101532,
+      0.24743662740013436
+     ],
+     "interval_includes_zero": true
+    },
+    "reach20_share": {
+     "value": 0.02105263157894738,
+     "ci95": [
+      -0.0068973577848826274,
+      0.049443960466263766
+     ],
+     "interval_includes_zero": true
+    }
    }
   },
   {
@@ -523,6 +695,48 @@
      0.014392249354389547,
      0.03430391981290118
     ]
+   },
+   "app_minus_this": {
+    "auc": {
+     "value": 0.02382341989368908,
+     "ci95": [
+      0.014392249354389547,
+      0.03430391981290118
+     ],
+     "interval_includes_zero": false
+    },
+    "same_shelter_auc": {
+     "value": 0.0805735817458656,
+     "ci95": [
+      0.03522081852060403,
+      0.1012046530212662
+     ],
+     "interval_includes_zero": false
+    },
+    "brier": {
+     "value": -0.00623889179045875,
+     "ci95": [
+      -0.008792911013785012,
+      -0.0037661167407083787
+     ],
+     "interval_includes_zero": false
+    },
+    "reach20_x": {
+     "value": 0.11961572959658251,
+     "ci95": [
+      0.028301591688953125,
+      0.21420700805333254
+     ],
+     "interval_includes_zero": false
+    },
+    "reach20_share": {
+     "value": 0.02392344497607657,
+     "ci95": [
+      0.005672272740303998,
+      0.04271886150526927
+     ],
+     "interval_includes_zero": false
+    }
    }
   },
   {
@@ -538,6 +752,48 @@
      0.017131158894610563,
      0.027626730903714643
     ]
+   },
+   "app_minus_this": {
+    "auc": {
+     "value": 0.022142750388141397,
+     "ci95": [
+      0.017131158894610563,
+      0.027626730903714643
+     ],
+     "interval_includes_zero": false
+    },
+    "same_shelter_auc": {
+     "value": 0.03913544065312957,
+     "ci95": [
+      0.01652965897694624,
+      0.058656380257439224
+     ],
+     "interval_includes_zero": false
+    },
+    "brier": {
+     "value": -0.005927516984510245,
+     "ci95": [
+      -0.007739292970888167,
+      -0.004363801480716937
+     ],
+     "interval_includes_zero": false
+    },
+    "reach20_x": {
+     "value": 0.10526184204499267,
+     "ci95": [
+      0.034062069946528245,
+      0.17094786455363759
+     ],
+     "interval_includes_zero": false
+    },
+    "reach20_share": {
+     "value": 0.02105263157894738,
+     "ci95": [
+      0.006800049264374373,
+      0.03421524544282763
+     ],
+     "interval_includes_zero": false
+    }
    }
   },
   {
@@ -553,9 +809,588 @@
      0.0,
      0.0
     ]
+   },
+   "app_minus_this": {
+    "auc": {
+     "value": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "interval_includes_zero": true
+    },
+    "same_shelter_auc": {
+     "value": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "interval_includes_zero": true
+    },
+    "brier": {
+     "value": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "interval_includes_zero": true
+    },
+    "reach20_x": {
+     "value": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "interval_includes_zero": true
+    },
+    "reach20_share": {
+     "value": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "interval_includes_zero": true
+    }
    }
   }
  ],
+ "locked_baselines": [
+  {
+   "model": "Base rate only (long-stay rate of the rescuers outside the lock)",
+   "auc": 0.5,
+   "same_shelter_auc": 0.5,
+   "brier": 0.21469771111879507,
+   "reach20_x": 1.0,
+   "reach20_share": null,
+   "note": "a constant cannot rank: AUC 0.5 and reach 1.0 are the values of random choice by definition, not a draw"
+  },
+  {
+   "model": "Age alone (logistic on log age)",
+   "auc": 0.6347978008788742,
+   "same_shelter_auc": 0.6957110609480812,
+   "brier": 0.20650890316992815,
+   "reach20_x": 1.3879299433519559,
+   "reach20_share": 0.2727272727272727,
+   "app_minus_this_auc": {
+    "value": 0.13213393842350218,
+    "ci95": [
+     0.09915404130701563,
+     0.16502331302260362
+    ]
+   },
+   "app_minus_this": {
+    "auc": {
+     "value": 0.13213393842350218,
+     "ci95": [
+      0.09915404130701563,
+      0.16502331302260362
+     ],
+     "interval_includes_zero": false
+    },
+    "same_shelter_auc": {
+     "value": 0.02934537246049662,
+     "ci95": [
+      -0.019119400064050097,
+      0.11147118870619248
+     ],
+     "interval_includes_zero": true
+    },
+    "brier": {
+     "value": -0.03280090569351324,
+     "ci95": [
+      -0.04294263536396543,
+      -0.02268165735994621
+     ],
+     "interval_includes_zero": false
+    },
+    "reach20_x": {
+     "value": 0.16522975516094718,
+     "ci95": [
+      -0.1824981791324494,
+      0.4923778498077871
+     ],
+     "interval_includes_zero": true
+    },
+    "reach20_share": {
+     "value": 0.03246753246753248,
+     "ci95": [
+      -0.03575600801068089,
+      0.09698009485484328
+     ],
+     "interval_includes_zero": true
+    }
+   },
+   "note": "ties inside a shelter are broken at random (fixed seed)"
+  },
+  {
+   "model": "Rescuer listing count alone (logistic on log count)",
+   "auc": 0.6322359160285289,
+   "same_shelter_auc": 0.4510158013544018,
+   "brier": 0.20468374264009045,
+   "reach20_x": 0.925286628901304,
+   "reach20_share": 0.18181818181818182,
+   "app_minus_this_auc": {
+    "value": 0.13469582327384744,
+    "ci95": [
+     0.08651890396973072,
+     0.18684697564687716
+    ]
+   },
+   "app_minus_this": {
+    "auc": {
+     "value": 0.13469582327384744,
+     "ci95": [
+      0.08651890396973072,
+      0.18684697564687716
+     ],
+     "interval_includes_zero": false
+    },
+    "same_shelter_auc": {
+     "value": 0.27404063205417606,
+     "ci95": [
+      0.08857546538581017,
+      0.4090172827241167
+     ],
+     "interval_includes_zero": false
+    },
+    "brier": {
+     "value": -0.030975745163675544,
+     "ci95": [
+      -0.04146349681370118,
+      -0.020373799241759315
+     ],
+     "interval_includes_zero": false
+    },
+    "reach20_x": {
+     "value": 0.627873069611599,
+     "ci95": [
+      0.19215359171293833,
+      1.2202891015693778
+     ],
+     "interval_includes_zero": false
+    },
+    "reach20_share": {
+     "value": 0.12337662337662336,
+     "ci95": [
+      0.03844339622641507,
+      0.23732938353082342
+     ],
+     "interval_includes_zero": false
+    }
+   },
+   "note": "ties inside a shelter are broken at random (fixed seed)"
+  },
+  {
+   "model": "Logistic regression on the 29 form inputs, codes as numbers (as train/baseline.py)",
+   "auc": 0.6726269984153718,
+   "same_shelter_auc": 0.6067720090293454,
+   "brier": 0.19610669238114073,
+   "reach20_x": 1.321838041287577,
+   "reach20_share": 0.2597402597402597,
+   "app_minus_this_auc": {
+    "value": 0.09430474088700458,
+    "ci95": [
+     0.06817715081995644,
+     0.11953485454402364
+    ]
+   },
+   "app_minus_this": {
+    "auc": {
+     "value": 0.09430474088700458,
+     "ci95": [
+      0.06817715081995644,
+      0.11953485454402364
+     ],
+     "interval_includes_zero": false
+    },
+    "same_shelter_auc": {
+     "value": 0.11828442437923248,
+     "ci95": [
+      -0.037264213288023096,
+      0.19266786220060336
+     ],
+     "interval_includes_zero": true
+    },
+    "brier": {
+     "value": -0.02239869490472582,
+     "ci95": [
+      -0.02970853041670703,
+      -0.015500448335235832
+     ],
+     "interval_includes_zero": false
+    },
+    "reach20_x": {
+     "value": 0.23132165722532605,
+     "ci95": [
+      -0.050422786821775485,
+      0.5615232999797535
+     ],
+     "interval_includes_zero": true
+    },
+    "reach20_share": {
+     "value": 0.04545454545454547,
+     "ci95": [
+      -0.009813925570228057,
+      0.11039870689655168
+     ],
+     "interval_includes_zero": true
+    }
+   }
+  },
+  {
+   "model": "Logistic regression on the 29 form inputs, categories one-hot",
+   "auc": 0.7469565734418513,
+   "same_shelter_auc": 0.6465011286681716,
+   "brier": 0.1794966209023127,
+   "reach20_x": 1.5201137474807136,
+   "reach20_share": 0.2987012987012987,
+   "app_minus_this_auc": {
+    "value": 0.019975165860525057,
+    "ci95": [
+     0.002480854478318947,
+     0.03754131018838928
+    ]
+   },
+   "app_minus_this": {
+    "auc": {
+     "value": 0.019975165860525057,
+     "ci95": [
+      0.002480854478318947,
+      0.03754131018838928
+     ],
+     "interval_includes_zero": false
+    },
+    "same_shelter_auc": {
+     "value": 0.07855530474040628,
+     "ci95": [
+      -0.024095534328807715,
+      0.1410573778587419
+     ],
+     "interval_includes_zero": true
+    },
+    "brier": {
+     "value": -0.005788623425897782,
+     "ci95": [
+      -0.011930087286288344,
+      0.00021103993041330296
+     ],
+     "interval_includes_zero": true
+    },
+    "reach20_x": {
+     "value": 0.033045951032189436,
+     "ci95": [
+      -0.231909912079823,
+      0.22873724846303628
+     ],
+     "interval_includes_zero": true
+    },
+    "reach20_share": {
+     "value": 0.006493506493506496,
+     "ci95": [
+      -0.04545454545454547,
+      0.04517511520737329
+     ],
+     "interval_includes_zero": true
+    }
+   }
+  },
+  {
+   "model": "LightGBM on the 29 form inputs (monotone)",
+   "auc": 0.7543639501215434,
+   "same_shelter_auc": 0.6776523702031603,
+   "brier": 0.1771888615062539,
+   "reach20_x": 1.4540218454163347,
+   "reach20_share": 0.2857142857142857,
+   "app_minus_this_auc": {
+    "value": 0.0125677891808329,
+    "ci95": [
+     0.0028523021646767485,
+     0.023542272939228923
+    ]
+   },
+   "app_minus_this": {
+    "auc": {
+     "value": 0.0125677891808329,
+     "ci95": [
+      0.0028523021646767485,
+      0.023542272939228923
+     ],
+     "interval_includes_zero": false
+    },
+    "same_shelter_auc": {
+     "value": 0.04740406320541757,
+     "ci95": [
+      -0.010897446927909895,
+      0.09871230423927572
+     ],
+     "interval_includes_zero": true
+    },
+    "brier": {
+     "value": -0.0034808640298389926,
+     "ci95": [
+      -0.007055283011315094,
+      -4.428727365902188e-05
+     ],
+     "interval_includes_zero": false
+    },
+    "reach20_x": {
+     "value": 0.0991378530965683,
+     "ci95": [
+      -0.1436103194732643,
+      0.3660147869054298
+     ],
+     "interval_includes_zero": true
+    },
+    "reach20_share": {
+     "value": 0.019480519480519487,
+     "ci95": [
+      -0.028040673950243518,
+      0.07223484848484844
+     ],
+     "interval_includes_zero": true
+    }
+   }
+  },
+  {
+   "model": "App model, photo hidden",
+   "auc": 0.7510322207749469,
+   "same_shelter_auc": 0.6469525959367946,
+   "brier": 0.1779700882831251,
+   "reach20_x": 1.3879299433519559,
+   "reach20_share": 0.2727272727272727,
+   "app_minus_this_auc": {
+    "value": 0.015899518527429435,
+    "ci95": [
+     0.006500145578165825,
+     0.02621179786179111
+    ]
+   },
+   "app_minus_this": {
+    "auc": {
+     "value": 0.015899518527429435,
+     "ci95": [
+      0.006500145578165825,
+      0.02621179786179111
+     ],
+     "interval_includes_zero": false
+    },
+    "same_shelter_auc": {
+     "value": 0.07810383747178329,
+     "ci95": [
+      -0.00901902758190185,
+      0.14366435952414214
+     ],
+     "interval_includes_zero": true
+    },
+    "brier": {
+     "value": -0.004262090806710195,
+     "ci95": [
+      -0.00755899306828166,
+      -0.0009265700500474277
+     ],
+     "interval_includes_zero": false
+    },
+    "reach20_x": {
+     "value": 0.16522975516094718,
+     "ci95": [
+      -0.059370207979712646,
+      0.4499399783503353
+     ],
+     "interval_includes_zero": true
+    },
+    "reach20_share": {
+     "value": 0.03246753246753248,
+     "ci95": [
+      -0.011695906432748537,
+      0.08774525070071629
+     ],
+     "interval_includes_zero": true
+    }
+   }
+  },
+  {
+   "model": "App model: form + description score + cover photo score",
+   "auc": 0.7669317393023763,
+   "same_shelter_auc": 0.7250564334085778,
+   "brier": 0.1737079974764149,
+   "reach20_x": 1.553159698512903,
+   "reach20_share": 0.3051948051948052,
+   "app_minus_this_auc": {
+    "value": 0.0,
+    "ci95": [
+     0.0,
+     0.0
+    ]
+   },
+   "app_minus_this": {
+    "auc": {
+     "value": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "interval_includes_zero": true
+    },
+    "same_shelter_auc": {
+     "value": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "interval_includes_zero": true
+    },
+    "brier": {
+     "value": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "interval_includes_zero": true
+    },
+    "reach20_x": {
+     "value": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "interval_includes_zero": true
+    },
+    "reach20_share": {
+     "value": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "interval_includes_zero": true
+    }
+   }
+  }
+ ],
+ "app_minus_onehot_logistic": {
+  "what": "App model minus the logistic regression on the 29 form inputs with one-hot categories. Paired: in every resample both models are scored on the same resampled rescuer groups, and the interval is the 2.5th to 97.5th percentile of the difference. interval_includes_zero says whether the difference is distinguishable from zero at that level.",
+  "cross_validated": {
+   "auc": {
+    "value": 0.016775477340816636,
+    "ci95": [
+     0.0017063952506473302,
+     0.031947037275619566
+    ],
+    "interval_includes_zero": false
+   },
+   "same_shelter_auc": {
+    "value": 0.10796525015700231,
+    "ci95": [
+     0.03108439836550172,
+     0.14733030035895775
+    ],
+    "interval_includes_zero": false
+   },
+   "brier": {
+    "value": -0.006107369490173126,
+    "ci95": [
+     -0.01042327706077477,
+     -0.0015396848640529994
+    ],
+    "interval_includes_zero": false
+   },
+   "reach20_x": {
+    "value": 0.10526184204499267,
+    "ci95": [
+     -0.03518612042101532,
+     0.24743662740013436
+    ],
+    "interval_includes_zero": true
+   },
+   "reach20_share": {
+    "value": 0.02105263157894738,
+    "ci95": [
+     -0.0068973577848826274,
+     0.049443960466263766
+    ],
+    "interval_includes_zero": true
+   }
+  },
+  "locked": {
+   "auc": {
+    "value": 0.019975165860525057,
+    "ci95": [
+     0.002480854478318947,
+     0.03754131018838928
+    ],
+    "interval_includes_zero": false
+   },
+   "same_shelter_auc": {
+    "value": 0.07855530474040628,
+    "ci95": [
+     -0.024095534328807715,
+     0.1410573778587419
+    ],
+    "interval_includes_zero": true
+   },
+   "brier": {
+    "value": -0.005788623425897782,
+    "ci95": [
+     -0.011930087286288344,
+     0.00021103993041330296
+    ],
+    "interval_includes_zero": true
+   },
+   "reach20_x": {
+    "value": 0.033045951032189436,
+    "ci95": [
+     -0.231909912079823,
+     0.22873724846303628
+    ],
+    "interval_includes_zero": true
+   },
+   "reach20_share": {
+    "value": 0.006493506493506496,
+    "ci95": [
+     -0.04545454545454547,
+     0.04517511520737329
+    ],
+    "interval_includes_zero": true
+   }
+  }
+ },
+ "full_model_offline": {
+  "what": "The full offline model (train/full_model.py), copied from docs/model/audit.json, which train/audit.py wrote; this script does not rerun it. Only the AUC has an interval (whole linked rescuer groups resampled 1,000 times, seed 0); the same-shelter AUC and the reach have none.",
+  "source": "docs/model/audit.json: runs[\"as published\"], runs[\"linked rescuers\"], runs[\"locked rescuers\"], interval_published, interval_locked",
+  "cross_validated": {
+   "folds": "GroupKFold(5) on RescuerID (the laptop rerun of the published setting)",
+   "auc": {
+    "value": 0.8202477589675506,
+    "ci95": [
+     0.8013416731358214,
+     0.8407719862378531
+    ]
+   },
+   "same_shelter_auc": 0.8598597446095876,
+   "reach20_x": 2.0334674031419024,
+   "listings": 14993
+  },
+  "cross_validated_linked_groups": {
+   "folds": "5 folds grouped by linked rescuer groups; no interval was computed for this run",
+   "auc": 0.8169310450671243,
+   "same_shelter_auc": 0.8591166003768055,
+   "reach20_x": 2.052605919877356,
+   "listings": 14993
+  },
+  "locked": {
+   "what": "trained on the rescuers outside the lock, scored on the same locked fifth as \"locked\" above",
+   "same_lock_as_this_file": true,
+   "auc": {
+    "value": 0.7976961357747118,
+    "ci95": [
+     0.7713121241570862,
+     0.8234057358612416
+    ]
+   },
+   "same_shelter_auc": 0.7975169300225734,
+   "reach20_x": 1.850573257802608,
+   "listings": 2603
+  }
+ },
  "calibration": {
   "overall": {
    "n": 14993,

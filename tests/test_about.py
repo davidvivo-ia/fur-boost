@@ -1,5 +1,5 @@
 """
-The slot test in "How it works": the #cover-slot table and its note against docs/model/cover_slot.json.
+The slot test in "How it works": the #cover-slot table and its note against docs/model/cover_slot.json, and the wording of the observational verdicts.
 
     NO_PROXY=localhost python3 tests/test_about.py http://localhost:8765/
 
@@ -67,6 +67,18 @@ with sync_playwright() as p:
     check('earlier check: kept as the weaker check and no longer says the question is open',
           'earlier, weaker check' in earlier and 'on its own this check settles neither' in earlier and 'rules out two explanations' in earlier
           and page.locator('#cover-check tr').count() == 11 and 'the data cannot tell' not in page.text_content('#cover-note'), earlier)
+    # Observational checks are worded as what was seen, not as what holds or what a change does.
+    page.wait_for_selector('#outside caption', state='attached')
+    verdicts = page.eval_on_selector_all('#outside tr', 'rows => rows.slice(1).map(row => row.cells[2].textContent)')
+    written = page.eval_on_selector_all('#cover tr', 'rows => rows.slice(4).map(row => row.cells[3].textContent)')
+    check('outside studies: every verdict is "Seen here" or "Not seen here"', len(verdicts) == 5 and set(verdicts) <= {'Seen here', 'Not seen here'}, verdicts)
+    check('cover table: the two predictions written down before the run are marked seen here or not seen here',
+          len(written) == 2 and written[0] in ('apart: seen here', 'apart: not seen here') and written[1] in ('equal: seen here', 'equal: not seen here'), written)
+    about = page.text_content('#about')
+    check('no table or note of the screen says a check "holds" or speaks of "the effect"',
+          'Holds here' not in about and ': holds' not in about and 'the effect' not in about and 'holds up' not in about)
+    check('levers note: says the listings can only show what goes with a shorter wait',
+          'these listings can only show what goes with a shorter wait' in page.text_content('#levers-note') and 'Neither is proven to cause it' in page.text_content('#levers-note'))
     check('no script error', not page.errors, page.errors)
     page.close()
 

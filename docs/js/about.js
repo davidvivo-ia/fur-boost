@@ -4,6 +4,9 @@ import {lineChart} from './charts.js';
 
 const auc = value => value.toFixed(3);
 
+/** One decimal with halves rounded up, so a standard error of 1.95 reads 2.0 and not 1.9 (toFixed alone would cut it). */
+const oneDecimal = value => (Math.round(value * 10 + 1e-9) / 10).toFixed(1);
+
 /** Words that mark a figure of the older run (model_meta.json, impact.json, within.json, ladder.json) wherever one is shown. */
 const FIRST = 'first published run';
 
@@ -40,21 +43,39 @@ function renderHeadline(h) {
   const range = ([low, high], f) => `${f(low)} to ${f(high)}`, withRange = (m, f) => `<span>${f(m.value)} <span class="ci">(${range(m.ci95, f)})</span></span>`;
   const cv = h.cross_validated, lock = h.locked, published = h.published_check.model_meta_json, cells = values => values.map(v => `<td class="num">${v}</td>`).join('');
   const tested = (label, r, gap, cls = '') => `<tr${cls}><td>${label}</td>${cells([withRange(r.auc, auc), withRange(r.same_shelter_auc, auc), withRange(r.brier, auc), withRange(r.reach20_x, x), gap])}</tr>`;
+  const signed3 = v => `${v < 0 ? '−' : '+'}${Math.abs(v).toFixed(3)}`, signedX = v => `${v < 0 ? '−' : '+'}${Math.abs(v).toFixed(2)}×`;
+  // The app model minus the one-hot logistic regression: every gap with its paired interval, and in the last cell which gaps are clear of zero.
+  const GAPS = [['auc', 'AUC', signed3], ['same_shelter_auc', 'same-shelter AUC', signed3], ['brier', 'Brier score', signed3], ['reach20_x', 'reach', signedX]];
+  const verdict = d => {
+    const clear = GAPS.filter(([key]) => !d[key].interval_includes_zero).map(([, name]) => name), not = GAPS.filter(([key]) => d[key].interval_includes_zero).map(([, name]) => name);
+    return (clear.length ? `Clear of zero: ${clear.join(', ')}. ` : '') + (not.length ? `Interval includes zero: ${not.join(', ')}.` : '');
+  };
+  const paired = (label, d) => `<tr><td>${label}</td>${cells([...GAPS.map(([key, , f]) => withRange(d[key], f)), verdict(d)])}</tr>`;
+  const LOCKED_ROWS = ['Age alone', 'Logistic regression on the 29 form inputs, categories one-hot', 'LightGBM on the 29 form inputs'];
   const baseline = b => `<tr><td>${esc(b.model)}</td>${cells([auc(b.auc), auc(b.same_shelter_auc), auc(b.brier), x(b.reach20_x), b.app_minus_this_auc ? withRange(b.app_minus_this_auc, auc) : 'cannot rank'])}</tr>`;
   $('#headline').innerHTML = '<tr><th>Model and test</th><th class="num">AUC</th><th class="num">Same-shelter AUC</th><th class="num">Brier score (lower is better)</th><th class="num">Reach, 20% budget</th><th class="num">App model\'s AUC minus this one</th></tr>' +
     '<tr class="group"><th colspan="6" scope="rowgroup">The app model, tested two ways (95% interval in brackets)</th></tr>' +
     tested('<b>5-fold, linked rescuers kept together</b>', cv, 'the app model itself', ' class="here"') +
-    tested('One rescuer in five locked away, scored once', lock, 'another test, no gap taken') +
-    '<tr class="group"><th colspan="6" scope="rowgroup">Simpler models on the same 5 folds</th></tr>' + h.baselines.slice(0, -1).map(baseline).join('');
-  const logistic = h.baselines.find(b => b.model.includes('one-hot'));
+    tested('One rescuer in five set aside before the final figures', lock, 'another test, no gap taken') +
+    '<tr class="group"><th colspan="6" scope="rowgroup">Simpler models on the same 5 folds</th></tr>' + h.baselines.slice(0, -1).map(baseline).join('') +
+    '<tr class="group"><th colspan="6" scope="rowgroup">Simpler models on the rescuers set aside (each trained on the other rescuers)</th></tr>' +
+    h.locked_baselines.filter(b => LOCKED_ROWS.some(name => b.model.startsWith(name))).map(baseline).join('') +
+    '<tr class="group"><th colspan="6" scope="rowgroup">App model minus the one-hot logistic regression, the same rescuers resampled for both (95% interval)</th></tr>' +
+    paired('On the 5 folds', h.app_minus_onehot_logistic.cross_validated) + paired('On the rescuers set aside', h.app_minus_onehot_logistic.locked);
+  const logistic = h.baselines.find(b => b.model.includes('one-hot')), pairs = h.app_minus_onehot_logistic;
+  const zero = (d, name) => `${name} ${signed3(d.value)} (${range(d.ci95, signed3)}), ${d.interval_includes_zero ? 'an interval that includes zero' : 'an interval clear of zero'}`;
+  const zeroX = d => `reach ${signedX(d.value)} (${range(d.ci95, signedX)}), ${d.interval_includes_zero ? 'an interval that includes zero' : 'an interval clear of zero'}`;
   const straddle = h.cv_rescuer_folds_as_first_published;
   $('#headline-note').textContent = `On the locked rescuers the model is weaker: AUC ${auc(lock.auc.value)} (95% interval ${range(lock.auc.ci95, auc)}) against ${auc(cv.auc.value)} cross-validated, ` +
     `same-shelter AUC ${auc(lock.same_shelter_auc.value)} (${range(lock.same_shelter_auc.ci95, auc)}) against ${auc(cv.same_shelter_auc.value)}, and a reach of ${x(lock.reach20_x.value)} (${range(lock.reach20_x.ci95, x)}) against ${x(cv.reach20_x.value)}. ` +
     `The same-shelter figure on the locked rescuers is uncertain because only ${lock.shelters_10plus} shelters of 10+ listings fall in that fifth. ` +
     `A plain logistic regression on the 29 form inputs gets most of the way: AUC ${auc(logistic.auc)}, so the app model adds ${auc(logistic.app_minus_this_auc.value)} (${range(logistic.app_minus_this_auc.ci95, auc)}). ` +
+    `Resampling the same rescuers for both models, the app model minus that regression is ${zero(pairs.cross_validated.auc, 'AUC')}, and ${zeroX(pairs.cross_validated.reach20_x)}, on the 5 folds; ` +
+    `on the rescuers set aside it is ${zero(pairs.locked.auc, 'AUC')}, and ${zeroX(pairs.locked.reach20_x)}. ` +
+    'Where the interval includes zero, these data do not show that the app model reaches more long-stayers than the plain regression. ' +
     `The ${FIRST} gave AUC ${auc(published.auc)}, same-shelter AUC ${auc(published.same_shelter_auc)} and a reach of ${x(published.reach20_x)}. Its folds were grouped by rescuer only, so ${count(straddle.listings_in_linked_groups_that_straddle_folds)} listings sat in ` +
     `${straddle.linked_groups_that_straddle_folds} groups of linked accounts that fell on both sides of a fold, and it set no seed. The first row keeps linked accounts together, fixes the seed and replaces it. ` +
-    'The lock was set aside after the model had been designed, so it is a check, not a pre-registration. Intervals: whole rescuers resampled.';
+    'The fifth of rescuers was set aside before the final figures; the photo network had been chosen earlier using all rescuers, so this is a stricter check, not a perfectly untouched one, and not a pre-registration. Intervals: whole rescuers resampled.';
 
   const fair = h.fairness, groups = fair.subgroups, first = groups.filter(g => g.split === groups[0].split), total = key => first.reduce((sum, g) => sum + g[key], 0);
   const state = name => name.replace(/^State (\d+)$/, (whole, code) => $(`select[name=State] option[value="${code}"]`)?.textContent ?? whole);
@@ -77,11 +98,13 @@ function renderHeadline(h) {
 function renderLadder({meta}, ladder, h) {
   const app = meta.results['form + text + cover photo'], full = ladder.ladder.at(-1), splits = Object.values(ladder.summary).at(-1);
   const history = Object.values(ladder.history).map(v => v.auc).sort();
+  const off = h?.full_model_offline, between = m => `${auc(m.value)} (95% interval ${auc(m.ci95[0])} to ${auc(m.ci95[1])})`;
+  const fullNote = off ? `. Rerun on a laptop: AUC ${between(off.cross_validated.auc)}; on the rescuers set aside: ${between(off.locked.auc)}` : ' (cross-validated only)';
   const row = (name, r, cls = '') => `<tr${cls}><td>${name}</td><td class="num">${auc(r.auc)}</td><td class="num">${auc(r.within_auc)}</td><td class="num">${r.reach20.toFixed(2)}×</td></tr>`;
   $('#ladder').innerHTML = `<tr><th>Model (every row: ${FIRST})</th>` + '<th class="num">AUC</th><th class="num">Same-shelter AUC</th><th class="num">Reach, 20% budget</th></tr>' +
     row('Form only (29 inputs)', meta.results['form only (version 1)'] || ladder.ladder[0]) +
     row(`<b>This app</b>, ${FIRST}: form + description + cover photo, scored in your browser`, app, ' class="here"') +
-    row('Full model, offline: a large image network on every photo, shelter profile, two boosted models', full) +
+    row('Full model, offline: a large image network on every photo, shelter profile, two boosted models' + fullNote, full) +
     `<tr><td>Scenario: the platform adds how each rescuer's other listings ended</td><td class="num">${history[0].toFixed(2)} to ${history[1].toFixed(2)}</td><td class="num">no gain</td><td class="num">no gain</td></tr>`;
   $('#ladder-note').textContent = `Every number in this table comes from the ${FIRST}: 5 folds grouped by rescuer only, with no fixed seed. ` +
     (h ? `Tested with linked accounts kept together, this app scores AUC ${auc(h.cross_validated.auc.value)}, same-shelter AUC ${auc(h.cross_validated.same_shelter_auc.value)} and a reach of ${h.cross_validated.reach20_x.value.toFixed(2)}×: see the headline table above. ` : '') +
@@ -162,14 +185,14 @@ function renderAudit({meta}, audit, twins) {
     ['linked rescuers', `Rescuers who share a cover photo or a copied description are kept together (${audit.links.rescuers_linked} rescuers, ${count(audit.links.listings_linked)} listings)`],
     ['nothing on rescuer', 'The model is told nothing about the rescuer: no listing count, no shelter profile'],
     ['photos shuffled', 'Control: every listing gets the photos of another, random listing'],
-    ['locked rescuers', `One rescuer in five, picked by a hash and set aside (${count(audit.holdout.listings)} listings), scored once`],
+    ['locked rescuers', `One rescuer in five, picked by a hash and set aside before the final figures (${count(audit.holdout.listings)} listings)`],
   ];
   $('#audit').innerHTML = '<tr><th>What was changed</th><th class="num">AUC</th><th class="num">Same-shelter AUC</th></tr>' +
     rows.map(([key, label], i) => `<tr${i ? '' : ' class="here"'}><td>${label}</td><td class="num">${auc(run(key).auc)}</td><td class="num">${auc(run(key).within_auc)}</td></tr>`).join('');
   const [low, high] = audit.interval_published, [lockLow, lockHigh] = audit.interval_locked, noPhoto = audit.runs['as published'].rungs[TEXT].auc;
   const t = Object.values(twins.runs), points = r => `${r.points.toFixed(1).replace('-', '−')} points`;
   $('#audit-note').textContent = 'A score above 0.80 on rescuers the model has never seen deserves suspicion, so the full model was rerun from scratch five ways. ' +
-    `Resampling whole rescuers 1,000 times puts the published AUC between ${auc(low)} and ${auc(high)}; on the locked rescuers it is between ${auc(lockLow)} and ${auc(lockHigh)}. ` +
+    `Resampling whole rescuers 1,000 times puts the published AUC between ${auc(low)} and ${auc(high)}; on the locked rescuers it is between ${auc(lockLow)} and ${auc(lockHigh)}. The locked fifth was set aside before the final figures; the photo network had been chosen earlier using all rescuers, so it is a stricter check, not a perfectly untouched one. ` +
     `With shuffled photos the score falls back to ${auc(run('photos shuffled').auc)}, the level of the model with no photos (${auc(noPhoto)}), so the gain comes from what is in the pictures. ` +
     `Knowing nothing about the rescuer costs ${(run('as published').auc - run('nothing on rescuer').auc).toFixed(3)}: the number of listings is counted over the whole table, which a live platform would only know up to today. ` +
     `For the model in this app the same input is worth ${(meta.auc - meta.no_rescuer.auc).toFixed(3)} in the ${FIRST} (AUC ${auc(meta.no_rescuer.auc)} without it, ${auc(meta.auc)} with it) and nothing inside a shelter, where the reach stays at ${meta.no_rescuer.reach20.toFixed(2)}×. ` +
@@ -270,8 +293,8 @@ function renderCover(c, baseRate) {
   const row = (label, key, expected) => `<tr><td>${label}</td><td>${signed(r[key])}</td><td>${signed(a[key])}</td><td>${expected}</td></tr>`;
   $('#cover').innerHTML = '<tr><th scope="col">One standard deviation worse on</th><th scope="col">Long-stay photo score</th><th scope="col">Appeal score (higher is better)</th><th scope="col">Written down before the run</th></tr>' +
     row('the cover photo', 'cover', 'the largest') + row('the second photo', 'second', 'smaller') + row('the third photo', 'third', 'like the second') +
-    row('<b>cover minus second</b>', 'cover_minus_second', clear(r.cover_minus_second) ? 'apart: holds' : 'apart: not seen') +
-    row('<b>second minus third</b>', 'second_minus_third', clear(r.second_minus_third) ? 'equal: fails' : 'equal: holds');
+    row('<b>cover minus second</b>', 'cover_minus_second', clear(r.cover_minus_second) ? 'apart: seen here' : 'apart: not seen here') +
+    row('<b>second minus third</b>', 'second_minus_third', clear(r.second_minus_third) ? 'equal: not seen here' : 'equal: seen here');
   // A swap moves the better score into the cover slot and the worse one out, so it is worth (cover minus second) x the gap.
   const per = r.cover_minus_second.points, typical = per * risk.short_quantiles_sd[50], mean = per * risk.short_mean_sd;
   const [lowRatio, highRatio] = ratioInterval(r);
@@ -291,7 +314,7 @@ function renderCover(c, baseRate) {
 
 /** Everything a rescuer or a sponsor can change on a listing, compared inside the same rescuer (train/levers.py), plus the cover slot. */
 function renderLevers(l, c) {
-  const signed = e => `${e.points < 0 ? '−' : '+'}${Math.abs(e.points).toFixed(1)} points (±${e.se.toFixed(1)})`;
+  const signed = e => `${e.points < 0 ? '−' : '+'}${Math.abs(e.points).toFixed(1)} points (±${oneDecimal(e.se)})`;
   const verdict = e => Math.abs(e.points) <= 2 * e.se ? 'No difference seen' : e.points < 0 ? 'Shorter wait' : 'Longer wait';
   const fragile = (e, text) => e === l.levers.free && text === 'Shorter wait' ? 'Shorter wait, but it rests on few rescuers (see the check below)' : text;
   const v = l.levers, swap = c.long_stay_score.three_plus.cover_minus_second;
@@ -304,37 +327,37 @@ function renderLevers(l, c) {
     rows.map(([name, e, how]) => `<tr><td>${name}</td><td>${how}</td><td>${signed(e)}</td><td>${fragile(e, verdict(e))}</td></tr>`).join('') +
     `<tr><td>A better photo in the cover slot</td><td>per standard deviation, against the same photo in second place</td><td>${signed({points: -swap.points, se: swap.se})}</td><td>Shorter wait</td></tr>`;
   const f = l.fee, halves = Object.values(f.halves), band = f.paid_bands_vs_free;
-  $('#levers-note').textContent = `A boost should pay for something that shortens the wait, so everything a rescuer or a sponsor can change was compared inside the same rescuer, with the animal's age, species, mixed breed or not, sex, colour, size, coat and health held fixed ` +
+  $('#levers-note').textContent = `A boost should pay for what gets an animal home sooner, and these listings can only show what goes with a shorter wait. So everything a rescuer or a sponsor can change was compared inside the same rescuer, with the animal's age, species, mixed breed or not, sex, colour, size, coat and health held fixed ` +
     `(${l.listings.toLocaleString('en-US')} listings, ${l.rescuers.toLocaleString('en-US')} rescuers). Two things go with a shorter wait: the score of the photo that leads, and the adoption being free. Neither is proven to cause it. Vaccination, deworming, a name, a video and a longer text show nothing. ` +
     'Sterilised animals wait longer, which is more likely about which animals a rescuer sterilises than about the operation. So vet care is care: it is worth funding for the animal, and it is not what gets it home sooner. ' +
     `That is why a sponsor here can cover the adoption fee, charged 14 days after adoption, if the pet is not returned. The limits: ${Math.round(100 * f.paid_share)}% of listings ask a fee (median RM ${f.median_fee_rm}); small fees up to RM 50 make no clear difference ` +
-    `(${signed(band.up_to_50)}) and larger ones do (${signed(band['51_to_150'])} for RM 51 to 150); and split into the lower and the higher half of predicted risk the effect keeps its sign but is no longer clear ` +
+    `(${signed(band.up_to_50)}) and larger ones do (${signed(band['51_to_150'])} for RM 51 to 150); and split into the lower and the higher half of predicted risk the difference keeps its sign but is no longer clear ` +
     `(${halves.map(signed).join(' and ')}). These are comparisons, not experiments: a rescuer may waive the fee for animals that would have gone quickly anyway.`;
   renderFeeCheck(l);
 }
 
 /** How much weight the fee result can carry: jackknife, the rescuers it rests on, permutation, many levers tested (train/levers.py). */
 function renderFeeCheck(l) {
-  const f = l.fee.robustness, est = e => `${e.points < 0 ? '−' : '+'}${Math.abs(e.points).toFixed(1)} points (±${e.se.toFixed(1)})`, count = n => n.toLocaleString('en-US');
+  const f = l.fee.robustness, est = e => `${e.points < 0 ? '−' : '+'}${Math.abs(e.points).toFixed(1)} points (±${oneDecimal(e.se)})`, count = n => n.toLocaleString('en-US');
   const controls = Object.entries(f.more_controls), top = Object.entries(f.without_most_informative_rescuers);
   $('#fee-check').innerHTML = '<tr><th scope="col">Check on the fee result</th><th scope="col">No adoption fee, chance of waiting 100+ days</th></tr>' +
     `<tr class="here"><td><b>As published</b>: same rescuer, animal held fixed</td><td>${est({points: f.points, se: f.se_clustered})}</td></tr>` +
-    `<tr><td>Standard error from leaving out one rescuer at a time</td><td>±${f.se_jackknife.toFixed(1)}</td></tr>` +
+    `<tr><td>Standard error from leaving out one rescuer at a time</td><td>±${oneDecimal(f.se_jackknife)}</td></tr>` +
     controls.map(([name, e]) => `<tr><td>With ${esc(name)} as well</td><td>${est(e)}</td></tr>`).join('') +
     top.map(([k, e]) => `<tr><td>Without the ${esc(k)} rescuers that carry most of the comparison (${Math.round(100 * e.share_of_identifying_variation)}% of it)</td><td>${est(e)}</td></tr>`).join('') +
     `<tr><td>Chance of a result this strong if the fee were shuffled among each rescuer's listings (${count(f.permutations)} shuffles)</td><td>p = ${f.permutation_p.toFixed(3)}</td></tr>` +
     `<tr><td>The same, allowing for the ${f.levers_tested} things tested in this regression (Holm)</td><td>p = ${f.p_holm.toFixed(2)}</td></tr>`;
   const last = top.at(-1)[1];
-  $('#fee-check-note').textContent = `The fee result holds up against more controls and against shuffling, but it rests on few rescuers. Only ${f.rescuers_with_both} of ${count(l.rescuers)} list both free and paid animals, ` +
+  $('#fee-check-note').textContent = `The fee result stays the same with more controls and passes the shuffling test, but it rests on few rescuers. Only ${f.rescuers_with_both} of ${count(l.rescuers)} list both free and paid animals, ` +
     `and the comparison weighs them as if they were about ${Math.round(f.effective_rescuers)}. Without the ${top.at(-1)[0]} that carry most of it the estimate is ${est(last)}: smaller, and its interval still includes the published figure, ` +
-    `so this shows how few rescuers decide it, not that the effect is absent. Fee was one of ${f.levers_tested} things tested at once; allowing for that, it no longer passes the usual 5% line (sterilisation still does). ` +
+    `so this shows how few rescuers decide it, not that the difference is absent. Fee was one of ${f.levers_tested} things tested at once; allowing for that, it no longer passes the usual 5% line (sterilisation still does). ` +
     'In the table above "breed" is a single yes or no for mixed breed; a separate yes or no for every primary breed leaves the result where it was. Read it as a lead worth an experiment, not as a measured effect.';
 }
 
 /** Three findings from studies on other platforms, repeated on these listings inside the same rescuer (train/outside.py). */
 function renderOutside(o) {
   const signed = (points, se) => `${points < 0 ? '−' : '+'}${Math.abs(points).toFixed(1)} points (±${se.toFixed(1)})`, w = o.words.families;
-  const verdict = (points, se) => Math.abs(points) > 2 * se ? 'Holds here' : 'Not seen here';
+  const verdict = (points, se) => Math.abs(points) > 2 * se ? 'Seen here' : 'Not seen here';
   const rows = [
     ['Words of restriction ("no kids", "only pet") go with a longer wait', signed(w.restriction.points, w.restriction.se), verdict(w.restriction.points, w.restriction.se)],
     ['Words of risk ("protective", "shy", "aggressive") go with a longer wait', signed(w.risk.points, w.risk.se), verdict(w.risk.points, w.risk.se)],
@@ -349,7 +372,7 @@ function renderOutside(o) {
     `comparing animals of the same rescuer with the animal held fixed (${o.fee.listings.toLocaleString('en-US')} listings, ${o.fee.rescuers.toLocaleString('en-US')} rescuers; the word rows use the ${o.words.listings.toLocaleString('en-US')} with an English description). ` +
     `The wording results do not carry over, so the Profile Doctor does not police those words. The fee does: ${o.fee.rescuers_with_both} rescuers list both free and paid animals, and their free ones wait 100+ days less often, ` +
     `which is why a boost can offer to cover the adoption fee of a paid listing. Black animals wait a little longer, and the model already sees it: it predicts ${(100 * m.black.predicted).toFixed(1)}% for them against ${(100 * m.black.observed).toFixed(1)}% observed, ` +
-    `and a one-in-five budget reaches ${pc(m.black.long_stayers_reached)} of their long-stayers against ${pc(m.other.long_stayers_reached)} for the rest. The fee figure here differs a little from the one in the table above only because the two regressions hold slightly different things fixed (this one has no terms for a name, a video, colour or "not sure" answers, and codes size and coat more coarsely); the checks under that table apply to both. These are comparisons, not experiments: a rescuer may waive the fee for a different kind of animal.`;
+    `and a one-in-five budget reaches ${pc(m.black.long_stayers_reached)} of their long-stayers against ${pc(m.other.long_stayers_reached)} for the rest (scores of the ${FIRST}; the reach table above uses the stricter folds). The fee figure here differs a little from the one in the table above only because the two regressions hold slightly different things fixed (this one has no terms for a name, a video, colour or "not sure" answers, and codes size and coat more coarsely); the checks under that table apply to both. These are comparisons, not experiments: a rescuer may waive the fee for a different kind of animal.`;
 }
 
 /**

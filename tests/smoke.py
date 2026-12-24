@@ -204,13 +204,13 @@ async def run(browser, width, height, mobile):
 
     await page.click('nav button[data-tab=about]')
     cover_note = await text('#cover-note')
-    check(f'{label}: the cover table shows the measured slots and proposes the experiment', await page.locator('#cover tr').count() == 6 and 'equal: holds' in await text('#cover')
-          and 'apart: holds' in await text('#cover') and 'not an experiment' in cover_note and 'random half' in cover_note, cover_note[:120])
+    check(f'{label}: the cover table shows the measured slots and proposes the experiment', await page.locator('#cover tr').count() == 6 and 'equal: seen here' in await text('#cover')
+          and 'apart: seen here' in await text('#cover') and 'not an experiment' in cover_note and 'random half' in cover_note, cover_note[:120])
     lev = await text('#levers')
     check(f'{label}: the lever table shows what does and does not go with a shorter wait', await page.locator('#levers tr').count() == 11 and lev.count('Shorter wait') == 2
           and lev.count('No difference seen') >= 6 and 'not experiments' in await text('#levers-note'), lev[:200])
     out_note = await text('#outside-note')
-    check(f'{label}: the outside-studies table is shown', await page.locator('#outside tr').count() == 6 and 'Holds here' in await text('#outside') and 'not experiments' in out_note, out_note[:80])
+    check(f'{label}: the outside-studies table is shown', await page.locator('#outside tr').count() == 6 and 'een here' in await text('#outside') and 'not experiments' in out_note, out_note[:80])
     check(f'{label}: the views-or-picture table is shown', await page.locator('#traffic tr').count() == 4 and 'not an experiment' in await text('#traffic-note'))
     check(f'{label}: the audit table has the five reruns', await page.locator('#audit tr').count() == 6 and 'shuffled photos' in await text('#audit-note'))
     check(f'{label}: the log of rejected ideas has five rows', await page.locator('#tried tr').count() == 6 and 'twice its noise' in await text('#tried-note'))

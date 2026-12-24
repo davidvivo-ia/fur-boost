@@ -6,14 +6,21 @@ questions. Its evaluation folds are grouped by LINKED rescuer groups (accounts l
 as train/audit.py), stricter than the RescuerID folds of the published scripts; the RescuerID-fold figures of the first version
 of this file are kept under "cv_rescuer_folds_as_first_published":
 
-  locked           the app model trained on four fifths of the rescuers and scored once on the locked fifth. The lock is the one
+  locked           the app model trained on four fifths of the rescuers and scored on the locked fifth. The lock is the one
                    of train/audit.py: rescuers linked by a shared cover photo or a copied description form one group, and a group
                    is locked when sha256('furboost-holdout-1:' + id) % 5 == 0. AUC, same-shelter AUC, Brier, reach at a 20% budget,
-                   each with a 95% interval from resampling whole rescuer groups 1,000 times
+                   each with a 95% interval from resampling whole rescuer groups 1,000 times. The fifth was set aside before the
+                   final figures; the photo network had been chosen earlier using all rescuers, so this is a stricter check,
+                   not a perfectly untouched one
   cross_validated  the same four figures for a 5-fold run (GroupKFold on the linked rescuer groups), with the same kind of interval;
                    reach_across_seeds repeats it for LightGBM seeds 0 to 5
   baselines        base rate, age alone, rescuer listing count alone, logistic regression on the form, LightGBM on the form,
-                   app model with the photo hidden, app model: all out of fold on the same folds
+                   app model with the photo hidden, app model: all out of fold on the same folds, each with the paired
+                   rescuer-bootstrap interval of the app model minus the row
+  locked_baselines the same models trained on the rescuers outside the lock and scored on the locked fifth, with the same
+                   paired intervals; app_minus_onehot_logistic repeats the gap to the one-hot logistic regression for both tests
+  full_model_offline  the full offline model's AUC with its interval, cross-validated and on the locked fifth, copied from
+                   docs/model/audit.json (train/audit.py computed them; this script does not rerun the full model)
   calibration      slope and intercept of a logistic recalibration and the expected calibration error (10 equal-width bins),
                    overall and per subgroup; subgroups with a slope under 0.85 or over 1.15 are flagged
   fairness         share of each subgroup's true long-stayers that a 20% budget reaches
@@ -212,7 +219,7 @@ L1_old = stack(T0, FOLDS_RESCUER); old = run(FOLDS_RESCUER, L1_old, SEED)['app']
 ALL = np.ones(n, bool); W_all = draws(ALL); W_held = draws(held)
 cv_pt, cv_bs = figures(cv['app'], ALL, W_all)
 lock_split = [(np.flatnonzero(~held), np.flatnonzero(held))]
-lock = run(lock_split, stack(T0, lock_split), SEED)['app']; lock_pt, lock_bs = figures(lock, held, W_held)
+lock_o = run(lock_split, stack(T0, lock_split), SEED, extras=True); lock = lock_o['app']; lock_pt, lock_bs = figures(lock, held, W_held)
 log('locked rescuers: AUC %.4f (%.3f to %.3f)' % (lock_pt[0], *ci(lock_bs[:, 0])))
 base_brier = lambda m, rate: float(((rate - y[m]) ** 2).mean())
 res = {'cross_validated': dict(listings=n, rescuers=int(len(set(g))), rescuer_groups=int(G), long_stay_rate=float(y.mean()), shelters_10plus=int(pd.Series(g[big]).nunique()),
@@ -272,27 +279,59 @@ age, cnt = np.log1p(d.Age.values.astype(float)), np.log1p(X[:, FORM.index('rescu
 CAT = ['Type', 'Breed1', 'Breed2', 'Gender', 'Color1', 'Color2', 'Color3', 'MaturitySize', 'FurLength', 'Health', 'State']
 NUM = [c for c in FORM if c not in CAT]; LOGS = ['Age', 'Quantity', 'Fee', 'photos', 'videos', 'desc_words', 'rescuer_listings']
 Xc = X[:, [FORM.index(c) for c in CAT]]; Xn = np.c_[[np.log1p(X[:, FORM.index(c)]) if c in LOGS else X[:, FORM.index(c)] for c in NUM]].T
-b = {k: np.zeros(n) for k in ['base', 'age', 'count', 'lr', 'lr1h']}
-for tr, va in FOLDS:
-    b['base'][va] = y[tr].mean()
-    for k, v in (('age', age), ('count', cnt)): b[k][va] = LogisticRegression(C=1e6, max_iter=1000).fit(v[tr, None], y[tr]).predict_proba(v[va, None])[:, 1]
-    mu, sd = X[tr].mean(0), X[tr].std(0) + 1e-9                                                    # as train/baseline.py: every input as a number, standardised
-    b['lr'][va] = LogisticRegression(max_iter=2000, C=1.0).fit((X[tr] - mu) / sd, y[tr]).predict_proba((X[va] - mu) / sd)[:, 1]
-    oh = OneHotEncoder(min_frequency=20, handle_unknown='infrequent_if_exist').fit(Xc[tr]); sc = StandardScaler().fit(Xn[tr])
-    Z = lambda i: sparse.hstack([oh.transform(Xc[i]), sc.transform(Xn[i])]).tocsr()
-    b['lr1h'][va] = LogisticRegression(max_iter=3000, C=1.0).fit(Z(tr), y[tr]).predict_proba(Z(va))[:, 1]
-ROWS = [('Base rate only (long-stay rate of the training folds)', b['base'], 'constant'),
-        ('Age alone (logistic on log age)', b['age'], 'ties'), ('Rescuer listing count alone (logistic on log count)', b['count'], 'ties'),
-        ('Logistic regression on the 29 form inputs, codes as numbers (as train/baseline.py)', b['lr'], None),
-        ('Logistic regression on the 29 form inputs, categories one-hot', b['lr1h'], None),
-        ('LightGBM on the 29 form inputs (monotone)', cv['form'], None), ('App model, photo hidden', cv['hidden'], None), ('App model: form + description score + cover photo score', cv['app'], None)]
-res['baselines'] = []
-for name, p, kind in ROWS:
-    pt, bs = figures(p, ALL, W_all, p_rank=p + TIE if kind else None); r = dict(model=name, **{k: float(pt[i]) for i, k in enumerate(NAMES)})
-    if kind == 'constant': r.update(auc=0.5, same_shelter_auc=0.5, reach20_x=1.0, reach20_share=None, note='a constant cannot rank: AUC 0.5 and reach 1.0 are the values of random choice by definition, not a draw')
-    else: r['app_minus_this_auc'] = dict(value=float(cv_pt[0] - pt[0]), ci95=ci(cv_bs[:, 0] - bs[:, 0]))
-    if kind == 'ties': r['note'] = 'ties inside a shelter are broken at random (fixed seed)'
-    res['baselines'].append(r); log('%-84s AUC %.4f  Brier %.4f  same-shelter %.4f  reach %.2fx' % (name[:84], r['auc'], r['brier'], r['same_shelter_auc'], r['reach20_x']))
+b, bl = ({k: np.zeros(n) for k in ['base', 'age', 'count', 'lr', 'lr1h']} for _ in range(2))      # b: the 5 folds; bl: the locked fifth
+for o, splits in ((b, FOLDS), (bl, lock_split)):
+    for tr, va in splits:
+        o['base'][va] = y[tr].mean()
+        for k, v in (('age', age), ('count', cnt)): o[k][va] = LogisticRegression(C=1e6, max_iter=1000).fit(v[tr, None], y[tr]).predict_proba(v[va, None])[:, 1]
+        mu, sd = X[tr].mean(0), X[tr].std(0) + 1e-9                                                # as train/baseline.py: every input as a number, standardised
+        o['lr'][va] = LogisticRegression(max_iter=2000, C=1.0).fit((X[tr] - mu) / sd, y[tr]).predict_proba((X[va] - mu) / sd)[:, 1]
+        oh = OneHotEncoder(min_frequency=20, handle_unknown='infrequent_if_exist').fit(Xc[tr]); sc = StandardScaler().fit(Xn[tr])
+        Z = lambda i: sparse.hstack([oh.transform(Xc[i]), sc.transform(Xn[i])]).tocsr()
+        o['lr1h'][va] = LogisticRegression(max_iter=3000, C=1.0).fit(Z(tr), y[tr]).predict_proba(Z(va))[:, 1]
+gap = lambda pt, d: dict(value=float(pt), ci95=ci(d), interval_includes_zero=bool(np.nanquantile(d, .025) <= 0 <= np.nanquantile(d, .975)))
+
+
+def baseline_rows(o, m, mask, W, app_pt, app_bs, where, label):
+    """One row per model; app_minus_this_*: the app model minus the row, with the interval of the paired difference (the same resampled rescuer groups for both)."""
+    rows = [('Base rate only (long-stay rate of the %s)' % where, o['base'], 'constant'),
+            ('Age alone (logistic on log age)', o['age'], 'ties'), ('Rescuer listing count alone (logistic on log count)', o['count'], 'ties'),
+            ('Logistic regression on the 29 form inputs, codes as numbers (as train/baseline.py)', o['lr'], None),
+            ('Logistic regression on the 29 form inputs, categories one-hot', o['lr1h'], None),
+            ('LightGBM on the 29 form inputs (monotone)', m['form'], None), ('App model, photo hidden', m['hidden'], None), ('App model: form + description score + cover photo score', m['app'], None)]
+    out = []
+    for name, p, kind in rows:
+        pt, bs = figures(p, mask, W, p_rank=p + TIE if kind else None); r = dict(model=name, **{k: float(pt[i]) for i, k in enumerate(NAMES)})
+        if kind == 'constant': r.update(auc=0.5, same_shelter_auc=0.5, reach20_x=1.0, reach20_share=None, note='a constant cannot rank: AUC 0.5 and reach 1.0 are the values of random choice by definition, not a draw')
+        else:
+            r['app_minus_this_auc'] = dict(value=float(app_pt[0] - pt[0]), ci95=ci(app_bs[:, 0] - bs[:, 0]))
+            r['app_minus_this'] = {k: gap(app_pt[i] - pt[i], app_bs[:, i] - bs[:, i]) for i, k in enumerate(NAMES)}
+        if kind == 'ties': r['note'] = 'ties inside a shelter are broken at random (fixed seed)'
+        out.append(r); log('%-6s %-84s AUC %.4f  Brier %.4f  same-shelter %.4f  reach %.2fx' % (label, name[:84], r['auc'], r['brier'], r['same_shelter_auc'], r['reach20_x']))
+    return out
+
+
+res['baselines'] = baseline_rows(b, cv, ALL, W_all, cv_pt, cv_bs, 'training folds', '5-fold')
+res['locked_baselines'] = baseline_rows(bl, lock_o, held, W_held, lock_pt, lock_bs, 'rescuers outside the lock', 'locked')
+onehot = lambda rows: next(r for r in rows if 'one-hot' in r['model'])
+res['app_minus_onehot_logistic'] = dict(
+    what='App model minus the logistic regression on the 29 form inputs with one-hot categories. Paired: in every resample both models are scored on the same resampled rescuer groups, and the interval is the 2.5th to 97.5th percentile of the difference. interval_includes_zero says whether the difference is distinguishable from zero at that level.',
+    cross_validated=onehot(res['baselines'])['app_minus_this'], locked=onehot(res['locked_baselines'])['app_minus_this'])
+for k_, v_ in (('cross-validated', res['app_minus_onehot_logistic']['cross_validated']), ('locked', res['app_minus_onehot_logistic']['locked'])):
+    log('app minus one-hot logistic, %s: AUC %+.4f (%.4f to %.4f), reach %+.3fx (%.3f to %.3f)' % (k_, v_['auc']['value'], *v_['auc']['ci95'], v_['reach20_x']['value'], *v_['reach20_x']['ci95']))
+
+# the full offline model: its AUC and interval, cross-validated and on the same locked fifth, as train/audit.py computed them (about 20 minutes; not rerun here)
+audit_path = os.path.join(HERE, '..', 'docs', 'model', 'audit.json')
+if os.path.exists(audit_path):
+    au = json.load(open(audit_path)); FULL = 'full model: slower LightGBM + CatBoost, ranks averaged'
+    side = lambda name, interval: dict(auc=dict(value=au['runs'][name]['rungs'][FULL]['auc'], ci95=interval) if interval else au['runs'][name]['rungs'][FULL]['auc'],
+                                       same_shelter_auc=au['runs'][name]['rungs'][FULL]['within_auc'], reach20_x=au['runs'][name]['rungs'][FULL]['reach20'], listings=au['runs'][name]['n'])
+    res['full_model_offline'] = dict(
+        what='The full offline model (train/full_model.py), copied from docs/model/audit.json, which train/audit.py wrote; this script does not rerun it. Only the AUC has an interval (whole linked rescuer groups resampled 1,000 times, seed 0); the same-shelter AUC and the reach have none.',
+        source='docs/model/audit.json: runs["as published"], runs["linked rescuers"], runs["locked rescuers"], interval_published, interval_locked',
+        cross_validated=dict(folds='GroupKFold(5) on RescuerID (the laptop rerun of the published setting)', **side('as published', au['interval_published'])),
+        cross_validated_linked_groups=dict(folds='5 folds grouped by linked rescuer groups; no interval was computed for this run', **side('linked rescuers', None)),
+        locked=dict(what='trained on the rescuers outside the lock, scored on the same locked fifth as "locked" above', same_lock_as_this_file=bool(au['holdout']['listings'] == int(held.sum())), **side('locked rescuers', au['interval_locked'])))
 
 # ---------------------------------------------------------------- 3. calibration and 4. fairness, on the held-out scores of the 5 folds
 def band(v, edges, names): return np.array(names, dtype=object)[np.searchsorted(edges, v, side='right')]
@@ -402,10 +441,11 @@ log('expected days: MAE %.2f against band midpoints capped at 100 (%.2f with one
 res['notes'] = [
     'Target: long stay = AdoptionSpeed 4. In the PetFinder.my data, class 4 means "no adoption after 100 days of being listed"; it includes animals that were never adopted inside the data window, so it is "not adopted within 100 days", not "adopted after 100 days". %d of %d listings are class 4.' % (y.sum(), n),
     'Expected days: the data give a band (same day, 1-7, 8-30, 31-90 days, 100+), never the day. The error is measured against the band midpoints %s, with class 4 counted as exactly 100 days. It is an error against midpoints capped at 100, not against real waiting days; for class 4 the real wait is unknown and longer.' % MID.tolist(),
-    'Every figure is out of sample: 5 folds grouped by LINKED rescuer groups (cross_validated, baselines, calibration, fairness, leakage_probe, expected_days) or the locked rescuers scored once (locked). Accounts linked by a copied cover photo or a copied description (train/audit.py) are one group and never fall on both sides of a fold. Text and photo scores are refitted inside each training part; the inner folds that make them inside a training part are grouped by RescuerID as in train/app_model_v2.py (they are part of how the model is fitted, not of how it is scored).',
+    'Every figure is out of sample: 5 folds grouped by LINKED rescuer groups (cross_validated, baselines, calibration, fairness, leakage_probe, expected_days) or the locked rescuers, scored by a model trained on the others (locked, locked_baselines). Accounts linked by a copied cover photo or a copied description (train/audit.py) are one group and never fall on both sides of a fold. Text and photo scores are refitted inside each training part; the inner folds that make them inside a training part are grouped by RescuerID as in train/app_model_v2.py (they are part of how the model is fitted, not of how it is scored).',
     'Correction: the first version of this file grouped the 5 folds by RescuerID only, so %d listings sat in %d linked groups that straddled folds. Those figures are kept under cv_rescuer_folds_as_first_published. published_check and docs/model/model_meta.json / impact.json are also rescuer-only folds (and one unseeded run).' % (STRADDLE.sum(), len(set(grp[STRADDLE]))),
     'Intervals: whole rescuer groups (rescuers linked by a shared cover photo or copied description count as one, as in train/audit.py) are resampled with replacement %d times, seed 0; 2.5th and 97.5th percentiles. The model is not refitted in a resample.' % BOOT,
-    'The lock was chosen by a hash, but set aside after the model had been designed: a check, not a pre-registration. The locked model is trained on four fifths of the rescuers, so it is not the shipped model (trained on all).',
+    'The locked fifth was chosen by a hash and set aside before the final figures; the photo network had been chosen earlier using all rescuers, so this is a stricter check, not a perfectly untouched one, and not a pre-registration. The locked model is trained on four fifths of the rescuers, so it is not the shipped model (trained on all).',
+    'Baselines on the locked fifth (locked_baselines): every simpler model is trained on the rescuers outside the lock and scored on the locked ones, like the app model. app_minus_this is a PAIRED difference: the same resampled rescuer groups score both models. Where interval_includes_zero is true the app model is not distinguishable from that baseline on that figure.',
     'reach20_x (reach) is computed WITHIN each shelter (RescuerID) that has 10 or more listings: the shelter boosts the top 20%% of its own listings by score (rounded, at least one). Reach = long-stayers among the boosted, summed over those shelters, divided by the number a random pick of the same size inside each shelter would reach on average (boosts times the shelter\'s long-stay rate). 1.0 is random choice. reach20_share: share of those shelters\' long-stayers that are boosted. Listings of shelters with fewer than 10 listings are not in these two figures.',
     'same_shelter_auc is PAIR-WEIGHTED: it pools every pair of one long-stayer and one other animal of the same shelter (10+ listings), so each shelter counts by its number of such pairs. In the cross-validated scores the largest shelter holds %.0f%% of the pairs. The unweighted mean of the per-shelter AUCs is lower (%.3f against %.3f); without the largest shelter the pair-weighted figure is %.3f. See same_shelter_auc_unweighted_shelter_mean, largest_shelter_share_of_pairs and docs/model/within.json.' % (
         100 * res['cross_validated']['largest_shelter_share_of_pairs'], res['cross_validated']['same_shelter_auc_unweighted_shelter_mean'], cv_pt[1], res['cross_validated']['same_shelter_auc_without_largest_shelter']),
@@ -419,9 +459,12 @@ res['keys'] = {
     'cv_rescuer_folds_as_first_published': 'The same four figures with folds grouped by RescuerID only (the first version of this file); listings_in_linked_groups_that_straddle_folds; linked_minus_rescuer_only: cross_validated minus these.',
     'fold_assignment_check': 'by_assignment: the four figures on other ways of dealing the linked groups into 5 folds; range_including_cross_validated; inner_folds_also_linked; reported_by_audit_not_reproduced: the figures the independent audit reported.',
     'reach_across_seeds': 'linked_group_folds and rescuer_only_folds: reach20_x, auc and same_shelter_auc of the app model for each LightGBM seed, and their ranges; reported_by_audit_not_rerun: the range the independent audit reported.',
-    'locked': 'App model trained on the rescuers outside the lock, scored once on the locked ones. Same figures as cross_validated; brier_of_base_rate uses the training rate.',
+    'locked': 'App model trained on the rescuers outside the lock, scored on the locked ones (set aside before the final figures; the photo network had been chosen earlier using all rescuers). Same figures as cross_validated; brier_of_base_rate uses the training rate.',
     'published_check': 'On rescuer-only folds, as published. rerun_without_random_state: the 5-fold figures with LightGBM settings exactly as published; model_meta_json: the published figures; largest_gap_to_model_meta: largest absolute difference between the two.',
-    'baselines': 'One row per model on the same 5 linked-group folds: auc, same_shelter_auc, brier, reach20_x, reach20_share; app_minus_this_auc {value, ci95} is the paired rescuer-bootstrap gap in AUC to the app model.',
+    'baselines': 'One row per model on the same 5 linked-group folds: auc, same_shelter_auc, brier, reach20_x, reach20_share; app_minus_this_auc {value, ci95} is the paired rescuer-bootstrap gap in AUC to the app model; app_minus_this: the same paired gap for each of the five figures, {value, ci95, interval_includes_zero}.',
+    'locked_baselines': 'The same rows as baselines, each model trained on the rescuers outside the lock and scored on the locked fifth; gaps are to the locked app model, resampling the locked rescuer groups.',
+    'app_minus_onehot_logistic': 'cross_validated and locked: app model minus the one-hot logistic regression, paired, for auc, same_shelter_auc, brier, reach20_x, reach20_share: {value, ci95, interval_includes_zero}.',
+    'full_model_offline': 'The full offline model as docs/model/audit.json has it: cross_validated (rescuer-only folds) and locked, each auc {value, ci95}, same_shelter_auc, reach20_x (no interval); cross_validated_linked_groups has no interval.',
     'calibration': 'overall and subgroups[]: n, long_stayers, observed and predicted long-stay rate, slope and intercept of y ~ intercept + slope*logit(p) with ci95, ece10 (expected calibration error, 10 equal-width bins), auc, flag (slope < 0.85 or > 1.15), slope_interval_excludes_1. flagged: names of flagged subgroups. locked: the same for the locked fifth (model trained on the other rescuers; interval from resampling the locked groups).',
     'fairness': 'Per subgroup: reached_one_budget = share of its true long-stayers among the 20% highest scores of all listings; reached_inside_shelter = share of its long-stayers (in shelters with 10+ listings) among the 20% boosted inside their own shelter; boosted_* = share of the subgroup that is boosted; ci95 by rescuer bootstrap. overall: the same shares for all listings. under_3_months_inside_shelter: the inside-shelter share for animals under 3 months, with its interval and count.',
     'leakage_probe': 'words_removed; share_with_any / share_by_word: fraction of listings whose name or description contains them; long_stay_rate_*; as_shipped and words_removed_result: 5-fold figures of the app model with the shipped word list and with the extra words removed; change: {value, se, ci95} of the difference (removed minus shipped), paired rescuer bootstrap; shipped_coefficients: their coefficients in docs/model/text_model.json.',
@@ -431,7 +474,7 @@ res['keys'] = {
 res['settings'] = dict(seed=SEED, resamples=BOOT, fraction_of_rescuers=FRACTION, lightgbm_params={**params(SEED), 'monotone_constraints': 'MONO of train/listing.py'},
                        versions=dict(python=platform.python_version(), numpy=np.__version__, pandas=pd.__version__, scipy=scipy.__version__, scikit_learn=sklearn.__version__, lightgbm=lgb.__version__),
                        seconds=round(time.time() - t0))
-order_keys = ['keys', 'notes', 'settings', 'target', 'cross_validated', 'locked', 'cv_rescuer_folds_as_first_published', 'reach_across_seeds', 'fold_assignment_check', 'published_check', 'baselines', 'calibration', 'fairness', 'leakage_probe', 'expected_days']
+order_keys = ['keys', 'notes', 'settings', 'target', 'cross_validated', 'locked', 'cv_rescuer_folds_as_first_published', 'reach_across_seeds', 'fold_assignment_check', 'published_check', 'baselines', 'locked_baselines', 'app_minus_onehot_logistic', 'full_model_offline', 'calibration', 'fairness', 'leakage_probe', 'expected_days']
 def clean(o):                                     # a share with nothing to divide by is written as null, not NaN
     if isinstance(o, dict): return {k: clean(v) for k, v in o.items()}
     if isinstance(o, list): return [clean(v) for v in o]

@@ -15,7 +15,7 @@ The long version of what the [README](README.md) summarises: how the model was b
 9. [Where RM 1,000 of boosts lands](#where-rm-1000-of-boosts-lands)
 10. [Is it the page views or the picture?](#is-it-the-page-views-or-the-picture)
 11. [The same animal, a different cover](#the-same-animal-a-different-cover)
-12. [What a boost can buy that shortens the wait](#what-a-boost-can-buy-that-shortens-the-wait)
+12. [What goes with a shorter wait, of the things a boost can buy](#what-goes-with-a-shorter-wait-of-the-things-a-boost-can-buy)
 13. [What other studies found, checked here](#what-other-studies-found-checked-here)
 14. [What a gift loses on the way, and how it is asked for](#what-a-gift-loses-on-the-way-and-how-it-is-asked-for)
 15. [A better photo network that still fits in a browser](#a-better-photo-network-that-still-fits-in-a-browser)
@@ -47,14 +47,14 @@ The interface works on phones, follows the device's light or dark theme (with a 
 | Long stay (AdoptionSpeed = 4), form only (29 inputs, monotone) | AUC / within-shelter AUC / Brier | 0.764 / 0.737 / 0.165 |
 | Long stay, app model: form + description score, no photo | AUC / within-shelter AUC / Brier | 0.765 / 0.777 / 0.165 |
 | Long stay, app model: form + description score + cover photo score | AUC / within-shelter AUC / Brier | 0.784 / 0.814 / 0.160 (published run: rescuer-only folds, no fixed seed; with folds grouped by linked rescuers 0.779 / 0.822 / 0.161) |
-| Long stay, full offline model (35 more listing features, shelter profile, text scores, CLIP ViT-L and Swin-L features of the cover and of all the photos, LightGBM + CatBoost) | AUC / within-shelter AUC | 0.819 / 0.861 (three splits: 0.817 / 0.862) |
+| Long stay, full offline model (35 more listing features, shelter profile, text scores, CLIP ViT-L and Swin-L features of the cover and of all the photos, LightGBM + CatBoost) | AUC / within-shelter AUC | 0.819 / 0.861 (three splits: 0.817 / 0.862). Laptop rerun: AUC 0.820 (95% interval 0.801 to 0.841) / 0.860. On the locked fifth of rescuers: AUC 0.798 (0.771 to 0.823) / 0.798. Only the AUC has an interval (`docs/model/headline.json`, `full_model_offline`, copied from `docs/model/audit.json`) |
 | Scenario: the platform also knows how each rescuer's other listings ended | AUC | 0.85 to 0.87 |
 
 The target everywhere is `AdoptionSpeed` = 4: not adopted within 100 days of listing. That includes animals never adopted in the data window.
 Validation uses 5-fold cross-validation grouped by `RescuerID`, so no shelter appears in both train and test. Accounts linked by a copied photo or description can still fall on both sides of such a fold; [the check below](#the-app-model-on-rescuers-it-never-saw-and-simple-baselines) groups them together, and its figures are the ones to quote for the app model. The description score (a logistic model on 2,000 words and word pairs; words that give away the outcome, such as "adopted", are removed, and a term must be used by at least 20 different rescuers) and the cover photo score (a logistic model on the embedding of a DINO ViT-S/16 network) are fitted inside each training fold, so the final model never sees a score that knew the answer.
 Within-shelter AUC compares animals of the same shelter only (shelters with 10 or more listings), which is what a shelter's own ranking needs. The Brier score of always predicting the base rate is 0.202.
 Calibration by decile (app model with cover photo): predicted 0.191 → observed 0.191, predicted 0.428 → observed 0.432, predicted 0.714 → observed 0.688.
-With a 20% budget inside each shelter, the ranking reaches 1.92× the long-stayers that random choice reaches (1.81× with no photos, 1.74× from the form alone) in the published run. Those three figures come from folds grouped by `RescuerID` only and from one run in which LightGBM has no fixed seed (`docs/model/impact.json`: `within_shelter_lift_20`, `within_shelter_lift_20_no_photo`, `within_shelter_lift_20_form_only`; the same values are in `docs/model/model_meta.json` under `results`). The rerun in `docs/model/headline.json`, with a fixed seed and folds grouped by linked rescuers, gives 1.88× for the app model (1.65× to 2.13×), 1.78× with the photo hidden and 1.76× for LightGBM on the form alone (`baselines[].reach20_x`); across six seeds the app model's reach runs from 1.88× to 1.90×, and across five ways of dealing the linked groups into folds from 1.87× to 1.93× (`reach_across_seeds`, `fold_assignment_check`), so the published 1.92× is inside that noise and the two smaller steps are not separated by it. On the fifth of rescuers locked away the app model reaches 1.55× (`locked.reach20_x`; 95% interval 1.24× to 2.05×). See [The app model on rescuers it never saw, and simple baselines](#the-app-model-on-rescuers-it-never-saw-and-simple-baselines). The full offline model reaches 2.05× in the Kaggle run (2.05× averaged over three splits) and 2.03× in the laptop rerun (`docs/model/audit.json`).
+With a 20% budget inside each shelter, the ranking reaches 1.92× the long-stayers that random choice reaches (1.81× with no photos, 1.74× from the form alone) in the published run. Those three figures come from folds grouped by `RescuerID` only and from one run in which LightGBM has no fixed seed (`docs/model/impact.json`: `within_shelter_lift_20`, `within_shelter_lift_20_no_photo`, `within_shelter_lift_20_form_only`; the same values are in `docs/model/model_meta.json` under `results`). The rerun in `docs/model/headline.json`, with a fixed seed and folds grouped by linked rescuers, gives 1.88× for the app model (1.65× to 2.13×), 1.78× with the photo hidden and 1.76× for LightGBM on the form alone (`baselines[].reach20_x`); across six seeds the app model's reach runs from 1.88× to 1.90×, and across five ways of dealing the linked groups into folds from 1.87× to 1.93× (`reach_across_seeds`, `fold_assignment_check`), so the published 1.92× is inside that noise and the two smaller steps are not separated by it. On the fifth of rescuers locked away the app model reaches 1.55× (`locked.reach20_x`; 95% interval 1.24× to 2.05×). See [The app model on rescuers it never saw, and simple baselines](#the-app-model-on-rescuers-it-never-saw-and-simple-baselines). The full offline model reaches 2.05× in the Kaggle run (2.05× averaged over three splits) and 2.03× in the laptop rerun, and 1.85× on the locked fifth of rescuers, with no interval (`docs/model/audit.json`).
 
 **How much the within-shelter numbers rest on a few shelters** (`python train/within.py oof.npy docs/model/within.json`, on the app model's held-out scores of the published run: rescuer-only folds, no fixed seed). The within-shelter AUC and the reach pool every pair of one long-stayer and one other animal of the same shelter, so large shelters with both kinds dominate: of the 200 shelters with 10 or more listings, one supplies 33% of the pairs and five supply 64% (as much weight as about 7 equal shelters), and 68 shelters (1,287 listings) have a single outcome and say nothing about the ordering.
 
@@ -65,7 +65,7 @@ With a 20% budget inside each shelter, the ranking reaches 1.92× the long-staye
 | Within-shelter AUC, every shelter counts once | 0.737 | 0.700 to 0.774 | 0.733 | not computed |
 | Reach with a 20% budget, against random choice (published run, rescuer-only folds) | 1.92× | 1.73× to 2.14× | 1.83× | 1.55× (1.24× to 2.05×) |
 
-The last column is from `docs/model/headline.json` (`locked.same_shelter_auc`, `locked.reach20_x`): the app model trained on the other four fifths of the rescuers and scored once on the locked fifth, where only 37 shelters (797 listings) have 10 or more listings, which is why its interval is wide. The first three columns are from `docs/model/within.json`. With folds grouped by linked rescuers (`docs/model/headline.json`, `cross_validated`) the pair-weighted AUC is 0.822 (0.770 to 0.843), the plain mean over the 132 shelters that have both outcomes 0.742, the figure without the largest shelter 0.802, and the reach 1.88× (1.65× to 2.13×).
+The last column is from `docs/model/headline.json` (`locked.same_shelter_auc`, `locked.reach20_x`): the app model trained on the other four fifths of the rescuers and scored on the locked fifth, where only 37 shelters (797 listings) have 10 or more listings, which is why its interval is wide. The first three columns are from `docs/model/within.json`. With folds grouped by linked rescuers (`docs/model/headline.json`, `cross_validated`) the pair-weighted AUC is 0.822 (0.770 to 0.843), the plain mean over the 132 shelters that have both outcomes 0.742, the figure without the largest shelter 0.802, and the reach 1.88× (1.65× to 2.13×).
 
 So a typical shelter should expect less than the pooled 0.814 (0.822 with folds grouped by linked rescuers): the pooled figure is carried by a handful of large shelters, and on rescuers the model never saw it was 0.725. The same weighting applies to the full model's 0.861 and 2.05×.
 
@@ -95,9 +95,9 @@ Everything in this section is read from `docs/model/headline.json`, written by `
 
 ### Cross-validation against rescuers locked away
 
-One rescuer group in five was set aside by a hash of its id (the lock of `train/audit.py`). The app model was trained on the others (12,390 listings) and scored once on the locked ones.
+One rescuer group in five was set aside by a hash of its id (the lock of `train/audit.py`). The app model was trained on the others (12,390 listings) and scored on the locked ones. The fifth was set aside before the final figures; the photo network had been chosen earlier using all rescuers, so this is a stricter check, not a perfectly untouched one.
 
-| App model | Cross-validated, 5 folds grouped by linked rescuers (`cross_validated`) | Locked fifth, scored once (`locked`) |
+| App model | Cross-validated, 5 folds grouped by linked rescuers (`cross_validated`) | Locked fifth, set aside before the final figures (`locked`) |
 |---|---|---|
 | Listings, rescuers | 14,993, 5,595 | 2,603, 1,096 |
 | Long-stay rate | 28.0% | 30.9% |
@@ -115,30 +115,51 @@ One rescuer group in five was set aside by a hash of its id (the lock of `train/
 How to read it:
 
 - **The model is weaker on rescuers it never saw.** AUC falls from 0.779 to 0.767, the same-shelter AUC from 0.822 to 0.725 and the reach from 1.88× to 1.55×. The intervals overlap, and the locked same-shelter figures rest on 37 shelters, so the size of the drop is uncertain; its direction is the same on every row.
-- **The lock is a check, not a pre-registration.** It was chosen by a hash but set aside after the model had been designed. The locked model is trained on four fifths of the rescuers, so it is not the shipped model, which is trained on all of them.
+- **The lock is a stricter check, not a perfectly untouched one.** The fifth was chosen by a hash and set aside before the final figures, but the photo network had been chosen earlier using all rescuers, the locked ones included. It is not a pre-registration. The locked model is trained on four fifths of the rescuers, so it is not the shipped model, which is trained on all of them.
 - **The published run, and how much the figures move.** The published scripts group folds by `RescuerID` and set no LightGBM seed. Rerun that way (`published_check.rerun_without_random_state`), the figures are the published ones: AUC 0.784, same-shelter AUC 0.814, Brier 0.160, reach 1.92× (largest gap to `docs/model/model_meta.json`: 2e-16; its interval in `docs/model/within.json` is 1.73× to 2.14×, whole shelters resampled 2,000 times). They are the older, rescuer-only-fold figures. With LightGBM seeds 0 to 5 the reach runs from 1.88× to 1.90× on the linked-group folds and from 1.87× to 1.92× on the rescuer-only folds, the range the audit reported (`reach_across_seeds`). The score of a single listing can differ by up to 0.14 between a seeded and an unseeded run (`largest_score_difference_seeded_vs_unseeded`).
 - The rescuer's listing count, one of the 29 form inputs, is counted over the whole table, so it includes listings posted later.
 
-### Simple baselines on the same folds
+### Simple baselines, cross-validated and on the locked fifth
 
-`baselines`: every model out of fold on the same 5 folds, grouped by linked rescuers. The last column is the app model's AUC minus the row's, with its interval from resampling rescuer groups in pairs.
+`baselines`: every model out of fold on the same 5 folds, grouped by linked rescuers. The last two columns are the app model minus the row, for the AUC and for the reach at a 20% budget, each with a paired 95% interval: in every one of the 1,000 resamples both models are scored on the same resampled rescuer groups, and the interval is taken on the difference (`baselines[].app_minus_this`).
 
-| Model | AUC | Same-shelter AUC | Brier | Reach, 20% budget | App model minus this, AUC |
-|---|---|---|---|---|---|
-| Base rate only (long-stay rate of the training folds) | 0.500 | 0.500 | 0.202 | 1.00× |  |
-| Age alone (logistic on log age) | 0.640 | 0.675 | 0.195 | 1.45× | +0.138 (0.120 to 0.155) |
-| Rescuer listing count alone (logistic on log count) | 0.644 | 0.516 | 0.192 | 0.99× | +0.135 (0.095 to 0.173) |
-| Logistic regression on the 29 form inputs, codes as numbers (as train/baseline.py) | 0.700 | 0.671 | 0.182 | 1.60× | +0.079 (0.054 to 0.103) |
-| Logistic regression on the 29 form inputs, categories one-hot | 0.762 | 0.714 | 0.167 | 1.78× | +0.017 (0.002 to 0.032) |
-| LightGBM on the 29 form inputs (monotone) | 0.755 | 0.741 | 0.167 | 1.76× | +0.024 (0.014 to 0.034) |
-| App model, photo hidden | 0.757 | 0.782 | 0.167 | 1.78× | +0.022 (0.017 to 0.028) |
-| App model: form + description score + cover photo score | 0.779 | 0.822 | 0.161 | 1.88× |  |
+| Model | AUC | Same-shelter AUC | Brier | Reach, 20% budget | App model minus this, AUC | App model minus this, reach |
+|---|---|---|---|---|---|---|
+| Base rate only (long-stay rate of the training folds) | 0.500 | 0.500 | 0.202 | 1.00× |  |  |
+| Age alone (logistic on log age) | 0.640 | 0.675 | 0.195 | 1.45× | +0.138 (+0.120 to +0.155) | +0.43× (+0.19× to +0.69×) |
+| Rescuer listing count alone (logistic on log count) | 0.644 | 0.516 | 0.192 | 0.99× | +0.135 (+0.095 to +0.173) | +0.89× (+0.63× to +1.15×) |
+| Logistic regression on the 29 form inputs, codes as numbers (as train/baseline.py) | 0.700 | 0.671 | 0.182 | 1.60× | +0.079 (+0.054 to +0.103) | +0.28× (+0.13× to +0.42×) |
+| Logistic regression on the 29 form inputs, categories one-hot | 0.762 | 0.714 | 0.167 | 1.78× | +0.017 (+0.002 to +0.032) | +0.11× (−0.04× to +0.25×) |
+| LightGBM on the 29 form inputs (monotone) | 0.755 | 0.741 | 0.167 | 1.76× | +0.024 (+0.014 to +0.034) | +0.12× (+0.03× to +0.21×) |
+| App model, photo hidden | 0.757 | 0.782 | 0.167 | 1.78× | +0.022 (+0.017 to +0.028) | +0.11× (+0.03× to +0.17×) |
+| App model: form + description score + cover photo score | 0.779 | 0.822 | 0.161 | 1.88× |  |  |
 
-- **A plain logistic regression gets most of the way.** With the categories one-hot encoded it reaches AUC 0.762, against 0.779 for the app model: a gap of 0.017 (0.002 to 0.032). The same regression with the category codes read as numbers, as `train/baseline.py` does, reaches only 0.700.
-- **Where the app model earns its place is inside a shelter**: same-shelter AUC 0.822 against 0.714 for the one-hot regression and 0.741 for LightGBM on the form.
-- LightGBM on the form is 0.007 AUC below the one-hot regression (0.755 against 0.762). The description score adds 0.002 to the overall AUC (0.757 with the photo hidden) and 0.041 to the same-shelter AUC (0.782 against 0.741). The cover photo adds 0.022 (0.017 to 0.028).
+`locked_baselines`: the same models, each trained on the four fifths of rescuers outside the lock (12,390 listings) and scored on the locked fifth (2,603 listings; the reach and the same-shelter AUC rest on its 37 shelters of 10 or more listings). The gaps are to the app model on the same locked rescuers, resampled in pairs in the same way.
+
+| Model | AUC | Same-shelter AUC | Brier | Reach, 20% budget | App model minus this, AUC | App model minus this, reach |
+|---|---|---|---|---|---|---|
+| Base rate only (long-stay rate of the rescuers outside the lock) | 0.500 | 0.500 | 0.215 | 1.00× |  |  |
+| Age alone (logistic on log age) | 0.635 | 0.696 | 0.207 | 1.39× | +0.132 (+0.099 to +0.165) | +0.17× (−0.18× to +0.49×) |
+| Rescuer listing count alone (logistic on log count) | 0.632 | 0.451 | 0.205 | 0.93× | +0.135 (+0.087 to +0.187) | +0.63× (+0.19× to +1.22×) |
+| Logistic regression on the 29 form inputs, codes as numbers (as train/baseline.py) | 0.673 | 0.607 | 0.196 | 1.32× | +0.094 (+0.068 to +0.120) | +0.23× (−0.05× to +0.56×) |
+| Logistic regression on the 29 form inputs, categories one-hot | 0.747 | 0.647 | 0.179 | 1.52× | +0.020 (+0.002 to +0.038) | +0.03× (−0.23× to +0.23×) |
+| LightGBM on the 29 form inputs (monotone) | 0.754 | 0.678 | 0.177 | 1.45× | +0.013 (+0.003 to +0.024) | +0.10× (−0.14× to +0.37×) |
+| App model, photo hidden | 0.751 | 0.647 | 0.178 | 1.39× | +0.016 (+0.007 to +0.026) | +0.17× (−0.06× to +0.45×) |
+| App model: form + description score + cover photo score | 0.767 | 0.725 | 0.174 | 1.55× |  |  |
+
+App model minus the one-hot logistic regression, paired (`app_minus_onehot_logistic`):
+
+| Test | AUC | Same-shelter AUC | Brier | Reach, 20% budget |
+|---|---|---|---|---|
+| 5 folds, linked rescuers kept together | +0.017 (+0.002 to +0.032) | +0.108 (+0.031 to +0.147) | −0.006 (−0.010 to −0.002) | +0.11× (−0.04× to +0.25×), includes zero |
+| Locked fifth | +0.020 (+0.002 to +0.038) | +0.079 (−0.024 to +0.141), includes zero | −0.006 (−0.012 to +0.0002), includes zero | +0.03× (−0.23× to +0.23×), includes zero |
+
+- **Against a plain logistic regression the AUC gain is small and clear of zero; the reach gain is not.** With the categories one-hot encoded the regression reaches AUC 0.762 in cross-validation, against 0.779 for the app model: a gap of 0.017 (0.002 to 0.032). On the locked fifth it is 0.747 against 0.767: a gap of 0.020 (0.002 to 0.038). For the reach at a 20% budget, the figure the product is built on, the gap is +0.11× in cross-validation (−0.04× to +0.25×) and +0.03× on the locked fifth (−0.23× to +0.23×). Both intervals include zero. These data do not show that the app model reaches more long-stayers with a 20% budget than a logistic regression on the form.
+- **On the locked fifth no reach gap is clear of zero except against the listing count.** Against age alone it is +0.17× (−0.18× to +0.49×) and against LightGBM on the form +0.10× (−0.14× to +0.37×). Only 37 shelters carry the locked reach, so these intervals are wide. In cross-validation the reach gap is clear of zero against every baseline except the one-hot regression.
+- **Inside a shelter the app model orders better in cross-validation, and the locked fifth cannot confirm it**: same-shelter AUC 0.822 against 0.714 for the one-hot regression and 0.741 for LightGBM on the form in cross-validation (gap to the regression +0.108, 0.031 to 0.147); 0.725 against 0.647 and 0.678 on the locked fifth, where the gap to the regression is +0.079 (−0.024 to +0.141) and its interval includes zero.
+- The same regression with the category codes read as numbers, as `train/baseline.py` does, reaches only 0.700 (0.673 on the locked fifth).
+- LightGBM on the form is 0.007 AUC below the one-hot regression in cross-validation (0.755 against 0.762) and 0.007 above it on the locked fifth (0.754 against 0.747). The description score adds 0.002 to the cross-validated AUC (0.757 with the photo hidden) and 0.041 to the same-shelter AUC (0.782 against 0.741). The cover photo adds 0.022 (0.017 to 0.028) in cross-validation and 0.016 (0.007 to 0.026) on the locked fifth.
 - The rescuer's listing count alone has AUC 0.644 over all listings and 0.516 inside a shelter, where every animal has the same count; age alone has 0.640 and 0.675.
-- The baselines were run in cross-validation only. The file has no baseline scored on the locked rescuers.
 
 ### Calibration slopes
 
@@ -200,7 +221,7 @@ How to read it:
 | Colour: Black (Color1 = 1) | 2,087 | 42% (38% to 45%) | 20% | 506 | 36% (31% to 41%) | 20% |
 | Colour: Other colours | 2,110 | 45% (41% to 49%) | 20% | 539 | 39% (32% to 46%) | 20% |
 
-- **Puppies and kittens under 3 months are under-reached.** They are 5,986 listings and 998 of them waited 100+ days. One budget reaches 18% of those long-stayers (14% to 22%), against 43% over all listings, because only 5% of the group is boosted. Inside a shelter it is 16.0% (10% to 23%) of 269 long-stayers, against 38% (`under_3_months_inside_shelter`; 15.2% on the rescuer-only folds of the first version, the figure the audit computed).
+- **Puppies and kittens under 3 months are under-reached.** They are 5,986 listings and 998 of them waited 100+ days. One budget reaches 18% of those long-stayers (14% to 22%), against 43% over all listings, because only 5% of the group is boosted. Inside a shelter it is 16.0% (10% to 23%) of 269 long-stayers, against 38% (`under_3_months_inside_shelter`).
 - Cats are reached less than dogs (36% against 49% with one budget; 24% against 42% inside a shelter), and animals that are not mixed breed less than mixed-breed ones (33% against 54%).
 - Several rows inside the shelter rest on very few animals (20 long-stayers with a health issue, 20 and 14 in the two smallest states), and their intervals say so.
 - A shelter that wants to reach its youngest long-stayers needs a separate budget for them; the ranking alone will not do it.
@@ -251,7 +272,7 @@ Two checks (`train/leakage.py` and `train/app_model_v2.py`; the "How it works" t
 |---|---|
 | Random folds, rescuer identity as an input | 0.826 |
 | Random folds, form inputs only | 0.810 |
-| **Folds grouped by rescuer, form inputs only** (every number in this repository) | **0.764** |
+| **Folds grouped by rescuer, form inputs only** (how the first published run was measured; the figures of `docs/model/headline.json` also keep linked rescuers in one fold) | **0.764** |
 
 One rescuer often posts many animals. With random folds, 73% of the test listings come from a rescuer that is also in the training part, so the model can learn who posted, and the same model looks 0.05 better than it will be for a shelter it has never seen.
 
@@ -267,11 +288,11 @@ A score above 0.80 on rescuers the model has never seen deserves suspicion, so `
 | Rescuers who share a cover photo or a copied description are kept together (65 rescuers, 1,690 listings) | 0.817 | 0.859 |
 | The model is told nothing about the rescuer: no listing count, no shelter profile | 0.795 | 0.846 |
 | Control: every listing gets the photos of another, random listing | 0.779 | 0.792 |
-| One rescuer in five, picked by a hash of its id and set aside (2,603 listings), scored once | 0.798 | 0.798 |
+| One rescuer in five, picked by a hash of its id and set aside before the final figures (2,603 listings) | 0.798 | 0.798 |
 
 The first row is this rerun on a laptop (`docs/model/audit.json`: 0.8202 / 0.8599, reach 2.03×); the Kaggle run behind the two tables above gives 0.819 / 0.861 (`docs/model/ladder.json`: 0.8194 / 0.8609, reach 2.05×). They are two runs of the same code on different library versions, and both are shown as their own file has them.
 
-- **Margin of error.** Resampling whole rescuers 1,000 times puts the published AUC between 0.801 and 0.841. On the locked rescuers it is between 0.771 and 0.823. The locked fifth was chosen by a hash, not by us, but it was set aside after the model had been designed, so it is a check and not a pre-registration.
+- **Margin of error.** Resampling whole rescuers 1,000 times puts the published AUC between 0.801 and 0.841. On the locked rescuers it is between 0.771 and 0.823. The locked fifth was chosen by a hash, not by us, and set aside before the final figures; the photo network had been chosen earlier using all rescuers, so this is a stricter check, not a perfectly untouched one, and not a pre-registration.
 - **The photo gain is real.** With shuffled photos the score falls back to 0.779, the level of the model with no photos at all.
 - **What the rescuer is worth.** Knowing nothing about the rescuer costs 0.025. The listing count is taken over the whole table, so for an early listing it includes animals posted later; a live platform would only know the count up to today. In the app model the same input is worth 0.018 (AUC 0.766 without it) and little inside a shelter, where every animal has the same count: the reach with a 20% budget is 1.89× without it.
 - **Shared photos.** 1,663 cover photos also appear among the 9,912 Pawpularity photos that train the appeal score (they match 1,648 Pawpularity photos; the cover-swap notebook, which looks at every adoption photo and not only covers, finds and leaves out 1,664). Retrained without them, one standard deviation of appeal still goes with −4.0 points of long-stay risk inside the same rescuer (se 0.5; −4.0 before), and −3.8 when those listings are left out as well. The app's risk model does not use Pawpularity.
@@ -280,8 +301,8 @@ The first row is this rerun on a laptop (`docs/model/audit.json`: 0.8202 / 0.859
 
 Two more models with the same inputs answer "home within a week?" (AUC 0.700) and "home within a month?" (AUC 0.715). With the 100-day risk they give each animal a waiting curve (chance of being home by day 7, 30 and 90) and the expected days of waiting, counted up to day 100 because the data stops there. The data give bands, not days, so every error in days below is against band midpoints (0, 4, 19 and 60 days for the adopted bands) capped at 100 for animals not adopted by then. Profile Doctor shows the curve and each sponsor card shows the days.
 
-- Out of fold, grouped by rescuer, the expected days are off by 29.6 days on average, against 35.3 when everyone gets the same number. Reading the days off the 100-day risk alone is just as close (29.6), so the curve does not shrink the error.
-- What it adds is order among the pets who do get adopted: rank agreement with the real wait is 0.44, against 0.39 for the risk alone.
+- In the first published run (folds grouped by rescuer only; `docs/model/model_meta.json`, `curve`) the expected days are off by 29.6 days on average, against 35.3 when everyone gets the same number. Reading the days off the 100-day risk alone is just as close (29.6), so the curve does not shrink the error. With folds grouped by linked rescuers (`docs/model/headline.json`, `expected_days`) the three figures are 29.8, 35.3 and 29.7.
+- What it adds is order among the pets who do get adopted: rank agreement with the real wait is 0.44, against 0.39 for the risk alone (first published run, as the next line).
 - Split in ten groups by expected days, predicted and observed means differ by at most 1.2 days.
 - Two ways of giving each animal its own margin were tried and dropped. A Venn-Abers band, calibrated on half of the rescuers and checked on the other half, is valid but less than one point wide on average, so it says nothing. The disagreement between eight models trained on resampled rescuers is wider (11 points between the 10th and 90th percentile), but the model is no less accurate where they disagree (AUC 0.771 where they agree most, 0.771 where they disagree most, measured with the earlier photo network), so showing it as a per-animal warning would be decoration. `python train/margin.py emb` reruns both.
 
@@ -379,13 +400,13 @@ What it is worth, said plainly:
 
 So the app no longer says a better cover could take "up to N points" off an estimate. The photo picker and Second Look quote this figure as an "at most", capped at the range seen in the listings, and call close scores a tie. The gain per animal is small; it is also free, needs no new photo, and PetFinder.my can check it directly: among listings whose cover is not their best-scoring photo, put that photo first on a random half and compare who is still waiting after 100 days. A gain of 1.7 points needs about 11,000 listings in each half to be seen four times out of five, and a gain of 1 point about 32,000.
 
-## What a boost can buy that shortens the wait
+## What goes with a shorter wait, of the things a boost can buy
 
-A boost should pay for something that gets the animal home sooner. So everything a rescuer or a sponsor can change on a listing was compared inside the same rescuer, with the animal's age, species, mixed breed or not (one yes or no, breed code 307), sex, colour, size, coat and health held fixed (11,210 listings, 1,812 rescuers; `python train/levers.py docs/model/levers.json oof.npy`).
+A boost should pay for something that gets the animal home sooner, and these listings can only show what goes with a shorter wait, not what brings it about. So everything a rescuer or a sponsor can change on a listing was compared inside the same rescuer, with the animal's age, species, mixed breed or not (one yes or no, breed code 307), sex, colour, size, coat and health held fixed (11,210 listings, 1,812 rescuers; `python train/levers.py docs/model/levers.json oof.npy`).
 
 | What can be changed | Chance of waiting 100+ days | Reading |
 |---|---|---|
-| No adoption fee, against a fee | −5.2 points (±1.9) | Shorter wait, but it rests on few rescuers (see below) |
+| No adoption fee, against a fee | −5.2 points (±1.95) | Shorter wait, but it rests on few rescuers (see below) |
 | Vaccinated | +1.9 (±1.6) | No difference seen |
 | Dewormed | +1.7 (±1.5) | No difference seen |
 | Sterilised | +9.7 (±2.5) | Longer wait |
@@ -402,10 +423,10 @@ That is why a sponsor can cover the adoption fee, as a pledge charged only once 
 
 - 16% of listings ask a fee (median RM 100), so this lever exists for one animal in six.
 - Small fees make no clear difference (+2.8 points, ±2.7, for fees up to RM 50 against free); larger ones do (+7.6, ±3.1, for RM 51 to 150).
-- Split into the lower and the higher half of predicted risk, the effect keeps its sign and is no longer clear (−2.3, ±1.6, and −3.8, ±3.0).
-- **It rests on a few dozen rescuers.** Only 361 of the 1,812 rescuers list both free and paid animals, and the regression weighs them like about 122 equal ones. Without the rescuers that carry most of the comparison the estimate shrinks: −4.9 (±2.2) without 5, −2.9 (±2.1) without 10, −1.0 (±2.1) without 20 (who hold 32% of it). Those intervals still include −5.2, so this shows how few rescuers decide the result, not that the effect is absent.
+- Split into the lower and the higher half of predicted risk, the difference keeps its sign and is no longer clear (−2.3, ±1.6, and −3.8, ±3.05).
+- **It rests on a few dozen rescuers.** Only 361 of the 1,812 rescuers list both free and paid animals, and the regression weighs them like about 122 equal ones. Without the rescuers that carry most of the comparison the estimate shrinks: −4.9 (±2.2) without 5, −2.9 (±2.1) without 10, −1.0 (±2.15) without 20 (who hold 32% of it). Those intervals still include −5.2, so this shows how few rescuers decide the result, not that the difference is absent.
 - **Twelve coefficients were tested in this regression**: the table's nine rows that come from it (the cover row is from the cover notebook) plus three "not sure" answers (vaccination, deworming, sterilisation) that the table leaves out. On its own the fee has p = 0.008 (0.007 when the fee is shuffled 2,000 times among each rescuer's listings); with Holm's correction for the twelve, p = 0.09, which no longer passes the usual 5% line. Sterilisation still does (0.002).
-- **It does hold against more controls.** With a yes or no for every primary breed the figure is −5.8 (±1.9), and the same with age bands, state, colour and group size added. Leaving out one rescuer at a time gives a standard error of 2.0, close to the clustered 1.9.
+- **It stays the same with more controls.** With a yes or no for every primary breed the figure is −5.8 (±1.9), and the same with age bands, state, colour and group size added. Leaving out one rescuer at a time gives a standard error of 1.98, close to the clustered 1.95.
 - It is a comparison, not an experiment: a rescuer may waive the fee for animals that would have gone quickly anyway. Sponsored and waived fees are common in shelters elsewhere; what is added here is who gets it (the animals the model ranks as likely to wait) and when the money moves (only after an adoption has held for 14 days). Read the fee result as a lead worth an experiment, not as a measured effect.
 
 ## What other studies found, checked here
@@ -419,13 +440,13 @@ repeated on the PetFinder.my listings, comparing animals of the same rescuer wit
 | Words of restriction ("no kids", "only pet") go with a longer wait ([Nakamura et al. 2019](https://pmc.ncbi.nlm.nih.gov/articles/PMC6680599), 70,733 dogs) | −1.3 points (±4.6) | Not seen here |
 | Words of risk ("protective", "shy") go with a longer wait ([ACM ACI, 38,694 profiles](https://dl.acm.org/doi/full/10.1145/3859975.3859976)) | +2.5 points (±1.7) | Not seen here |
 | Saying who the animal gets along with goes with a shorter wait (same study) | +3.0 points (±2.4) | Not seen here |
-| A listing with no adoption fee waits less ([programmes summarised by Best Friends](https://bestfriends.org/network/resources-tools/reduced-fee-adoptions-why-they-work)) | −4.8 points (±1.9) | Holds here |
-| Black animals wait longer (mixed evidence) | +1.7 points (±0.7) | Holds here, small |
+| A listing with no adoption fee waits less ([programmes summarised by Best Friends](https://bestfriends.org/network/resources-tools/reduced-fee-adoptions-why-they-work)) | −4.8 points (±1.9) | Seen here |
+| Black animals wait longer (mixed evidence) | +1.7 points (±0.7) | Seen here, small |
 
 What it changed in the product. The wording results do not carry over, so the Profile Doctor does not police those words.
 The fee result does (361 rescuers list both free and paid animals), so a boost for a paid listing can offer to cover its adoption fee. The −4.8 here and the −5.2 in the lever table are the same comparison with slightly different things held fixed (this script has no terms for a name, a video, colour or "not sure" answers, and codes size and coat more coarsely); the fragility checks under the lever table apply to both.
 Black animals wait a little longer and the app model already sees it: it predicts 28.0% for them against 28.1% observed, and a
-one-in-five budget reaches 43% of their long-stayers against 44% for the rest. These are comparisons, not experiments: a
+one-in-five budget reaches 43% of their long-stayers against 44% for the rest (scores of the first published run, `docs/model/outside.json`; with folds grouped by linked rescuers, `docs/model/headline.json` gives 28.4% predicted against 28.1% observed, and 42% reached against 45%). These are comparisons, not experiments: a
 rescuer may waive the fee for a different kind of animal.
 
 ## What a gift loses on the way, and how it is asked for
@@ -518,11 +539,11 @@ Photos and long descriptions mostly signal a good rescuer. That is why Profile D
 Each point is argued in the section it links to. Nothing here is new.
 
 - **The data has no dates.** Nothing was tested forward in time. The rescuer's listing count includes listings posted later; a live platform would only know the count up to today ([We attacked our own number](#we-attacked-our-own-number)).
-- **It is weaker on rescuers it never saw.** AUC 0.767 on the locked fifth against 0.779 in cross-validation with folds grouped by linked rescuers, reach 1.55× against 1.88×, and the lock is a check, not a pre-registration ([The app model on rescuers it never saw, and simple baselines](#the-app-model-on-rescuers-it-never-saw-and-simple-baselines)).
+- **It is weaker on rescuers it never saw.** AUC 0.767 on the locked fifth against 0.779 in cross-validation with folds grouped by linked rescuers, reach 1.55× against 1.88×. The locked fifth is a stricter check, not a perfectly untouched one: the photo network had been chosen earlier using all rescuers ([The app model on rescuers it never saw, and simple baselines](#the-app-model-on-rescuers-it-never-saw-and-simple-baselines)).
 - **The within-shelter figures rest on a few shelters.** One shelter supplies 33% of the pairs and five supply 64% ([Model](#model)).
-- **A plain logistic regression is close on the overall AUC** (0.762 against 0.779); the gain of the app model is mostly inside a shelter ([The app model on rescuers it never saw, and simple baselines](#the-app-model-on-rescuers-it-never-saw-and-simple-baselines)).
+- **A plain logistic regression is close.** Its AUC is 0.762 against 0.779 in cross-validation and 0.747 against 0.767 on the locked fifth; the paired gap is clear of zero for the AUC (+0.017 and +0.020) and not for the reach at a 20% budget (+0.11×, −0.04× to +0.25×, and +0.03×, −0.23× to +0.23×) ([The app model on rescuers it never saw, and simple baselines](#the-app-model-on-rescuers-it-never-saw-and-simple-baselines)).
 - **Young animals are under-reached**, and the calibration is off by state ([The app model on rescuers it never saw, and simple baselines](#the-app-model-on-rescuers-it-never-saw-and-simple-baselines), [Where the model is weaker](#where-the-model-is-weaker)).
-- **The fee result is a lead, not an effect.** It rests on a few dozen rescuers and does not pass a correction for the twelve coefficients tested ([What a boost can buy that shortens the wait](#what-a-boost-can-buy-that-shortens-the-wait)).
+- **The fee result is a lead, not an effect.** It rests on a few dozen rescuers and does not pass a correction for the twelve coefficients tested ([What goes with a shorter wait, of the things a boost can buy](#what-goes-with-a-shorter-wait-of-the-things-a-boost-can-buy)).
 - **The cover result is observational.** The gain per animal is small and may be nothing ([The same animal, a different cover](#the-same-animal-a-different-cover)).
 - **Whether page views shorten the wait is not identified** ([Is it the page views or the picture?](#is-it-the-page-views-or-the-picture)).
 - **Wording results from other countries do not carry over** ([What other studies found, checked here](#what-other-studies-found-checked-here)).

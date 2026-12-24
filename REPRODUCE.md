@@ -90,7 +90,11 @@ About 50 seconds on 4 cores. It trains the model that reads the form, the descri
 python train/headline.py emb docs/model/headline.json
 ```
 
-About 6 minutes on 4 cores. It changes no shipped file. It writes the cross-validated and locked figures with their intervals, the baselines, the calibration slopes, the reach by subgroup and the outcome-word probe, which are presented in [ANALYSIS.md](ANALYSIS.md#the-app-model-on-rescuers-it-never-saw-and-simple-baselines). This script fixes LightGBM's seed; the published scripts set none, so its cross-validated figures differ slightly from the published ones, and it reports both. `PUBLISHED_CHECK=0` skips that comparison.
+About 5 to 7 minutes on 4 cores. It changes no shipped file. It writes the cross-validated and locked figures with their intervals, the baselines in cross-validation and on the locked fifth with the paired interval of the app model minus each (`baselines`, `locked_baselines`, `app_minus_onehot_logistic`), the calibration slopes, the reach by subgroup and the outcome-word probe, which are presented in [ANALYSIS.md](ANALYSIS.md#the-app-model-on-rescuers-it-never-saw-and-simple-baselines). This script fixes LightGBM's seed; the published scripts set none, so its cross-validated figures differ slightly from the published ones, and it reports both. `PUBLISHED_CHECK=0` skips that comparison.
+
+The locked fifth of rescuers is the one of `train/audit.py`. It was set aside before the final figures; the photo network had been chosen earlier using all rescuers, so it is a stricter check, not a perfectly untouched one.
+
+The script does not rerun the full offline model. Its `full_model_offline` entry (AUC with its interval, cross-validated and on the locked fifth) is copied from `docs/model/audit.json`, so run `train/audit.py` first if that file has changed ([below](#the-full-offline-model-and-its-audit)).
 
 ## The checks on the app model
 

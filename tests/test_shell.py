@@ -86,12 +86,14 @@ with sync_playwright() as p:
     check('headline: the cross-validated row equals the file, with its intervals',
           rows[2][0] == '5-fold, linked rescuers kept together' and rows[2][1:5] == tested(cv), rows[2])
     check('headline: the locked-rescuers row equals the file, with its intervals',
-          rows[3][0] == 'One rescuer in five locked away, scored once' and rows[3][1:5] == tested(lock), rows[3])
+          rows[3][0] == 'One rescuer in five set aside before the final figures' and rows[3][1:5] == tested(lock), rows[3])
     simpler = head['baselines'][:-1]
     expected = [[b['model'], auc(b['auc']), auc(b['same_shelter_auc']), auc(b['brier']), times(b['reach20_x']),
                  between(b['app_minus_this_auc'], auc) if 'app_minus_this_auc' in b else 'cannot rank'] for b in simpler]
-    check('headline: one row per simpler model with the figures and the gap of the file', rows[5:] == expected, rows[5:])
-    names = ' | '.join(row[0] for row in rows[5:])
+    check('headline: one row per simpler model with the figures and the gap of the file', rows[5:5 + len(expected)] == expected, rows[5:5 + len(expected)])
+    check('headline: the paired comparison with the one-hot logistic regression on the rescuers set aside says which gaps include zero',
+          rows[-1][0] == 'On the rescuers set aside' and 'Clear of zero: AUC' in rows[-1][5] and 'Interval includes zero' in rows[-1][5], rows[-1])
+    names = ' | '.join(row[0] for row in rows[5:5 + len(expected)])
     check('headline: base rate, age alone, rescuer count alone, logistic regression and LightGBM on the form are all there',
           all(word in names for word in ('Base rate', 'Age alone', 'Rescuer listing count alone', 'Logistic regression', 'LightGBM on the 29 form inputs')), names)
     check('headline: sits in its own section before the ladder',

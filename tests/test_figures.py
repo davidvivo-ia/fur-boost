@@ -58,7 +58,8 @@ def js_round(value):
     return int(value // 1 + (1 if value % 1 >= 0.5 else 0))
 
 
-head, meta, impact, within, funnel, ladder, leakage = (load(name) for name in ('headline', 'model_meta', 'impact', 'within', 'funnel', 'ladder', 'leakage'))
+head, meta, impact, within, funnel, ladder, leakage, audit = (load(name) for name in ('headline', 'model_meta', 'impact', 'within', 'funnel', 'ladder', 'leakage', 'audit'))
+FULL = 'full model: slower LightGBM + CatBoost, ranks averaged'
 cv, lock, first = head['cross_validated'], head['locked'], head['published_check']['model_meta_json']
 auc = lambda v: f'{v:.3f}'
 times = lambda v: f'{v:.2f}×'
@@ -208,9 +209,39 @@ with sync_playwright() as p:
     rows, note = rows_of(page, 'headline'), page.text_content('#headline-note')
     tested = lambda r: [between(r['auc'], auc), between(r['same_shelter_auc'], auc), between(r['brier'], auc), between(r['reach20_x'], times)]
     check('headline table: the cross-validated and the locked rows equal headline.json',
-          rows[2][:5] == ['5-fold, linked rescuers kept together'] + tested(cv) and rows[3][:5] == ['One rescuer in five locked away, scored once'] + tested(lock), rows[2:4])
+          rows[2][:5] == ['5-fold, linked rescuers kept together'] + tested(cv) and rows[3][:5] == ['One rescuer in five set aside before the final figures'] + tested(lock), rows[2:4])
     check('headline table: the first published run is not a row of the table; only its note names it',
-          not any(OLD[0] in cell or OLD[2] in cell for row in rows for cell in row) and len(rows) == 5 + len(head['baselines']) - 1, len(rows))
+          not any(OLD[0] in cell or OLD[2] in cell for row in rows for cell in row) and len(rows) == 5 + len(head['baselines']) - 1 + 1 + 3 + 1 + 2, len(rows))
+    # The baselines on the rescuers set aside, and the paired gap to the one-hot logistic regression.
+    signed3 = lambda v: f"{'−' if v < 0 else '+'}{abs(v):.3f}"
+    signed_x = lambda v: f"{'−' if v < 0 else '+'}{abs(v):.2f}×"
+    simple = lambda b: [b['model'], auc(b['auc']), auc(b['same_shelter_auc']), auc(b['brier']), times(b['reach20_x']), between(b['app_minus_this_auc'], auc)]
+    start = 5 + len(head['baselines']) - 1
+    kept = [b for b in head['locked_baselines'] if b['model'].startswith(('Age alone', 'Logistic regression on the 29 form inputs, categories one-hot', 'LightGBM on the 29 form inputs'))]
+    check('headline table: age alone, the one-hot logistic regression and LightGBM on the form are also scored on the rescuers set aside',
+          rows[start] == ['Simpler models on the rescuers set aside (each trained on the other rescuers)'] and len(kept) == 3 and rows[start + 1:start + 4] == [simple(b) for b in kept], rows[start:start + 4])
+    pairs = head['app_minus_onehot_logistic']
+    GAPS = [('auc', 'AUC', signed3), ('same_shelter_auc', 'same-shelter AUC', signed3), ('brier', 'Brier score', signed3), ('reach20_x', 'reach', signed_x)]
+
+    def paired(label, d):
+        clear, unclear = [name for key, name, _ in GAPS if not d[key]['interval_includes_zero']], [name for key, name, _ in GAPS if d[key]['interval_includes_zero']]
+        return [label] + [between(d[key], f) for key, _, f in GAPS] + [(f"Clear of zero: {', '.join(clear)}. " if clear else '') + (f"Interval includes zero: {', '.join(unclear)}." if unclear else '')]
+    check('headline table: the paired gap to the one-hot logistic regression equals headline.json on both tests and says which intervals include zero',
+          rows[start + 4][0].startswith('App model minus the one-hot logistic regression') and rows[start + 5] == paired('On the 5 folds', pairs['cross_validated'])
+          and rows[start + 6] == paired('On the rescuers set aside', pairs['locked']), rows[start + 4:])
+    includes = lambda g: g['ci95'][0] <= 0 <= g['ci95'][1]
+    check('files: interval_includes_zero agrees with every paired interval, and the gap of each test is the app model minus the one-hot row of that test',
+          all(g['interval_includes_zero'] == includes(g) for d in pairs.values() if isinstance(d, dict) for g in d.values())
+          and all(abs(pairs[key][m]['value'] - (test[m]['value'] - next(b for b in head[table] if 'one-hot' in b['model'])[m])) < 1e-12
+                  for key, test, table in (('cross_validated', cv, 'baselines'), ('locked', lock, 'locked_baselines')) for m in ('auc', 'same_shelter_auc', 'brier', 'reach20_x')))
+    said = lambda g, name, f: f"{name} {f(g['value'])} ({f(g['ci95'][0])} to {f(g['ci95'][1])}), {'an interval that includes zero' if g['interval_includes_zero'] else 'an interval clear of zero'}"
+    check('headline note: gives the paired AUC and reach gaps of both tests and says plainly where the interval includes zero',
+          f"the app model minus that regression is {said(pairs['cross_validated']['auc'], 'AUC', signed3)}, and {said(pairs['cross_validated']['reach20_x'], 'reach', signed_x)}, on the 5 folds; "
+          f"on the rescuers set aside it is {said(pairs['locked']['auc'], 'AUC', signed3)}, and {said(pairs['locked']['reach20_x'], 'reach', signed_x)}." in note
+          and 'these data do not show that the app model reaches more long-stayers than the plain regression' in note, note)
+    check('headline note: the lock is described as set aside before the final figures, a stricter check and not an untouched one, and nothing is "scored once"',
+          'set aside before the final figures; the photo network had been chosen earlier using all rescuers, so this is a stricter check, not a perfectly untouched one' in note
+          and 'scored once' not in page.text_content('#about') and not any('scored once' in n for n in head['notes']) and 'scored once' not in ' '.join(head['keys'].values()), note[-300:])
     old = head['cv_rescuer_folds_as_first_published']
     check('headline note: says what the first published run was and why it was replaced, and no longer calls it the cross-validated figure',
           f"The first published run gave AUC {OLD[0]}, same-shelter AUC {OLD[1]} and a reach of {OLD[2]}." in note
@@ -222,6 +253,13 @@ with sync_playwright() as p:
           rows[0][0] == 'Model (every row: first published run)' and rows[1][1:] == result(meta['results']['form only (version 1)'])
           and rows[2][0].startswith('This app, first published run') and rows[2][1:] == result(meta['results']['form + text + cover photo']) == OLD
           and rows[3][1:] == result(ladder['ladder'][-1]), rows[:4])
+    full = head['full_model_offline']
+    span = lambda m: f"{auc(m['value'])} (95% interval {auc(m['ci95'][0])} to {auc(m['ci95'][1])})"
+    check('ladder: the full offline model row carries its interval and its figure on the rescuers set aside, as audit.json has them',
+          rows[3][0].endswith(f". Rerun on a laptop: AUC {span(full['cross_validated']['auc'])}; on the rescuers set aside: {span(full['locked']['auc'])}")
+          and span(full['locked']['auc']) == '0.798 (95% interval 0.771 to 0.823)' and full['locked']['same_lock_as_this_file']
+          and full['cross_validated']['auc'] == {'value': audit['runs']['as published']['rungs'][FULL]['auc'], 'ci95': audit['interval_published']}
+          and full['locked']['auc'] == {'value': audit['runs']['locked rescuers']['rungs'][FULL]['auc'], 'ci95': audit['interval_locked']}, rows[3][0])
     check('ladder note: names the run and points to the headline table with the stricter figures',
           note.startswith('Every number in this table comes from the first published run: 5 folds grouped by rescuer only, with no fixed seed. '
                           f"Tested with linked accounts kept together, this app scores AUC {auc(cv['auc']['value'])}, same-shelter AUC {auc(cv['same_shelter_auc']['value'])} "
