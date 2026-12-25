@@ -77,6 +77,12 @@ with sync_playwright() as p:
     about = page.text_content('#about')
     check('no table or note of the screen says a check "holds" or speaks of "the effect"',
           'Holds here' not in about and ': holds' not in about and 'the effect' not in about and 'holds up' not in about)
+    readings = page.eval_on_selector_all('#levers tr', 'rows => rows.slice(1).map(row => row.cells[3].textContent)')
+    check('levers table: no reading claims a shorter or longer wait outright, each says it goes with it',
+          len(readings) == 10 and all(r == 'No difference seen' or 'wait goes with it' in r for r in readings)
+          and sum('Shorter wait goes with it' in r for r in readings) == 2, readings)
+    check('levers table: the cover row speaks of a better-scoring photo, not a better photo',
+          'A better-scoring photo in the cover slot' in page.text_content('#levers') and 'A better photo in' not in page.text_content('#levers'))
     check('levers note: says the listings can only show what goes with a shorter wait',
           'these listings can only show what goes with a shorter wait' in page.text_content('#levers-note') and 'Neither is proven to cause it' in page.text_content('#levers-note'))
     check('no script error', not page.errors, page.errors)

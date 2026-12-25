@@ -689,6 +689,62 @@ def honest_checks(browser):
     page.context.close()
 
 
+def planted(browser, storage):
+    """Paw Quest reopened with `storage` (key -> value) planted as another page on the address could; console errors are kept with page errors."""
+    page = open_quest(browser)
+    page.on('console', lambda m: page.errors.append(m.text) if m.type == 'error' else None)
+    page.evaluate("data => { for (const [key, value] of Object.entries(data)) localStorage.setItem(key, JSON.stringify(value)); }", storage)
+    page.reload()
+    page.wait_for_selector('#home-kpi .stat', state='attached')
+    page.click('nav button[data-tab=quest]')
+    page.wait_for_selector('#q-days input')
+    return page
+
+
+def planted_checks(browser):
+    """Stored values no version of the app writes: the tab still starts, every control answers, and nothing absurd is shown."""
+    first = open_quest(browser)
+    today, soon, later = days_from_now(first, 0, 3, 5)
+    first.context.close()
+    absurd = r'Invalid|NaN|undefined|Infinity|e\+\d|\d{7,} seconds'
+
+    # A foster offer without its dates, or with dates that are no dates: forgotten, so the Foster button still answers.
+    for what, record in [('without a first day', {'until': '9999-12-31'}), ('whose days are not dates', {'from': 'zzz', 'until': 'zzz'}),
+                         ('that ends before it starts', {'from': later, 'until': soon}), ('beyond the next 12 months', {'from': '2099-01-01', 'until': '2099-01-03'})]:
+        page = planted(browser, {'fb_quest_done': [{'id': 1, 'key': 'foster:x', 'day': today, **record}]})
+        page.fill('#q-foster-from', soon); page.fill('#q-foster-to', later); sign(page, 'foster')
+        human_click(page, '[data-mission=foster]')
+        shown = page.inner_text('#quest')
+        check(f'planted: a foster offer {what} is forgotten, and a new offer is sent', state(page).get('today') == 1 and page.inner_text('#q-foster-note') == ''
+              and 'The shelter has your dates' in page.inner_text('#qmsg') and not re.search(absurd, shown) and not page.errors, f"{page.inner_text('#q-foster-note')} {page.errors}")
+        page.context.close()
+
+    # A share dated in the far future would lock sharing for thousands of years: it is forgotten.
+    page = planted(browser, {'fb_quest_done': [{'id': 1, 'key': 'share:Nobody', 'day': today, 'at': 8.64e15}]})
+    human_click(page, '[data-mission=share]')
+    note = page.inner_text('#q-share-note')
+    check('planted: a share dated in the future does not lock the next one', state(page).get('today') == 1 and note == '' and not re.search(absurd, page.inner_text('#quest')) and not page.errors, f'{note} {page.errors}')
+    page.context.close()
+
+    # Counters that are fractions, minus zero or beyond any real count start at zero; the daily counter never passes the limit.
+    for what, counters, strip in [('fractional or negative-zero', {'today': 2.5, 'pending': 999999.5, 'confirmed': -0.0, 'pool': -0.0, 'pendingActions': 0.5}, ['0', '0', '0 of 5', 'RM 0']),
+                                  ('absurd', {'today': 99, 'pending': 1e7, 'confirmed': 1e308, 'pool': -5, 'pendingActions': 1e21}, ['0', '0', '5 of 5', 'RM 0'])]:
+        page = planted(browser, {'fb_quest': {'day': today, **counters}})
+        shown = page.locator('#q-strip .stat b').all_inner_texts()
+        check(f'planted: {what} counters read as whole numbers inside the limits', shown == strip and page.is_visible('#q-cap') == (strip[2] == '5 of 5')
+              and not re.search(absurd + r'|-0|\.5', page.inner_text('#q-log')) and not page.errors, f'{shown} {page.errors}')
+        page.context.close()
+
+    # Megabytes of stored text: the feed and the sign-up fields show it cut to the lengths the app writes, and escaped.
+    evil = '<img src=x onerror="window.pwned=1">'
+    page = planted(browser, {'fb_quest_feed': [{'id': 1, 'mission': 'share', 'who': evil + 'W' * 200000, 'what': evil + 'T' * 200000, 'gain': 'G' * 200000, 'status': 'confirmed'}],
+                             'fb_quest_contact': {'name': 'N' * 100000, 'contact': 'C' * 100000}})
+    lengths = page.evaluate("[document.querySelector('#q-feed-list').textContent.length, ...['photoday-name', 'foster-name', 'photoday-contact', 'foster-contact'].map(id => document.querySelector('#q-' + id).value.length)]")
+    check('planted: a feed entry and a contact of 100,000 characters and more are cut on load, and escaped', lengths[0] < 700 and lengths[1:] == [40, 40, 80, 80]
+          and page.evaluate("window.pwned === undefined && document.querySelectorAll('#q-feed-list img').length === 0") and 'W' * 20 in page.evaluate(FEED) and not page.errors, f'{lengths} {page.errors}')
+    page.context.close()
+
+
 with sync_playwright() as p:
     chrome = launch(p)
     block('keyboard', keyboard_checks, chrome)
@@ -697,6 +753,7 @@ with sync_playwright() as p:
     block('texts', text_checks, chrome)
     block('taps', tap_checks, chrome)
     block('storage', stored_checks, chrome)
+    block('planted', planted_checks, chrome)
     block('honest', honest_checks, chrome)
     chrome.close()
 

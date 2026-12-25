@@ -15,14 +15,34 @@
 #pf .care { display: flex; flex-wrap: wrap; gap: .6rem; }
 #pf .care label { flex: 1 1 8.5rem; min-height: 44px; }
 
-/* The result card: one save button in the foot, the text to copy at the end of the details. */
+/* The result card: the estimate, the edits to try, the save button, then the text to copy and the detail. */
+#doc-out:focus { outline: none; }
+#doc-out:focus-visible { outline: 3px solid var(--brand-tint); outline-offset: 3px; }
+#edits-title:focus, #photo-tool h3:focus { outline: none; }
+#doc-detail > h3:first-child { margin-top: .2rem; }
+.see-estimate { display: none; }
+@media (max-width: 900px) { .see-estimate:not([hidden]) { display: block; margin: 0 0 .6rem; } #see-estimate { display: inline-flex; align-items: center; min-height: 44px; font-size: 1rem; } }
+
+/* Edits to try: name and stamp, one line on how to read it, the button on the right. */
+.edits { display: grid; gap: .4rem; margin: .4rem 0 .6rem; padding: 0; list-style: none; }
+.edits li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .2rem .8rem; align-items: center; padding: .35rem .7rem; border: 1px solid var(--line); border-radius: 10px; font-size: .95rem; }
+.edits li.seen { border-color: var(--good); }
+.edits .note { grid-column: 1 / -1; margin: 0; font-size: .82rem; line-height: 1.4; }
+.edits .by-hand { grid-column: 2; white-space: nowrap; }
+.edits button { min-height: 44px; white-space: nowrap; }
+.stamp { display: block; width: fit-content; margin: .15rem 0; font-size: .75rem; font-weight: 700; line-height: 1.5; border-radius: 6px; padding: 0 .45rem; background: var(--surface-2); color: var(--ink-2); }
+.seen .stamp { background: var(--good-bg); color: var(--good-ink); }
+#more-edits { margin: 0 0 .6rem; }
+.moved { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem .8rem; margin: .7rem 0 0; padding: .4rem .5rem .4rem .8rem; border-radius: 10px; background: var(--good-bg); color: var(--good-ink); }
+.moved b { font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+.moved button { min-height: 44px; }
 #doc-empty p { margin: .5rem 0 .6rem; font-size: 1.05rem; line-height: 1.45; }
-.gloss { margin: 0 0 .4rem; }
 #copy-text { display: block; margin: .4rem 0 0; line-height: 1.45; resize: vertical; }
 .copy-actions { margin-top: .5rem; }
 #copy-btn, .examples button.small { min-height: 44px; }
 h3 label[for=copy-text] { display: inline; font: inherit; color: inherit; }
 .result-foot .act { width: 100%; }
+@media (min-width: 901px) { #risk-dock.on { right: auto; left: max(1.2rem, 50vw - 34.5rem); } }   /* under the form, clear of the result card */
 #risk-dock > span:only-child { font-size: .95rem; font-weight: 600; text-align: left; }
 
 /* My shelter list: a name opens the animal in the form; the outcome is the rescuer's own record. Every control is 44px tall. */

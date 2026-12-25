@@ -1,3 +1,5 @@
+> This is the text submitted on 17 Dec 2026. [README.md](README.md) and the site carry the current figures.
+
 # Fur Boost: find the pets who will wait longest, and fund the help they need
 
 **Live demo:** https://davidvivo-ia.github.io/fur-boost/  

@@ -58,6 +58,11 @@ pval = lambda v: math.erfc(abs(v['points'] / v['se']) / math.sqrt(2))           
 CMS = CS['long_stay_score']['three_plus']['cover_minus_second']
 BACKBONE_MB = os.path.getsize(f'{REPO}/docs/model/photo_backbone.onnx') / 1e6
 LEAK = list(BOT['pool_leak'].values())
+# Rules only (no behaviour model): the arithmetic of train/botfilter.py without the model's pass rates. Not stored in botfilter.json.
+BOTS, PER_BOT, BOT_CAP, HONEST_ACTIONS = 50, 200, 5, 950 * 2
+assert abs(BOTS * PER_BOT / (BOTS * PER_BOT + HONEST_ACTIONS * (1 - BOT['human_false_pause_rate'])) - LEAK[0]) < 1e-9   # the stored 'no control' row is this scenario
+RULES_CAP = BOTS * BOT_CAP / (BOTS * BOT_CAP + HONEST_ACTIONS)
+RULES_VERIFIED = BOTS * BOT_CAP * 0.1 / (BOTS * BOT_CAP * 0.1 + HONEST_ACTIONS)
 FULL_KEY = 'full model: slower LightGBM + CatBoost, ranks averaged'
 TW_PUB = list(TW['runs'].values())[0]
 AUD_AUC = {k: r['rungs'][FULL_KEY]['auc'] for k, r in AUD['runs'].items()}
@@ -84,7 +89,7 @@ md(f"""
 | Figure, for the app model | Value | 95% interval |
 |---|---|---|
 | AUC in cross-validation: 5 folds grouped by rescuer, linked accounts kept in one fold, {HCV['listings']:,} listings | {HCV['auc']['value']:.3f} | {iv(HCV['auc'])} |
-| AUC on locked rescuers: one rescuer in five set aside and scored once, {HLK['listings']:,} listings | {HLK['auc']['value']:.3f} | {iv(HLK['auc'])} |
+| AUC on locked rescuers: one rescuer in five set aside before the final figures, {HLK['listings']:,} listings | {HLK['auc']['value']:.3f} | {iv(HLK['auc'])} |
 | Long-stayers reached inside a shelter with a 20% budget, as a multiple of random choice ({HCV['shelters_10plus']} shelters with 10 or more listings) | {HCV['reach20_x']['value']:.2f}× | {iv(HCV['reach20_x'], '%.2f')} |
 
 These three figures are stored ones, from `train/headline.py` (`docs/model/headline.json`). That script refits the app model with a fixed seed and keeps rescuer accounts that share a cover photo or a copied description in the same fold; its intervals resample whole rescuers {H['settings']['resamples']:,} times. The model the app ships was trained with no seed set, on folds grouped by rescuer only, and reads AUC {R_APP['auc']:.3f} and {R_APP['reach20']:.2f}× ({WI['interval_95']['reach20'][0]:.2f} to {WI['interval_95']['reach20'][1]:.2f} when whole shelters are resampled, `docs/model/within.json`). On the locked rescuers the reach is {HLK['reach20_x']['value']:.2f}× ({iv(HLK['reach20_x'], '%.2f')}).
@@ -376,7 +381,7 @@ if HAVE_EMB:
 """)
 md("""
 ### The same model on locked rescuers
-Cross-validation was looked at many times while the model was designed. So one rescuer in five, picked by a hash of its id, was set aside; the app model was trained on the other four fifths and scored the locked ones once. The figures are stored (`train/headline.py`), with 95% intervals from resampling whole rescuers.
+Cross-validation was looked at many times while the model was designed. So one rescuer in five, picked by a hash of its id, was set aside; the app model was trained on the other four fifths and scored on the locked ones, which were set aside before the final figures. The figures are stored (`train/headline.py`), with 95% intervals from resampling whole rescuers.
 """)
 code(stored('LOCKED', 'headline', 'the app model in cross-validation and on the locked rescuers, with 95% intervals (script: train/headline.py).',
             HEADLINE_WHY, HEADLINE_HOW, pick=lambda h: {k: h[k] for k in ('cross_validated', 'locked')}) + """
@@ -390,7 +395,7 @@ display(pd.DataFrame([(n, lk_fmt(cvr[k], f), lk_fmt(lkr[k], f)) for n, k, f in L
                         ('Listings scored', '%d' % cvr['listings'], '%d' % lkr['listings']), ('Rescuers', '%d' % cvr['rescuers'], '%d' % lkr['rescuers']),
                         ('Shelters with 10 or more listings', '%d' % cvr['shelters_10plus'], '%d' % lkr['shelters_10plus']),
                         ('Share that waited 100+ days', '%.1f%%' % (100 * cvr['long_stay_rate']), '%.1f%%' % (100 * lkr['long_stay_rate']))],
-                     columns=['Stored figure (95% interval)', 'Cross-validation, 5 folds grouped by rescuer (linked accounts together)', 'Locked rescuers, scored once']).set_index('Stored figure (95% interval)'))
+                     columns=['Stored figure (95% interval)', 'Cross-validation, 5 folds grouped by rescuer (linked accounts together)', 'Locked rescuers, set aside before the final figures']).set_index('Stored figure (95% interval)'))
 display(Markdown(f'''**Reading these stored figures.**
 - **The model is weaker on the locked rescuers.** AUC {lkr['auc']['value']:.3f} against {cvr['auc']['value']:.3f} in cross-validation, and the reach with a 20% budget is {lkr['reach20_x']['value']:.2f}× against {cvr['reach20_x']['value']:.2f}×. The intervals overlap, so the size of the drop is not settled, but every locked figure is the lower one.
 - **The same-shelter figure is uncertain.** It is {lkr['same_shelter_auc']['value']:.3f} with an interval from {lkr['same_shelter_auc']['ci95'][0]:.3f} to {lkr['same_shelter_auc']['ci95'][1]:.3f}: only {lkr['shelters_10plus']} locked shelters have 10 or more listings ({lkr['listings_in_shelters_10plus']:,} listings), against {cvr['shelters_10plus']} in cross-validation.
@@ -509,20 +514,20 @@ WHAT = {'as published': 'As published: 5 folds grouped by rescuer',
         'linked rescuers': f"Rescuers who share a cover photo or a copied description are kept together ({lk['rescuers_linked']} rescuers, {lk['listings_linked']:,} listings)",
         'nothing on rescuer': 'The model is told nothing about the rescuer: no listing count, no shelter profile',
         'photos shuffled': 'Control: every listing gets the photos of another, random listing',
-        'locked rescuers': f"One rescuer in five, picked by a hash of its id and set aside ({ho['listings']:,} listings), scored once"}
+        'locked rescuers': f"One rescuer in five, picked by a hash of its id and set aside before the final figures ({ho['listings']:,} listings)"}
 display(pd.DataFrame([(WHAT[k], round(full(k)['auc'], 3), round(full(k)['within_auc'], 3)) for k in WHAT], columns=['What was changed', 'AUC', 'Same-shelter AUC']).set_index('What was changed'))
 pub, (a0, a1), (b0, b1) = full('as published'), AUDIT['interval_published'], AUDIT['interval_locked']
 no_photo = AUDIT['runs']['as published']['rungs']['+ description text']['auc']
 display(Markdown(f'''**Reading these stored figures.**
 - **Margin of error.** Resampling whole rescuers 1,000 times puts the published AUC between {a0:.3f} and {a1:.3f}. On the locked rescuers it is between {b0:.3f} and {b1:.3f}. The locked fifth was chosen by a hash, not by us, but it was set aside after the model had been designed, so it is a check and not a pre-registration.
 - **Linked rescuers.** Keeping them on the same side of every split costs {pub['auc'] - full('linked rescuers')['auc']:.3f}.
-- **The photo gain is real.** With shuffled photos the score falls back to {full('photos shuffled')['auc']:.3f}, the level of the model with no photos at all ({no_photo:.3f}).
+- **The gain comes from the photos.** With shuffled photos the score falls back to {full('photos shuffled')['auc']:.3f}, the level of the model with no photos at all ({no_photo:.3f}).
 - **What the rescuer is worth.** Knowing nothing about the rescuer costs {pub['auc'] - full('nothing on rescuer')['auc']:.3f}. The listing count is taken over the whole table, so for an early listing it includes animals posted later; a live platform would only know the count up to today.'''))
 """)
 code("""
 # STORED: chart of the AUDIT figures held in the cell above (script: train/audit.py), the full model's AUC in each of the five reruns
 AUD_NAMES = {'as published': 'As published', 'linked rescuers': 'Linked rescuers kept together', 'nothing on rescuer': 'Nothing known about the rescuer',
-             'locked rescuers': 'Locked rescuers, scored once', 'photos shuffled': 'Control: photos shuffled'}
+             'locked rescuers': 'Locked rescuers, set aside before the final figures', 'photos shuffled': 'Control: photos shuffled'}
 AUD_IV = {'as published': AUDIT['interval_published'], 'locked rescuers': AUDIT['interval_locked']}
 fig, ax = plt.subplots(figsize=(7.5, 3.4))
 for i, k in enumerate(AUD_NAMES):
@@ -711,7 +716,7 @@ lev = pd.DataFrame([(TERMS.get(k, k), v['points'], v['se']) for k, v in LV['leve
                    columns=['What can be changed', 'Chance of waiting 100+ days (points)', 'Standard error'])
 lev['p, this test alone'] = 2 * norm.sf(abs(lev.iloc[:, 1] / lev.iloc[:, 2]))            # two-sided, normal approximation: the script's own p before correction
 lev['p, Holm over all %d terms' % RB['levers_tested']] = [RB['holm'][k] for k in lev.index]   # written by levers.py
-lev['Reading, after correction'] = np.where(lev.iloc[:, 4] >= 0.05, 'No difference established', np.where(lev.iloc[:, 1] < 0, 'Shorter wait', 'Longer wait'))
+lev['Reading, after correction'] = np.where(lev.iloc[:, 4] >= 0.05, 'No difference established', np.where(lev.iloc[:, 1] < 0, 'Goes with a shorter wait', 'Goes with a longer wait'))
 display(lev.round({lev.columns[1]: 1, lev.columns[2]: 1, lev.columns[3]: 3, lev.columns[4]: 3}).set_index('What can be changed'))
 free, ster = lev.loc['free'], lev.loc['steril']; top10 = RB['without_most_informative_rescuers']['10']; mc = list(RB['more_controls'].values())[0]
 display(Markdown(f'''**Reading this** ({LV['listings']:,} listings of {LV['rescuers']:,} rescuers with two or more listings; {RB['levers_tested']} terms tested).
@@ -740,7 +745,7 @@ fig.suptitle('Inside the same rescuer, only a waived fee has its whole interval 
 """)
 md("""
 ## 12. A free adoption, and its limits
-Section 11 is why a sponsor in the app can cover the adoption fee of a paid listing, as a pledge charged only on the day the animal is adopted. The same run says how far that goes.
+Section 11 is why a sponsor in the app can cover the adoption fee of a paid listing, as a pledge charged only once the adoption has held for 14 days. The same run says how far that goes.
 """)
 code("""
 # LIVE: the fee comparison by size of fee and by half of predicted risk, from the levers.json of section 11
@@ -868,14 +873,16 @@ md("""
 # Part 5. Cost per 1,000 users
 """)
 md("""
-## 15. Paw Quest bot filter: a stress test, including where it fails
-Community rewards and a sponsor's matching pool attract scripts. No public click logs exist for PetFinder.my, so we do **not** claim real-world accuracy. We simulate honest and scripted sessions from stated assumptions, train a small logistic model on three bot families, and test it on two families it never saw. The same weights run in the browser.
+## 15. Paw Quest: a stress test of the behaviour model the app no longer uses, and what the rules alone do
+Community rewards and a sponsor's matching pool attract scripts. No public click logs exist for PetFinder.my, so we do **not** claim real-world accuracy. We simulate honest and scripted sessions from stated assumptions, train a small logistic model on three bot families, and test it on two families it never saw. The app shipped this model once and has since removed it; the reading below says why.
 """)
-hidden('`train/botfilter.py`: simulates honest and scripted sessions, trains the small behaviour model on three bot families, tests it on two it never saw, and prints where it fails.')
+hidden('`train/botfilter.py`: simulates honest and scripted sessions, trains the small behaviour model (since removed from the app) on three bot families, tests it on two it never saw, and prints where it fails.')
 code(script('botfilter.py', "main('botfilter.json')", 'runs the bot-filter simulation of train/botfilter.py (seed 7) and prints its results; a simulation, not a measurement'), hide=True)
 md("""
-**Reading this.** The behaviour check stops cheap scripts and almost never pauses an honest user, but a careful attacker passes it. So the money is protected by design rather than by detection alone: a cap of 5 counted actions per device per day, and the matching pool pays only for **verified** actions (a friend opened the shared link, or the shelter confirmed the volunteer). In the scenario above these layers cut the share of the pool reaching bots from {A}% to {B}. Thresholds must be recalibrated on real, labelled logs before launch.
-""".replace('{A}', '%.0f' % (100 * LEAK[0])).replace('{B}', 'under 1%' if LEAK[-1] < 0.01 else '%.0f%%' % (100 * LEAK[-1])))
+**Reading this.** The behaviour model was removed from the app. It missed careful scripts: it caught almost none of the two families it had not seen. It could also pause an honest user whose taps land in the centre of a button; this simulation does not measure that (its honest sessions are paused {P}% of the time), so it is a reason of design, not a figure. The app now protects the money with rules only: a timing check on presses, a cap of 5 counted actions per device per day, and a matching pool that pays only for actions the shelter has confirmed.
+
+What the rules alone do, in the scenario of the script: the stored file gives {A}% of the pool reaching bots with no control, and its other rows all include the removed model (down to {F}). The rules-only figures below are not in `docs/model/botfilter.json`; they are the same arithmetic as `train/botfilter.py` with the model's pass rates taken out, worked out when this notebook was generated: 50 bots and 950 honest users doing 2 actions a day (1,900 honest actions). With the cap, 50 × 5 = 250 bot actions, so 250 / (250 + 1,900) = {C}% of the pool. With the cap and confirmation, where the script assumes 90% of fake actions fail, 25 / (25 + 1,900) = {V}%. The timing check is left out of this arithmetic, so it rests on the cap and the confirmation alone. A simulation from stated assumptions, not a measurement.
+""".replace('{P}', '%.2f' % (100 * BOT['human_false_pause_rate'])).replace('{A}', '%.0f' % (100 * LEAK[0])).replace('{F}', '%.1f%%' % (100 * LEAK[-1])).replace('{C}', '%.1f' % (100 * RULES_CAP)).replace('{V}', '%.1f' % (100 * RULES_VERIFIED)))
 md("""
 ## 16. Funds raised per 1,000 monthly users
 Fur Boost has no users yet, so this is a simulation over stated ranges, not a measurement. Donor conversion comes from the M+R Benchmarks study (1.6% of nonprofit website visitors donate); gift sizes are the app's three buttons; the payment fee is RM 1 per FPX transfer; a sponsor's matching pool pays RM 2 per verified action, capped at RM 300. The targeting gain is the one measured in section 14: the app model's if section 4 ran, the form-only model's otherwise.
@@ -920,11 +927,11 @@ md(f"""
 ## Summary
 The figures in this summary are those of the repository's own run (`docs/model/*.json`); the cells above print this run's.
 
-- **Who will wait.** Long-stay risk with folds grouped by rescuer: AUC {R_FORM['auc']:.2f} from the form alone, {R_APP['auc']:.2f} for the app model that also reads the description and the cover photo, {FULL['auc']:.2f} for the full offline model that reads every photo. Inside one shelter, which is the ranking a shelter uses: {R_FORM['within_auc']:.2f}, {R_APP['within_auc']:.2f} and {FULL['within_auc']:.2f}. A one-hot logistic regression on the form is about {next(b for b in H['baselines'] if 'one-hot' in b['model'])['app_minus_this_auc']['value']:.2f} AUC behind the app model. On locked rescuers the app model's AUC is {HLK['auc']['value']:.3f} ({iv(HLK['auc'])}), against {HCV['auc']['value']:.3f} ({iv(HCV['auc'])}) in cross-validation. Long-stayers that are under 3 months old, cats or not of mixed breed are under-reached.
+- **Who will wait.** The app model, cross-validated with linked rescuers kept in one fold: AUC {HCV['auc']['value']:.3f} ({iv(HCV['auc'])}); inside one shelter, which is the ranking a shelter uses, {HCV['same_shelter_auc']['value']:.2f} (on rescuers set aside {HLK['same_shelter_auc']['value']:.2f}). In the first published run, with folds grouped by rescuer account only and no fixed seed: AUC {R_FORM['auc']:.2f} from the form alone, {R_APP['auc']:.2f} for the app model that also reads the description and the cover photo, {FULL['auc']:.2f} for the full offline model that reads every photo; inside one shelter {R_FORM['within_auc']:.2f}, {R_APP['within_auc']:.2f} and {FULL['within_auc']:.2f}. A one-hot logistic regression on the form is about {next(b for b in H['baselines'] if 'one-hot' in b['model'])['app_minus_this_auc']['value']:.2f} AUC behind the app model. On locked rescuers the app model's AUC is {HLK['auc']['value']:.3f} ({iv(HLK['auc'])}), against {HCV['auc']['value']:.3f} ({iv(HCV['auc'])}) in cross-validation. Long-stayers that are under 3 months old, cats or not of mixed breed are under-reached.
 - **Attacks on our own number.** Rerun with linked rescuers kept together, with nothing about the rescuer, and on a locked fifth of rescuers, the full model's AUC is {AUD_AUC['linked rescuers']:.3f}, {AUD_AUC['nothing on rescuer']:.3f} and {AUD_AUC['locked rescuers']:.3f}, against {AUD_AUC['as published']:.3f} as published. With every listing given another listing's photos, a control, it falls to {AUD_AUC['photos shuffled']:.3f}. Resampling rescuers puts the published figure between {AUD['interval_published'][0]:.3f} and {AUD['interval_published'][1]:.3f}. These figures are stored, not recomputed here. Two text leaks were closed. Whether the photo network reads words written on the photos is tested in the companion notebook [every photo, six image networks]({KAGGLE_VIEWS}), not here.
 - **What is worth paying for.** The look of the photo predicts the wait, and the noisy real page-view score adds nothing beyond it; the two cannot be separated here. The cover's score predicts better than the second photo's (cover minus second p = {pval(CMS):.3f}); the gap stays when the score is fitted on second or third photos and the three slots measure the animal equally well, so it is not a measurement artefact, but it is still a comparison. Of nine other things that can be changed, only a free adoption goes with a shorter wait; it rests on few rescuers, and after Holm's correction for the {LVJ['fee']['robustness']['levers_tested']} terms tested its p is {LVJ['fee']['robustness']['p_holm']:.2f}: a lead, not an established effect. Vaccination and deworming show no difference in the wait.
-- **Where the money lands.** With a 20% budget inside a shelter, the app model reaches {R_APP['reach20']:.2f}× more long-stayers than random choice ({R_FORM['reach20']:.2f}× from the form alone) and the full model {FULL['reach20']:.2f}×.
-- **Cost.** Everything runs in the browser at zero running cost. The bot filter's failures are reported, and funds per 1,000 users come with a range.
+- **Where the money lands.** With a 20% budget inside a shelter, the app model reaches {HCV['reach20_x']['value']:.2f}× as many long-stayers as random choice in cross-validation ({iv(HCV['reach20_x'], '%.2f')}) and {HLK['reach20_x']['value']:.2f}× on rescuers set aside ({iv(HLK['reach20_x'], '%.2f')}). In the first published run it was {R_APP['reach20']:.2f}× ({R_FORM['reach20']:.2f}× from the form alone) and the full model {FULL['reach20']:.2f}×.
+- **Cost.** Everything runs in the browser at zero running cost. The removed behaviour model's failures are reported, the rules-only figures are worked out in section 15, and funds per 1,000 users come with a range.
 - All of parts 2 and 3 are comparisons on existing listings, not experiments. The one PetFinder.my can run is in section 10: put the best-scoring photo first on a random half.
 """)
 md("""

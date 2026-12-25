@@ -536,7 +536,7 @@ async def regressions(browser, width, height, mobile):
     if not mobile:
         await page.click('#examples button >> nth=0'); await page.evaluate('window.scrollTo(0, 0)')
         fits = await page.evaluate("(() => { const card = document.querySelector('#doc-out'); return card.scrollHeight <= card.clientHeight + 1; })()")
-        check('desktop: the result card shows both buttons without a scroll of its own', fits and await page.evaluate(in_view, '#save-listing'))
+        check('desktop: the result card shows the edits to try without a scroll of its own', fits and await page.evaluate(in_view, '#edits-title') and await page.evaluate(in_view, '#doc-out .edits li'))
 
     # Cover photo picker: what it leaves out is said, an unreadable file clears the cover, and two scores are told apart.
     if PHOTOS and not mobile:

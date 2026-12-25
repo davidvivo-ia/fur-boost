@@ -41,20 +41,22 @@ const CONSENT = {next: 'move it to the next animal on the list', fund: "give it 
 // Limits on what is read back from storage. Another page on the same address can write there, so a stored value is
 // used only inside these limits: a sum never overflows, a date is always a date and no text is longer than the app writes.
 const MAX_AMOUNT = 1000000;      // RM
-const MAX_TIME = 8.64e15;        // the last millisecond a Date can hold
+const AHEAD_DAYS = 365;          // a stored time may lie this far past the demo date, and no further
 const MAX_CLOCK = 3650;          // simulated days
 const TEXT_MAX = 160;            // characters of a stored method or reason
 const NAME_MAX = 40;             // characters of a stored name or receipt number
 const isMoney = value => Number.isFinite(value) && value > 0 && value <= MAX_AMOUNT;
-const isTime = value => Number.isFinite(value) && value >= 0 && value <= MAX_TIME;
+const isTime = value => Number.isFinite(value) && value >= 0 && value <= now() + AHEAD_DAYS * DAY;
 const clip = (text, max = TEXT_MAX) => (text.length > max ? `${text.slice(0, max)}…` : text);
 
-/** A part of a care gift: where that money is now, and whether it was spent there. A gift's lots always add up to the gift. */
-const isLot = lot => isRecord(lot) && isText(lot.pet) && isMoney(lot.amount);
+/** Money that went to one of the demo's animals or to the care fund. */
+const isMove = move => isRecord(move) && (NAMES.includes(move.pet) || move.pet === CARE_FUND) && isMoney(move.amount);
+/** A part of a care gift: where that money is now, since when, and whether it was spent there. A gift's lots always add up to the gift. */
+const isLot = lot => isMove(lot) && isTime(lot.t);
 const isOutcome = o => isRecord(o) && isText(o.outcome) && isTime(o.t);
 /** A row carries money, except an `event` row: a dated record of something staff did that moved no money. */
 const isLedgerRow = row => isRecord(row) && isText(row.id) && isText(row.pet) && isText(row.method) && (isMoney(row.amount) || (row.amount === 0 && row.event === true))
-  && (row.t === undefined || isTime(row.t));
+  && (row.t === undefined || isTime(row.t)) && (row.lots === undefined || (Array.isArray(row.lots) && row.lots.every(isLot)));
 
 /**
  * What one recorded outcome changed, kept so it can be put back: every ledger row it touched (by position) with its
@@ -63,15 +65,14 @@ const isLedgerRow = row => isRecord(row) && isText(row.id) && isText(row.pet) &&
 const isUndo = u => isRecord(u) && NAMES.includes(u.pet) && Object.hasOwn(OUTCOMES, u.outcome) && isTime(u.t) && (u.prev === null || isOutcome(u.prev))
   && [u.funded, u.pledged].every(amount => amount === 0 || isMoney(amount)) && isRecord(u.rows)
   && Object.entries(u.rows).every(([i, was]) => /^\d+$/.test(i) && isRecord(was) && (isText(was.status) || (Array.isArray(was.lots) && was.lots.every(isLot))))
-  && Array.isArray(u.moves) && u.moves.every(isLot) && Array.isArray(u.added) && u.added.every(Number.isInteger);
+  && Array.isArray(u.moves) && u.moves.every(isMove) && Array.isArray(u.added) && u.added.every(Number.isInteger);
 
 /** A stored name -> amount record, without the entries that are not one of the demo's animals with an amount inside the limits. */
 const amountsOf = key => Object.fromEntries(Object.entries(store.get(key, {}, isRecord)).filter(([name, amount]) => NAMES.includes(name) && isMoney(amount)));
 
 /** A ledger row with its texts cut to the lengths the app itself writes. */
 function clipped(row) {
-  const lots = Array.isArray(row.lots) && row.lots.every(isLot) ? {lots: row.lots.map(lot => ({...lot, pet: clip(lot.pet, NAME_MAX)}))} : {};
-  return {...row, id: clip(row.id, NAME_MAX), pet: clip(row.pet, NAME_MAX), method: clip(row.method), why: isText(row.why) ? clip(row.why) : undefined, ...lots};
+  return {...row, id: clip(row.id, NAME_MAX), pet: clip(row.pet, NAME_MAX), method: clip(row.method), why: isText(row.why) ? clip(row.why) : undefined};
 }
 
 /** What this screen keeps in the browser, each read with a shape check so an old, damaged or planted value cannot break the page. */

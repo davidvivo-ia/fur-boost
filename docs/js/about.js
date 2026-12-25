@@ -315,8 +315,8 @@ function renderCover(c, baseRate) {
 /** Everything a rescuer or a sponsor can change on a listing, compared inside the same rescuer (train/levers.py), plus the cover slot. */
 function renderLevers(l, c) {
   const signed = e => `${e.points < 0 ? '−' : '+'}${Math.abs(e.points).toFixed(1)} points (±${oneDecimal(e.se)})`;
-  const verdict = e => Math.abs(e.points) <= 2 * e.se ? 'No difference seen' : e.points < 0 ? 'Shorter wait' : 'Longer wait';
-  const fragile = (e, text) => e === l.levers.free && text === 'Shorter wait' ? 'Shorter wait, but it rests on few rescuers (see the check below)' : text;
+  const verdict = e => Math.abs(e.points) <= 2 * e.se ? 'No difference seen' : e.points < 0 ? 'Shorter wait goes with it' : 'Longer wait goes with it';
+  const fragile = (e, text) => e === l.levers.free && text === 'Shorter wait goes with it' ? 'Shorter wait goes with it, but it rests on few rescuers (see the check below)' : text;
   const v = l.levers, swap = c.long_stay_score.three_plus.cover_minus_second;
   const rows = [
     ['No adoption fee', v.free, 'against a listing that asks a fee'], ['Vaccinated', v.vacc, 'against not vaccinated'], ['Dewormed', v.deworm, 'against not dewormed'],
@@ -325,7 +325,7 @@ function renderLevers(l, c) {
   ];
   $('#levers').innerHTML = '<tr><th scope="col">What can be changed</th><th scope="col">Compared</th><th scope="col">Chance of waiting 100+ days</th><th scope="col">Reading</th></tr>' +
     rows.map(([name, e, how]) => `<tr><td>${name}</td><td>${how}</td><td>${signed(e)}</td><td>${fragile(e, verdict(e))}</td></tr>`).join('') +
-    `<tr><td>A better photo in the cover slot</td><td>per standard deviation, against the same photo in second place</td><td>${signed({points: -swap.points, se: swap.se})}</td><td>Shorter wait</td></tr>`;
+    `<tr><td>A better-scoring photo in the cover slot</td><td>per standard deviation, against the same photo in second place</td><td>${signed({points: -swap.points, se: swap.se})}</td><td>Shorter wait goes with it</td></tr>`;
   const f = l.fee, halves = Object.values(f.halves), band = f.paid_bands_vs_free;
   $('#levers-note').textContent = `A boost should pay for what gets an animal home sooner, and these listings can only show what goes with a shorter wait. So everything a rescuer or a sponsor can change was compared inside the same rescuer, with the animal's age, species, mixed breed or not, sex, colour, size, coat and health held fixed ` +
     `(${l.listings.toLocaleString('en-US')} listings, ${l.rescuers.toLocaleString('en-US')} rescuers). Two things go with a shorter wait: the score of the photo that leads, and the adoption being free. Neither is proven to cause it. Vaccination, deworming, a name, a video and a longer text show nothing. ` +

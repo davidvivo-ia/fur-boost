@@ -540,6 +540,35 @@ def planted_storage(browser):
     tab.close()
 
 
+def planted_shapes(browser):
+    """Stored rows and dates of a shape the app never writes: the row or the outcome is ignored, and every part of the tab still shows."""
+    recent = int(time.time() * 1000) - DAY_MS
+    gift = {'id': 'FB-T1', 'pet': 'Coco', 'amount': 20, 'method': 'Card', 't': recent}
+    lot = {'pet': 'Coco', 'amount': 20, 't': recent}
+    absurd = r'null|undefined|NaN|Invalid|∞|275760| on \.| on $'
+    for what, lots in [('true', True), ('a record', {}), ('a text', 'x'), ('a list with null', [None]), ('a lot for an unknown animal', [{**lot, 'pet': '<b>Nobody</b>'}]),
+                       ('a lot without a time', [{'pet': 'Coco', 'amount': 20}]), ('a lot dated at the end of the calendar', [{**lot, 'spent': True, 't': 8.64e15}])]:
+        console = []
+        context = browser.new_context(viewport={'width': 1366, 'height': 768})
+        context.on('console', lambda m: console.append(m.text) if m.type == 'error' else None)
+        tab = Tab(browser, staff=True, context=context, init_script=plant({'fb_ledger': [gift, {**gift, 'id': 'FB-T2', 'amount': 5, 'lots': lots}], 'fb_fund': {'Coco': 20}}))
+        around = tab.js("({hero: document.querySelector('#home-meet h3')?.textContent || '', second: document.querySelectorAll('#second [data-second]').length, failed: document.querySelectorAll('.screen-error').length})")
+        shown = tab.text('#sponsor')
+        check(f'planted: a ledger row whose lots are {what} is ignored, and the tab, the Overview preview and the Paw Quest animals still show', tab.page.locator('#sp-list .pet').count() == 8
+              and 'Coco' in around['hero'] and around['second'] > 0 and not around['failed'] and tab.page.locator('#sp-ledger tr').count() == 2 and tab.raised() == 20
+              and not re.search(absurd, shown, re.M) and not tab.errors and not console, json.dumps(around) + ' ' + '; '.join(tab.errors + console)[:200])
+        tab.close()
+
+    # An adoption dated at the end of the calendar, or more than a year past the demo date, is no adoption; one inside the year is.
+    for what, t, kept in [('at the end of the calendar', 8.64e15, False), ('two years from now', recent + 730 * DAY_MS, False), ('yesterday', recent, True)]:
+        tab = Tab(browser, staff=True, init_script=plant({'fb_outcome': {'Coco': {'outcome': 'adopted', 't': t}}, 'fb_home': ['Coco']}))
+        shown = tab.text('#sponsor')
+        check(f'planted: an adoption dated {what} is {"shown with its return window" if kept else "ignored"}, and no date is absurd or empty',
+              ('Coco was adopted on' in shown and re.search(r'The return window closes on \d+ \w+ 20\d\d', shown) is not None) == kept
+              and not re.search(absurd, shown, re.M) and not tab.errors, shown[-400:])
+        tab.close()
+
+
 def two_tabs(browser):
     """The same visitor in two tabs: a control drawn before the other tab moved on must read storage again and change nothing that is settled."""
     a = Tab(browser, staff=True)
@@ -791,7 +820,7 @@ def main():
     with sync_playwright() as p:
         browser = launch(p)
         for scenario in [staff_view, consent_scenario_adopted, consent_scenario_cascade, pledges_and_failed_charge, keyboard_pledge, errors_and_failed_save, share_and_reset,
-                         planted_storage, two_tabs, twelve_months, failed_charge_then_return, correction_without_a_charge, spending, narrow]:
+                         planted_storage, planted_shapes, two_tabs, twelve_months, failed_charge_then_return, correction_without_a_charge, spending, narrow]:
             try:
                 scenario(browser)
             except Exception as e:   # a broken step fails its scenario and the others still run

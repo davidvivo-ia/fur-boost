@@ -171,6 +171,21 @@ button.small { min-height: 36px; padding: .3rem .8rem; font-size: .9rem; border-
 .steps li { counter-increment: s; position: relative; padding: .2rem 0 0 2.9rem; color: var(--ink-2); font-size: .95rem; }
 .steps li::before { content: counter(s); position: absolute; left: 0; top: 0; width: 2.1rem; height: 2.1rem; border-radius: 50%; background: var(--brand); color: #fff; font-weight: 800; display: grid; place-items: center; }
 .steps b { display: block; color: var(--ink); }
+/* The guided path of the Overview: three numbered buttons, each with one line under it. Beside the preview card it sits under the headline; on a phone it follows the card. */
+.guide { border-top: 1px solid var(--line); padding-top: .9rem; }
+.guide h3 { margin: 0 0 .6rem; font-size: 1rem; }
+.guide ol { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.3fr); gap: .6rem; margin: 0; padding: 0; list-style: none; }
+.guide li { display: flex; flex-direction: column; gap: .35rem; color: var(--ink-2); font-size: .82rem; line-height: 1.35; }
+.guide li button { justify-content: flex-start; gap: .45rem; padding: .4rem .6rem; font-size: .88rem; line-height: 1.2; text-align: left; }
+.guide .n { display: grid; place-items: center; flex: none; width: 1.5rem; height: 1.5rem; border-radius: 50%; background: var(--brand-tint); color: var(--on-tint); font-size: .85rem; font-weight: 800; }
+.guide .act .n { background: #fff; color: var(--brand-dark); }
+.hero .guide .note { margin: .7rem 0 0; font-size: .82rem; }
+@media (min-width: 901px) {
+  .hero { grid-template-rows: 1fr auto auto 1fr; row-gap: 1.2rem; }   /* headline and steps centred as one group beside the card */
+  .hero > :first-child { grid-area: 2 / 1; } .hero > .preview { grid-area: 1 / 2 / 5 / 3; } .hero > .guide { grid-area: 3 / 1; }
+}
+.next-step { margin: .9rem 0 .3rem; }
+@media (max-width: 640px) { .guide ol { grid-template-columns: 1fr; } .guide li { flex-direction: row; align-items: center; gap: .7rem; } .guide li button { flex: none; width: 12.5rem; } .next-step button { width: 100%; justify-content: center; } }
 
 /* Forms */
 form { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: .7rem 1rem; }
@@ -180,6 +195,7 @@ label { display: flex; flex-direction: column; gap: .2rem; font-size: .85rem; fo
 label b { color: var(--ink); }
 input, select, textarea { font: inherit; font-weight: 400; color: var(--ink); padding: .5rem .6rem; border: 1px solid var(--field-line); border-radius: 9px; background: var(--field); min-width: 0; width: 100%; min-height: 44px; }
 ::placeholder { color: var(--ink-2); opacity: 1; }
+@media (max-width: 640px) { input, select, textarea { font-size: max(16px, 1em); } }   /* under 16 px iPhone Safari zooms in on every focus */
 input:hover, select:hover, textarea:hover { border-color: var(--ink-2); }
 input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3px solid var(--brand-tint); border-color: var(--brand-ink); outline-offset: 0; }
 /* Sliders, checkboxes and radio buttons are drawn here, so they look the same in both themes: an empty box is empty, a rail is a rail. */
@@ -204,10 +220,10 @@ label:has(input[type=checkbox]:checked) { border-color: var(--brand-ink); backgr
 
 /* Profile Doctor: form left, live result right */
 .doctor { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(19rem, 1fr); gap: 1.25rem; align-items: start; }
-/* The result card stays beside the form. Its details scroll inside it; the two buttons sit in a foot that is always in view. */
-#doc-out { position: sticky; top: 7.2rem; margin: 0; max-height: calc(100vh - 8.4rem); display: flex; flex-direction: column; padding: 0; overflow: hidden; }
-.result-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 1.1rem 1.25rem .6rem; }
-.result-foot { flex: none; padding: .7rem 1.25rem .9rem; border-top: 1px solid var(--line); background: var(--surface); }
+/* The result card flows with the page, with no scroll box of its own: the estimate and the edits first, then the save button, then the detail. */
+#doc-out { margin: 0; padding: 0; }
+.result-body { padding: 1.1rem 1.25rem .6rem; }
+.result-foot { padding: .7rem 1.25rem .9rem; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 .result-foot .actions { margin-top: 0; } .result-foot .note { margin: .5rem 0 0; } .result-foot .note:empty { margin: 0; }
 #doc-out:not(:has(.result-body)) { padding: 1.1rem 1.25rem; }
 .result-head { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
@@ -331,8 +347,6 @@ main:focus { outline: none; }   /* the target of "Skip to content" */
 
 @media (max-width: 900px) {
   .hero, .doctor { grid-template-columns: 1fr; }
-  #doc-out { position: static; max-height: none; display: block; overflow: visible; }
-  .result-body { overflow: visible; }
   .split { grid-template-columns: 1fr; gap: .6rem; } .split > :last-child { order: -1; }   /* words first, then the chart */
   .tagline { display: none; }
 }

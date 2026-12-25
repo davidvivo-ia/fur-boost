@@ -24,7 +24,7 @@ KCARD = """<body style="margin:0;width:1120px;height:560px;background:#faf6f1;fo
 <svg width="92" height="92" viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="#c2410c"/><g fill="#fff"><ellipse cx="10" cy="13" rx="2.6" ry="3.3"/><ellipse cx="16" cy="10.5" rx="2.6" ry="3.3"/><ellipse cx="22" cy="13" rx="2.6" ry="3.3"/><path d="M16 15.5c-3.6 0-6.6 3.2-6.6 6 0 1.9 1.5 2.9 3.2 2.9 1.3 0 2.2-.6 3.4-.6s2.1.6 3.4.6c1.7 0 3.2-1 3.2-2.9 0-2.800-3-6-6.600-6z"/></g></svg>
 <div style="font-size:76px;font-weight:800;letter-spacing:-2.5px;margin-top:10px">Fur Boost</div>
 <div style="font-size:33px;font-weight:700;line-height:1.22;margin-top:16px">Find the pets who<br>will wait longest.<br><span style="color:#c2410c">Fund the help they need.</span></div>
-<div style="font-size:21px;font-weight:600;color:#6b5d52;margin-top:26px">Runs in the browser &nbsp;·&nbsp; $0 hosting</div></div></body>"""
+<div style="font-size:21px;font-weight:600;color:#6b5d52;margin-top:26px">Runs in the browser &nbsp;·&nbsp; RM 0 hosting</div></div></body>"""
 
 
 async def main():

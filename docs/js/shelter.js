@@ -3,7 +3,7 @@
  * the budget covers only a few animals. A saved animal can be reopened in the form, and the rescuer can record
  * what became of it. The list lives in this browser's storage and is never sent anywhere.
  */
-import {$, ageText, chip, esc, icon, isRecord, isText, plural, riskLevel, store} from './dom.js';
+import {$, MAX_AMOUNT, ageText, chip, esc, icon, isRecord, isText, plural, riskLevel, store} from './dom.js';
 import {BREEDS, NUMERIC_FIELDS, fillForm, onListingChange, readForm} from './doctor.js';
 import {NO_PHOTO} from './model.js';
 
@@ -11,6 +11,7 @@ const KEY = 'fb_shelter';
 const BUDGET = 0.2;        // share of the list flagged "boost first", the default budget of the Impact tab
 const MIN_TO_RANK = 5;     // below this a 20% budget is less than one animal, so nobody is flagged
 const MAX_ANIMALS = 200;
+const DAY_MS = 86400000;
 const RECORD_FIELDS = ['id', 'savedAt', 'adopted', 'outcome'];   // kept beside what the form says: not part of the listing itself
 const STORAGE_FAILED = 'Not saved: this browser\'s storage is full or blocked (private browsing). Your list is unchanged.';
 const FORM_NAME = 'Listing to check';
@@ -44,8 +45,13 @@ const MAX_NAME = 60;       // a longer stored name (an older version, or an edit
 const cut = name => (name.length > MAX_NAME ? `${name.slice(0, MAX_NAME).trimEnd()}…` : name);
 const label = listing => cut(listing.name.trim()) || `Unnamed ${listing.Type === 1 ? 'dog' : 'cat'}`;
 
+/** True for a number the form's own field could hold: inside its min and max where it has them, never negative or beyond any amount of this demo. */
+const inRange = (field, value) => (({min, max}) => Number.isFinite(value) && value >= +(min || 0) && value <= +(max || MAX_AMOUNT))($('#pf').elements[field]);
+/** A moment a listing can have been saved at: not before 1970 and not after tomorrow. */
+const isTime = value => Number.isFinite(value) && value >= 0 && value <= Date.now() + DAY_MS;
+
 /** A stored listing the model can score and the form can show: text is text, numbers are numbers, the species is one the form has. */
-const isListing = value => isRecord(value) && [value.id, value.name, value.desc].every(isText) && NUMERIC_FIELDS.every(field => Number.isFinite(value[field]))
+const isListing = value => isRecord(value) && [value.id, value.name, value.desc].every(isText) && NUMERIC_FIELDS.every(field => inRange(field, value[field]))
   && Object.hasOwn(BREEDS, value.Type);
 
 const savedListings = () => store.list(KEY, isListing);
@@ -63,7 +69,7 @@ const boostCount = total => (total < MIN_TO_RANK ? 0 : Math.max(1, Math.round(to
 
 /** The day a listing was saved, "23 Dec 2026" on screen and "2026-12-23" in the file; empty for lists saved before dates were kept. */
 const savedDate = ({savedAt}, iso = false) => {
-  if (!Number.isFinite(savedAt)) return '';
+  if (!isTime(savedAt)) return '';
   const date = new Date(savedAt);
   return iso ? [date.getFullYear(), date.getMonth() + 1, date.getDate()].map(n => String(n).padStart(2, '0')).join('-')
     : date.toLocaleDateString('en-GB', {day: 'numeric', month: 'short', year: 'numeric'});
@@ -74,14 +80,15 @@ const outcomeOf = ({outcome, adopted}) => (OUTCOMES.some(([key]) => key === outc
 
 /**
  * The ranking as a CSV file a shelter can open in a spreadsheet. A cell that starts with = + - @, a tab or a
- * carriage return would be run as a formula there, so it gets an apostrophe in front and is read as text.
+ * carriage return would be run as a formula there, so it gets an apostrophe in front and is read as text. The file
+ * starts with a byte-order mark, which tells a spreadsheet that names such as 小白 or Ñandú are UTF-8.
  */
 function csv(rows, boosts) {
   const cell = value => `"${String(value).replace(/^[=+\-@\t\r]/, "'$&").replace(/"/g, '""')}"`;
   const words = Object.fromEntries(OUTCOMES.map(([key, text]) => [key, text.toLowerCase()]));
   const lines = rows.map(({listing, risk}, i) => [i + 1, label(listing), listing.Type === 1 ? 'dog' : 'cat', listing.Age, Math.round(risk * 100),
     boosts ? (i < boosts ? 'yes' : 'no') : '', savedDate(listing, true), words[outcomeOf(listing)]].map(cell).join(','));
-  return ['rank,name,species,age_months,long_wait_risk_percent,boost_first,saved_date,outcome', ...lines].join('\n');
+  return ['\uFEFFrank,name,species,age_months,long_wait_risk_percent,boost_first,saved_date,outcome', ...lines].join('\n');
 }
 
 /** The rescuer's own follow-up on one saved animal: one of the five outcomes. */

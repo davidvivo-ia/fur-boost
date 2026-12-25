@@ -205,11 +205,29 @@ def laptop(browser, problems):
     page.context.close()
 
 
+def planted_list(browser, problems):
+    """A stored list with numbers and dates the form could never save: those animals are left out, a broken saved date is not shown, and the file opens as UTF-8."""
+    base = {'id': 'a', 'name': '=1+1', 'desc': 'Fine.', 'Type': 2, 'Age': 12, 'Breed1': 266, 'Gender': 1, 'Color1': 1, 'MaturitySize': 2, 'FurLength': 1, 'Health': 1,
+            'Quantity': 1, 'Fee': 0, 'State': 41326, 'photos': 2, 'videos': 0, 'rescuer_listings': 3, 'vacc_yes': 1, 'deworm_yes': 1, 'steril_yes': 0, 'photo_score': -1}
+    planted = [dict(base, savedAt=1766500000000), dict(base, id='b', name='小白 Ñandú', savedAt=1e21), dict(base, id='c', name='Akan', savedAt=4102444800000), dict(base, id='d', name='Tua', Age=1e308),
+               dict(base, id='e', name='Muda', Age=-1e308), dict(base, id='f', name='Ramai', Quantity=500), dict(base, id='g', name='Mahal', Fee=1e308), dict(base, id='h', name='Gambar', photos=-1)]
+    page = open_doctor(browser, 1366, 768, False, problems, json.dumps(planted))
+    names, shown = page.locator('#sl-out [data-edit]').all_inner_texts(), page.inner_text('#sl-out')
+    check('planted: animals whose age, count, fee or photos are outside what the form takes are left out of the list', sorted(names) == sorted(['=1+1', '小白 Ñandú', 'Akan'])
+          and not re.search(r'e\+\d|Infinity|NaN|Invalid|-1', shown), shown[:300])
+    check('planted: a saved date that is no date, or lies in the future, is not shown; a real one is', page.locator('#sl-out .saved-on').all_inner_texts() == ['Saved 23 Dec 2025'], shown[:300])
+    file, raw = csv_of(page), page.get_attribute('#sl-csv', 'href')
+    check('planted: the CSV starts with a byte-order mark, keeps names outside ASCII and still guards a formula', raw.startswith('data:text/csv;charset=utf-8,%EF%BB%BFrank%2Cname')
+          and file.startswith('data:text/csv;charset=utf-8,\ufeffrank,name,') and '"小白 Ñandú"' in file and '"\'=1+1"' in file and file.count('"2025-12-23"') == 1 and 'Invalid' not in file, file[:300])
+    page.context.close()
+
+
 with sync_playwright() as p:
     chrome = launch(p)
     found = []
     phone(chrome, found)
     laptop(chrome, found)
+    planted_list(chrome, found)
     own = [e for e in found if any(name in e for name in OWN_FILES)]
     check('no errors from doctor.js, shelter.js, home.js or dom.js, and no browser dialog', not own, '; '.join(own)[:400])
     chrome.close()

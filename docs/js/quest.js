@@ -130,6 +130,10 @@ const TOLD = {
 
 export const CAP_TEXT = 'Daily limit reached: come back tomorrow.';
 export const STORAGE_TEXT = "Not saved: this browser's storage is full or blocked (private browsing). Nothing was counted.";
+const NAME_MAX = 40, CONTACT_MAX = 80;     // characters of a volunteer's first name and contact, in the fields and when read back
+const WHO_MAX = 60, TEXT_MAX = 200;        // characters of a stored feed entry: its heading, and what was done or gained
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;      // a day as it is stored, 2026-12-24
+const clip = (text, max = TEXT_MAX) => (text.length > max ? `${text.slice(0, max)}…` : text);
 const CONTACT_KEY = 'fb_quest_contact';   // first name and contact of a volunteer, for the shelter; read and written only by the two sign-up cards
 
 let bot;                   // the pause level and the results of the simulated attacks (model/botfilter.json)
@@ -181,15 +185,18 @@ const sharesToday = () => log.filter(done => done.key.startsWith('share:') && do
  */
 function load() {
   const saved = store.get('fb_quest', {}, isRecord), day = localDay();
-  const amount = value => (isAmount(value) ? value : 0);   // a counter that is missing or not a number starts at zero
-  state = {day, today: saved.day === day ? amount(saved.today) : 0, confirmed: amount(saved.confirmed), pending: amount(saved.pending),
+  const amount = value => (isAmount(value) && Number.isInteger(value) ? value || 0 : 0);   // a counter that is missing or not a whole number starts at zero
+  state = {day, today: saved.day === day ? Math.min(amount(saved.today), DAILY_CAP) : 0, confirmed: amount(saved.confirmed), pending: amount(saved.pending),
     pendingActions: amount(saved.pendingActions), pool: amount(saved.pool)};
   feed = store.list('fb_quest_feed', entry => isRecord(entry) && Number.isFinite(entry.id) && isText(entry.who) && isText(entry.what)
-    && isText(entry.mission) && Object.hasOwn(FEED_END, entry.status) && (entry.gain === undefined || isText(entry.gain)));
+    && isText(entry.mission) && Object.hasOwn(FEED_END, entry.status) && (entry.gain === undefined || isText(entry.gain)))
+    .map(entry => ({...entry, who: clip(entry.who, WHO_MAX), what: clip(entry.what), gain: entry.gain && clip(entry.gain)}));
   const optional = (value, valid) => value === undefined || valid(value);
-  log = store.list('fb_quest_done', done => isRecord(done) && Number.isFinite(done.id) && isText(done.key) && isText(done.day) && optional(done.at, Number.isFinite)
-    && optional(done.from, isText) && optional(done.said, said => Array.isArray(said) && said.every(Number.isFinite))
-    && (isText(done.until) || !dated(done))).filter(stillOpen);
+  const last = lastFosterDay(), isDay = text => isText(text) && ISO_DAY.test(text) && text <= last;
+  log = store.list('fb_quest_done', done => isRecord(done) && Number.isFinite(done.id) && isText(done.key) && isText(done.day)
+    && optional(done.at, at => Number.isFinite(at) && at <= Date.now()) && optional(done.said, said => Array.isArray(said) && said.every(Number.isFinite))
+    && (done.key.startsWith('foster:') ? isDay(done.from) && isDay(done.until) && done.from <= done.until : optional(done.from, isText))
+    && (isDay(done.until) || !dated(done))).filter(stillOpen);
 }
 
 /**
@@ -431,8 +438,8 @@ function renderMissions() {
   const pick = (id, label, preferred) => field(`<label>${label} <select id="${id}" aria-describedby="${id.replace('-pet', '-note')}">${pets.map(pet =>
     `<option value="${esc(pet.name)}"${pet === preferred ? ' selected' : ''}>${esc(id === 'q-share-pet' ? shareLabel(pet) : `${pet.name} · ${kind(pet)}`)}</option>`).join('')}</select></label>`);
   const none = '<small>No animal is waiting at the moment, so there is nobody to do this for.</small>';
-  const who = key => `<div class="q-who">${field(`<label>First name <input id="q-${key}-name" autocomplete="given-name" maxlength="40" required aria-describedby="q-${key}-note q-${key}-kept"></label>`)}
-      ${field(`<label>Phone or email <input id="q-${key}-contact" autocomplete="tel" maxlength="80" required aria-describedby="q-${key}-note q-${key}-kept"></label>`)}</div>
+  const who = key => `<div class="q-who">${field(`<label>First name <input id="q-${key}-name" autocomplete="given-name" maxlength="${NAME_MAX}" required aria-describedby="q-${key}-note q-${key}-kept"></label>`)}
+      ${field(`<label>Phone or email <input id="q-${key}-contact" autocomplete="tel" maxlength="${CONTACT_MAX}" required aria-describedby="q-${key}-note q-${key}-kept"></label>`)}</div>
       <small id="q-${key}-kept">So the shelter can reach you. Kept only in this browser in the demo, removed by Reset demo, never shown elsewhere.</small>`;
   const today = localDay(), last = lastFosterDay();
   holder.innerHTML = card('share', pets.length ? `${pick('q-share-pet', 'Animal', firstUnshared)}
@@ -582,7 +589,7 @@ function fosterProblem(from, to) {
   if (open) return {problem: `You have an open offer for ${shortDate(open.from)} to ${shortDate(open.until)}. One offer at a time: the next can be sent once those dates have passed.`};
   if (!from) return {problem: 'Choose the first day.', field: 'q-foster-from'};
   if (!to) return {problem: 'Choose the last day.', field: 'q-foster-to'};
-  const last = lastFosterDay(), isDay = text => /^\d{4}-\d{2}-\d{2}$/.test(text) && text <= last;
+  const last = lastFosterDay(), isDay = text => ISO_DAY.test(text) && text <= last;
   if (from < localDay()) return {problem: 'The first day is in the past.', field: 'q-foster-from'};
   for (const [day, field] of [[from, 'q-foster-from'], [to, 'q-foster-to']]) {
     if (!isDay(day)) return {problem: `Choose dates within the next ${MAX_AHEAD_MONTHS} months, up to ${shortDate(last)}.`, field};
@@ -593,7 +600,8 @@ function fosterProblem(from, to) {
 }
 
 /** What the two sign-up cards know of the volunteer: a first name and a contact for the shelter, kept in this browser only. */
-const savedContact = () => store.get(CONTACT_KEY, {}, value => isRecord(value) && isText(value.name) && isText(value.contact));
+const savedContact = () => (({name = '', contact = ''}) => ({name: name.slice(0, NAME_MAX), contact: contact.slice(0, CONTACT_MAX)}))(
+  store.get(CONTACT_KEY, {}, value => isRecord(value) && isText(value.name) && isText(value.contact)));
 const contactOf = mission => ({name: $(`#q-${mission}-name`).value.trim(), contact: $(`#q-${mission}-contact`).value.trim()});
 
 /** The contact field takes a phone number or an email address: the browser is asked for the one that is being typed, a phone number at first. */
@@ -601,7 +609,7 @@ const hintContact = field => { field.autocomplete = /[@\p{L}]/u.test(field.value
 
 /** Fills the name and contact fields that are still empty with what was given at an earlier sign-up. */
 function showContact() {
-  const {name = '', contact = ''} = savedContact();
+  const {name, contact} = savedContact();
   for (const mission of ['photoday', 'foster']) {
     $(`#q-${mission}-name`).value ||= name;
     $(`#q-${mission}-contact`).value ||= contact;

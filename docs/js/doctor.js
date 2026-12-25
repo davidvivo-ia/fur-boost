@@ -22,26 +22,50 @@ export const NUMERIC_FIELDS = ['Type', 'Age', 'Breed1', 'Gender', 'Color1', 'Mat
 /** True when the description already has one of the words the model looks for (model_meta.json, `kw`). */
 const mentions = (listing, keyword) => new RegExp(model.meta.kw[keyword]).test(listing.desc.toLowerCase());
 
+/** The description with one more line: what "Apply" writes into the form for an edit to the text. */
+const withLine = (listing, line) => ({desc: [listing.desc.trim(), line].filter(Boolean).join('\n')});
+
 /**
  * Edits the listing's author can make. `apply` returns the edited listing, or false when the edit does not apply.
  * They are scored by the model and shown as things to try, never as promises (see the note in the result card).
+ * `lever` names the comparison inside the same rescuer that tested the same change (model/levers.json); an edit
+ * without one was never tested that way. `form` returns the fields the "Apply" button writes; an edit only the
+ * rescuer can make (a name, 80 words of their own) has none.
  * An edit to the description also has a `sentence` for the text to copy: a plain statement when the form already
  * holds the fact, otherwise a prompt in square brackets, because only the rescuer knows the answer.
  */
 const EDITS = [
-  {label: 'Add photos (to 5)', apply: p => p.photos < 5 && {...p, photos: 5}},
-  {label: 'Add a short video', apply: p => p.videos < 1 && {...p, videos: 1}},
-  {label: 'Write 80+ words: personality, habits, health', apply: p => p.desc.trim().split(/\s+/).filter(Boolean).length < 80 && {...p, desc_words: 80},
+  {key: 'free', label: 'Make the adoption free', lever: 'free', apply: p => p.Fee > 0 && {...p, Fee: 0}, form: () => ({Fee: 0})},
+  {key: 'photos', label: 'Add photos (to 5)', lever: 'lphotos', apply: p => p.photos < 5 && {...p, photos: 5}, form: () => ({photos: 5})},
+  {key: 'video', label: 'Add a short video', lever: 'video', apply: p => p.videos < 1 && {...p, videos: 1}, form: () => ({videos: 1})},
+  {key: 'words', label: 'Write 80+ words: personality, habits, health', lever: 'lwords',
+    apply: p => p.desc.trim().split(/\s+/).filter(Boolean).length < 80 && {...p, desc_words: 80},
     sentence: () => '[Add a few sentences about personality, habits and health.]'},
-  {label: 'Give the pet a name', apply: p => !p.has_name && {...p, has_name: 1}},
-  {label: 'Mention litter / toilet training', apply: p => !mentions(p, 'kw_train') && {...p, kw_train: 1},
-    sentence: () => '[Litter trained? Say so here.]'},
-  {label: 'Mention vaccination in the description', apply: p => !mentions(p, 'kw_vacc') && {...p, kw_vacc: 1},
-    sentence: p => (p.vacc_yes ? 'Vaccinated.' : '[Vaccinated? Say so here.]')},
-  {label: 'Say whether the pet is good with children', apply: p => !mentions(p, 'kw_kids') && {...p, kw_kids: 1},
-    sentence: () => '[Good with children? Say so here.]'},
-  {label: 'Deworm and say so', apply: p => !p.deworm_yes && {...p, deworm_yes: 1}},
+  {key: 'name', label: 'Give the pet a name', lever: 'named', apply: p => !p.has_name && {...p, has_name: 1}},
+  {key: 'train', label: 'Mention litter / toilet training', apply: p => !mentions(p, 'kw_train') && {...p, kw_train: 1},
+    sentence: () => '[Litter trained? Say so here.]', form: p => withLine(p, '[Litter trained? Say so here.]')},
+  {key: 'vacc-text', label: 'Mention vaccination in the description', apply: p => !mentions(p, 'kw_vacc') && {...p, kw_vacc: 1},
+    sentence: p => (p.vacc_yes ? 'Vaccinated.' : '[Vaccinated? Say so here.]'), form: p => withLine(p, p.vacc_yes ? 'Vaccinated.' : '[Vaccinated? Say so here.]')},
+  {key: 'kids', label: 'Say whether the pet is good with children', apply: p => !mentions(p, 'kw_kids') && {...p, kw_kids: 1},
+    sentence: () => '[Good with children? Say so here.]', form: p => withLine(p, '[Good with children? Say so here.]')},
+  {key: 'vacc', label: 'Vaccinate and tick the box', lever: 'vacc', apply: p => !p.vacc_yes && {...p, vacc_yes: 1}, form: () => ({vacc_yes: 1})},
+  {key: 'deworm', label: 'Deworm and tick the box', lever: 'deworm', apply: p => !p.deworm_yes && {...p, deworm_yes: 1}, form: () => ({deworm_yes: 1})},
 ];
+const SHOWN_EDITS = 4;     // edits listed at once; the rest sit under "More edits", so the list fits a laptop screen
+
+/**
+ * The stamp on a suggested edit: what the comparison inside the same rescuer found for it. As in "How it works",
+ * a difference within two standard errors counts as none, and only a shorter wait counts as seen.
+ * @param {{points: number, se: number} | undefined} found the comparison, when there is one
+ * @param {boolean} loaded false when the file holding the comparisons did not load
+ */
+function evidence(found, loaded) {
+  if (!loaded) return {seen: false, stamp: 'Model only: the evidence file did not load', reading: ''};
+  if (!found) return {seen: false, stamp: 'Model only: not tested inside the same rescuer', reading: ''};
+  return found.points < 0 && Math.abs(found.points) > 2 * found.se
+    ? {seen: true, stamp: 'Seen inside the same rescuer', reading: ' Inside the same rescuer this went with a shorter wait: a lead, not proof.'}
+    : {seen: false, stamp: 'Model only: not seen inside the same rescuer', reading: ' We found no difference for this when the same rescuer listed similar animals.'};
+}
 
 /**
  * Fields shown on first view, in this order; the rest sit in "More details (optional)" and keep their starting values.
@@ -75,7 +99,8 @@ const EXAMPLES = [
       'Indoor home only. Come and meet her any weekend in Petaling Jaya, we are happy to answer every question.'}},
 ];
 
-let model, averageRisk, cover = null;   // cover: {risk, name} of the starred cover photo, set by the photo picker
+let model, averageRisk, levers, coverSlot, cover = null;   // cover: {risk, name} of the starred cover photo, set by the photo picker
+let applied = [];                       // edits applied with "Apply", oldest first: {label, pct, fields, cover} as they were before each
 let touched = false;                    // true once something was typed, an example chosen or a saved animal reopened
 let renderTimer = 0, announceTimer = 0, announcedAt = 0;
 const changeListeners = [];
@@ -107,11 +132,18 @@ function fillBreeds() {
 }
 
 /**
- * Writes a listing into the form and redraws the result at once.
+ * Writes a listing into the form and redraws the result at once. The before/after line of applied edits goes:
+ * it compared two states of the listing that was in the form.
  * @param {object} fields values by field name; names the form does not have are ignored
  * @param {{risk: number, name: string} | null} [coverPhoto] the cover photo the estimate reads, null for none
  */
 export function fillForm(fields, coverPhoto = null) {
+  applied = [];
+  writeForm(fields, coverPhoto);
+}
+
+/** @param {string} [notice] what just changed, said once to a screen reader in place of the usual line */
+function writeForm(fields, coverPhoto, notice) {
   const form = $('#pf');
   form.elements.Type.value = fields.Type;
   fillBreeds();
@@ -123,7 +155,7 @@ export function fillForm(fields, coverPhoto = null) {
   }
   cover = coverPhoto;
   touched = true;
-  render();
+  render(notice);
 }
 
 function loadExample({fields}) {
@@ -160,7 +192,11 @@ function arrangeForm() {
   $('legend', optional[1]).textContent = 'Health';
   $('legend', optional[2]).textContent = 'On the site';
   more.append(...optional);
-  form.append(essentials, more);
+  // On a phone the result sits below the whole form: one link after the essentials goes to it.
+  const jump = document.createElement('p');
+  jump.className = 'see-estimate';
+  jump.innerHTML = '<button type="button" class="link" id="see-estimate"></button>';
+  form.append(essentials, jump, more);
 }
 
 const points = delta => {
@@ -243,23 +279,56 @@ function announce(text) {
 /** Before anything is typed there is no estimate to show: the card and the dock say what the form will give. */
 function renderEmpty() {
   $('#doc-body').innerHTML = `<div id="doc-empty"><span class="eyebrow">Your result appears here</span><p>${EMPTY_STATE}</p></div>`;
+  $('#doc-detail').innerHTML = '';
   $('#risk-dock').innerHTML = '<span>Fill in the form to see the estimate</span>';
 }
 
-function render() {
+/** One suggested edit: its name and stamp, how to read it, and what the visitor can press. */
+const editRow = tip => `<li${tip.seen ? ' class="seen"' : ''}><div><b>${esc(tip.label)}</b> <span class="stamp" id="stamp-${tip.key}">${tip.stamp}</span></div>
+  ${tip.action}<p class="note">${tip.text}</p></li>`;
+
+/**
+ * The cover photo as the first edit while the estimate reads none. The form cannot express it, so its button opens the
+ * photo picker. model/cover_slot.json gives points of risk per step of the cover's risk score; a better cover is a step down.
+ */
+function coverEdit() {
+  const slot = coverSlot?.heads.covers.cover, found = evidence(slot && {points: -slot.points, se: slot.se}, !!coverSlot);
+  return {...found, key: 'cover', label: 'Choose the cover photo', text: `Not in the estimate until you add photos.${found.reading.replace(' this ', ' a better-scoring cover ')}`,
+    action: '<button type="button" class="ghost small" data-guide="cover" aria-describedby="stamp-cover">Choose a cover</button>'};
+}
+
+/**
+ * "Edits to try": the cover first, then the edits the model scores, those seen inside the same rescuer before the
+ * model-only ones. Each says what the model's estimate would read, never what will happen.
+ */
+function editsBlock(tips) {
+  const rows = [...(cover ? [] : [coverEdit()]), ...tips.map(tip => ({...tip,
+    text: `The model's estimate would read ${points(tip.drop)} lower.${tip.reading}`,
+    action: tip.form ? `<button type="button" class="ghost small" data-apply="${tip.key}" aria-label="Apply: ${esc(tip.label)}" aria-describedby="stamp-${tip.key}">Apply</button>`
+      : '<span class="note by-hand">Yours to write</span>'}))];
+  const later = rows.slice(SHOWN_EDITS);
+  return `<h3 id="edits-title" tabindex="-1">Edits to try</h3>
+    ${rows.length ? `<ul class="edits">${rows.slice(0, SHOWN_EDITS).map(editRow).join('')}</ul>` : '<p>No edit moves the estimate. The profile is already complete.</p>'}
+    ${later.length ? `<details id="more-edits"${$('#more-edits')?.open ? ' open' : ''}><summary>${later.length} more ${later.length === 1 ? 'edit' : 'edits'}</summary><ul class="edits">${later.map(editRow).join('')}</ul></details>` : ''}
+    <details class="why"><summary>Why "try" and not "do"?</summary><p class="note">Points are percentage points: 70% to 65% is 5 points. They say what the model would read, not what will happen. The stamp says whether the same change went with a shorter wait when one rescuer listed similar animals. Where it did, it is a lead, not proof. Where it did not, the model's reading comes from rescuers who differ in other ways too. Your shelter list below keeps your own record of who was adopted.</p></details>`;
+}
+
+/** @param {string} [notice] what "Apply" or "Undo" just did: said once to a screen reader, with the new estimate, in place of the usual line */
+function render(notice) {
   clearTimeout(renderTimer);
-  $('#doc-out .result-foot').hidden = !touched;   // nothing to save yet
+  $('#doc-out .result-foot').hidden = $('#doc-detail').hidden = $('.see-estimate').hidden = !touched;   // nothing to save or to jump to yet
   if (!touched) {
     renderEmpty();
-    updateLayout();
+    updateDock();
     return;
   }
   const listing = readForm();
   const wait = model.curve(listing);
   const risk = model.risk(listing), withoutCover = model.risk({...listing, photo_score: NO_PHOTO});
   const tips = EDITS.map(edit => ({...edit, edited: edit.apply(listing)})).filter(tip => tip.edited)
-    .map(tip => ({...tip, drop: risk - model.risk(tip.edited)})).filter(tip => tip.drop > 0.002).sort((a, b) => b.drop - a.drop);
-  const pct = Math.round(risk * 100), biggest = tips.length ? tips[0].drop : 1;
+    .map(tip => ({...tip, drop: risk - model.risk(tip.edited), ...evidence(levers?.levers[tip.lever], !!levers)}))
+    .filter(tip => tip.drop > 0.002).sort((a, b) => b.seen - a.seen || b.drop - a.drop);
+  const pct = Math.round(risk * 100);
   const hasText = !!listing.desc.trim(), coverPts = Math.round((risk - withoutCover) * 100);
   const coverTag = !cover ? 'no cover photo yet'
     : `the cover photo (${coverPts ? `${coverPts > 0 ? '+' : '−'}${Math.abs(coverPts)} ${Math.abs(coverPts) === 1 ? 'point' : 'points'}` : 'no change'})`;
@@ -269,39 +338,70 @@ function render() {
     <div class="risk-row"><div class="risk">${pct}%</div><span class="risk-pet">${portrait({name: listing.name || 'this pet', Type: listing.Type, Color1: listing.Color1})}</span></div>
     <div class="meter" role="img" aria-label="${pct}% for this listing, ${averageRisk}% for the average listing"><i style="width:${risk * 100}%"></i><span class="ref" style="left:${averageRisk}%"></span></div>
     <div class="meter-key"><span style="left:${averageRisk}%">average listing ${averageRisk}%</span></div>
+    ${applied.length ? `<p class="moved" id="doc-moved"><span><b>${applied[0].pct}% → ${pct}%</b> by the model</span>
+      <button type="button" class="ghost small" id="undo-edit" aria-label="Undo: ${esc(applied.at(-1).label)}">Undo</button></p>` : ''}
+    ${editsBlock(tips)}
+    <p class="next-step"><button type="button" class="ghost" data-guide="cover">Next: choose the cover photo</button></p>`;
+  $('#doc-detail').innerHTML = `
+    ${copyBlock(listing, tips)}
+    <h3>Behind the estimate</h3>
     <div class="curve" role="group" aria-label="Waiting curve for this listing">
       ${[[wait.week, 'home by day 7'], [wait.month, 'home by day 30'], [wait.by90, 'home by day 90']].map(([p, label]) => `<div><b>${Math.round(p * 100)}%</b><span>${label}</span></div>`).join('')}
       <div class="days"><b>${Math.round(wait.days)}</b><span>days expected, counted up to day 100</span></div>
     </div>
     <p class="reads">The estimate reads <span class="tag m">the form</span> <span class="tag${hasText ? ' m' : ''}">${hasText ? 'the description' : 'no description yet'}</span> <span class="tag${cover ? ' m' : ''}">${coverTag}</span></p>
     ${risk > 0.4 ? '<p>This pet is a good candidate for <a href="#sponsor" data-go="sponsor"><b>Sponsor a Long-Stayer</b></a>.</p>' : ''}
-    <p class="note gloss">Points are percentage points: 70% to 65% is 5 points.</p>
-    ${explanation(listing)}
-    <h3>Edits to try</h3>
-    ${tips.length ? `<div class="rows">${tips.map(tip => `<div class="row"><span>${esc(tip.label)}</span><div class="meter"><i style="width:${Math.max(4, tip.drop / biggest * 100)}%"></i></div><span class="val">−${points(tip.drop)}</span></div>`).join('')}</div>` : '<p>No edit moves the estimate. The profile is already complete.</p>'}
-    <details class="why"><summary>Why "try" and not "do"?</summary><p class="note">Bars are the model's estimate of the drop in risk. In the data, shelters that post more photos are also better at adoption overall; within the same shelter the effect is much smaller. So an edit is something to try, not a promise. Your shelter list below keeps your own record of who was adopted.</p></details>
-    ${copyBlock(listing, tips)}`;
+    ${explanation(listing)}`;
 
+  $('#see-estimate').textContent = `See the estimate: ${pct}%`;
   $('#risk-dock').innerHTML = `<b>${pct}%</b><span>${riskLevel(risk)} risk of a long wait<br>Show the edits to try</span>`;
-  announce(`${pct}% chance of waiting 100+ days, ${riskLevel(risk).toLowerCase()} risk.${tips.length ? ` Top edit to try: ${tips[0].label}.` : ''}`);
-  updateLayout();
+  announce(notice ? `${notice} The model's estimate now reads ${pct}%.`
+    : `${pct}% chance of waiting 100+ days, ${riskLevel(risk).toLowerCase()} risk.${tips.length ? ` Top edit to try: ${tips[0].label}.` : ''}`);
+  updateDock();
 }
 
-const MIN_CARD_HEIGHT = 300;   // px; below this the card would show its buttons and nothing else
-const CARD_GAP = 16;           // px kept free under the card
+/** "Apply" on an edit: the form takes the edit, the estimate follows, and the state before it is kept for "Undo". */
+function applyEdit(key) {
+  const listing = readForm(), edit = EDITS.find(e => e.key === key), pct = Math.round(model.risk(listing) * 100);
+  applied.push({key, label: edit.label, pct, fields: listing, cover});
+  writeForm({...listing, ...edit.form(listing)}, cover, `Applied: ${edit.label}. Before: ${pct}%.`);
+  changeListeners.forEach(fn => fn({fresh: false}));
+  $('#undo-edit').focus();
+}
+
+/** "Undo" takes back the last applied edit and returns the keyboard to its "Apply" button. */
+function undoEdit() {
+  const last = applied.pop();
+  writeForm(last.fields, last.cover, `Undone: ${last.label}.`);
+  changeListeners.forEach(fn => fn({fresh: false}));
+  const button = $(`[data-apply="${last.key}"]`);
+  button.closest('details')?.setAttribute('open', '');
+  button.focus();
+}
+
+/** Brings the result card into view and moves the keyboard and the screen reader to it. */
+function showEstimate() {
+  const card = $('#doc-out');
+  scrollTo({top: card.getBoundingClientRect().top + scrollY - $('header').offsetHeight - 12});
+  card.focus({preventScroll: true});
+}
 
 /**
- * On a wide screen the result card stays beside the form. It is as tall as the room between its top edge and the
- * bottom of the window, so its save button is in view wherever the page is scrolled; the details scroll above it.
+ * First step of the guided path on the Overview: the made-up senior dog is loaded and its estimate is on screen.
+ * Beside the form the card is already in view; under it (phones, tablets) the page moves to the card.
  */
-function fitResultCard() {
-  const card = $('#doc-out'), beside = getComputedStyle(card).position === 'sticky';
-  card.style.maxHeight = beside ? `${Math.max(MIN_CARD_HEIGHT, innerHeight - card.getBoundingClientRect().top - CARD_GAP)}px` : '';
+export function showSample() {
+  loadExample(EXAMPLES[0]);
+  const card = $('#doc-out');
+  if (card.getBoundingClientRect().top > innerHeight / 2) showEstimate();
+  else card.focus({preventScroll: true});
 }
 
-function updateLayout() {
-  if (currentTab() === 'doctor') fitResultCard();
-  updateDock();
+/** Second step of the guided path: the cover photo picker, further down the same tab. */
+export function showCoverPicker() {
+  const title = $('#photo-tool h3');
+  scrollTo({top: title.getBoundingClientRect().top + scrollY - $('header').offsetHeight - 12});
+  title.focus({preventScroll: true});
 }
 
 /**
@@ -321,6 +421,7 @@ function updateDock() {
 /** Called by the photo picker with the starred cover photo ({risk, name}) or null; the estimate is recomputed. */
 export function setCover(photo) {
   cover = photo;
+  applied = [];
   if (photo) touched = true;
   render();
   changeListeners.forEach(fn => fn({fresh: false}));
@@ -331,16 +432,23 @@ export const getCover = () => cover;
 /**
  * @param {object} riskModel from model.js
  * @param {number} baseRatePct share of all listings that wait 100+ days, in percent
+ * @param {{levers: object | null, coverSlot: object | null}} checks model/levers.json and model/cover_slot.json, the
+ *   comparisons inside the same rescuer behind the stamp on each edit; null when the file did not load
  */
-export function initDoctor(riskModel, baseRatePct) {
+export function initDoctor(riskModel, baseRatePct, checks) {
   model = riskModel;
   averageRisk = baseRatePct;
+  ({levers, coverSlot} = checks);
   const card = $('#doc-out');
   // The card is no longer a live region: read whole on every change it was far too long. One short line is announced instead.
   card.removeAttribute('aria-live');
+  card.tabIndex = -1;   // the guided path, the dock and "See the estimate" move the focus here
+  card.setAttribute('role', 'region');
+  card.setAttribute('aria-label', 'Estimate and edits to try');
   card.innerHTML = `<div class="result-body" id="doc-body"></div>
     <div class="result-foot"><div class="actions"><button class="act" id="save-listing" type="button">Save to my shelter list</button></div>
-    <p class="note" id="save-msg" role="status"></p></div>`;
+    <p class="note" id="save-msg" role="status"></p></div>
+    <div class="result-body" id="doc-detail"></div>`;
   card.insertAdjacentHTML('afterend', '<p id="doc-live" class="sr-only" role="status"></p>');
   $('#doctor h2 .pill').textContent = 'Free in this demo';
   $('#risk-dock').removeAttribute('aria-label');   // the label hid the estimate the button shows
@@ -349,6 +457,7 @@ export function initDoctor(riskModel, baseRatePct) {
   $('#pf').addEventListener('input', e => {
     if (e.target.name === 'Type') fillBreeds();   // the breed list depends on the species
     touched = true;
+    applied = [];   // the listing is no longer the one the before/after line compared
     scheduleRender();
     changeListeners.forEach(fn => fn({fresh: false}));
   });
@@ -359,13 +468,15 @@ export function initDoctor(riskModel, baseRatePct) {
     if (button) loadExample(EXAMPLES[button.dataset.example]);
   });
   card.addEventListener('click', e => {
+    const apply = e.target.closest('[data-apply]');
     if (e.target.closest('#copy-btn')) copyDescription();
+    if (apply) applyEdit(apply.dataset.apply);
+    if (e.target.closest('#undo-edit')) undoEdit();
   });
-  addEventListener('scroll', updateLayout, {passive: true});
-  addEventListener('resize', updateLayout);
-  onTabShown(updateLayout);
-  $('#risk-dock').addEventListener('click', () => {
-    scrollTo({top: card.getBoundingClientRect().top + scrollY - $('header').offsetHeight - 12});
-  });
+  addEventListener('scroll', updateDock, {passive: true});
+  addEventListener('resize', updateDock);
+  onTabShown(updateDock);
+  $('#risk-dock').addEventListener('click', showEstimate);
+  $('#see-estimate').addEventListener('click', showEstimate);
   render();
 }

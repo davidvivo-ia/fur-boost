@@ -53,6 +53,15 @@
       <div id="home-top" class="rows"></div>
       <p class="note">Drawn, made-up animals. The ranking comes from the same model a shelter would use.</p>
     </div>
+    <section class="guide" id="guide" aria-labelledby="guide-title">
+      <h3 id="guide-title">Try it in three steps</h3>
+      <ol>
+        <li><button type="button" class="act" data-guide="listing"><span class="n" aria-hidden="true">1</span> Check a listing</button><span>A made-up senior dog with a thin listing, scored for you.</span></li>
+        <li><button type="button" class="ghost" data-guide="cover"><span class="n" aria-hidden="true">2</span> Choose its cover</button><span>Find the photo that should lead.</span></li>
+        <li><button type="button" class="ghost" data-go="sponsor"><span class="n" aria-hidden="true">3</span> Sponsor a long-stayer</button><span>Fund a boost for the pet most likely to wait.</span></li>
+      </ol>
+      <p class="note">Each step offers the next one when you are done. Or open any tab above.</p>
+    </section>
   </div>
   <div id="home-kpi" class="stats"></div>
   <h3>Who it is for</h3>
@@ -80,7 +89,7 @@
     <fieldset><legend>The pet</legend>
     <label>Species <select name="Type"><option value="1">Dog</option><option value="2">Cat</option></select></label>
     <label>Name <input name="name" placeholder="optional"></label>
-    <label>Age (months) <input name="Age" type="number" min="0" max="240" value="24"></label>
+    <label>Age (months) <input name="Age" type="number" inputmode="numeric" min="0" max="240" value="24"></label>
     <label>Breed <select name="Breed1"></select></label>
     <label>Gender <select name="Gender"><option value="1">Male</option><option value="2">Female</option><option value="3">Group</option></select></label>
     <label>Main colour <select name="Color1"><option value="1">Black</option><option value="2">Brown</option><option value="3">Golden</option><option value="4">Yellow</option><option value="5">Cream</option><option value="6">Gray</option><option value="7">White</option></select></label>
@@ -94,23 +103,24 @@
     <label><input type="checkbox" name="steril_yes"> Sterilised</label>
     </fieldset>
     <fieldset><legend>The listing</legend>
-    <label>Pets in listing <input name="Quantity" type="number" min="1" max="20" value="1"></label>
-    <label>Fee (RM) <input name="Fee" type="number" min="0" value="0"></label>
+    <label>Pets in listing <input name="Quantity" type="number" inputmode="numeric" min="1" max="20" value="1"></label>
+    <label>Fee (RM) <input name="Fee" type="number" inputmode="numeric" min="0" value="0"></label>
     <label>State <select name="State"><option value="41326">Selangor</option><option value="41401">Kuala Lumpur</option><option value="41327">Penang</option><option value="41336">Johor</option><option value="41330">Perak</option><option value="41332">Negeri Sembilan</option><option value="41324">Melaka</option><option value="41325">Kedah</option><option value="41335">Pahang</option><option value="41361">Terengganu</option><option value="41345">Sabah</option><option value="41367">Kelantan</option><option value="41342">Sarawak</option><option value="41415">Labuan</option></select></label>
-    <label>Photos <input name="photos" type="number" min="0" max="30" value="1"></label>
-    <label>Videos <input name="videos" type="number" min="0" max="8" value="0"></label>
-    <label>Listings by this shelter <input name="rescuer_listings" type="number" min="1" value="1"></label>
+    <label>Photos <input name="photos" type="number" inputmode="numeric" min="0" max="30" value="1"></label>
+    <label>Videos <input name="videos" type="number" inputmode="numeric" min="0" max="8" value="0"></label>
+    <label>Listings by this shelter <input name="rescuer_listings" type="number" inputmode="numeric" min="1" value="1"></label>
     <label class="wide">Description <textarea name="desc" rows="4" placeholder="Tell adopters about personality, habits, health..."></textarea></label>
     </fieldset>
   </form>
   <div id="doc-out" class="card" aria-live="polite">Loading model…</div>
   </div>
   <div class="card" id="photo-tool">
-    <h3>Cover photo picker</h3>
+    <h3 tabindex="-1">Cover photo picker</h3>
     <p>Add 2 to 6 photos of the same pet, the current cover first. The model sets aside shots that are too dark, blurry or small to judge and points out near-identical shots. It stars the one to lead with and says what moving it to the front is worth, using the figure measured on real listings. The photo it stars also feeds the risk estimate above. Photos are scored on your device and never uploaded.</p>
     <label class="drop" for="ph-in"><input type="file" id="ph-in" accept="image/*" multiple><b><span data-icon="camera"></span> Choose photos or drop them here</b><span>JPEG or PNG, up to 6. They stay on this device.</span></label>
     <div id="ph-out" class="grid"></div>
     <p id="ph-status" class="sr" role="status"></p>
+    <p class="next-step"><button type="button" class="ghost" data-go="sponsor">Next: sponsor a long-stayer</button></p>
   </div>
   <div class="card" id="shelter-list">
     <h3>My shelter list <span class="pill">Stays on this device</span></h3>

@@ -4,8 +4,8 @@
  */
 import {$, $$, hydrateIcons, icon, store} from './dom.js';
 import {loadModel} from './model.js';
-import {initTabs, onTabShown} from './tabs.js';
-import {getCover, initDoctor, readForm, setCover} from './doctor.js';
+import {initTabs, onTabShown, showTab} from './tabs.js';
+import {getCover, initDoctor, readForm, setCover, showCoverPicker, showSample} from './doctor.js';
 import {initPhotoPicker, loadPhotoModel} from './photo.js';
 import {initShelterList} from './shelter.js';
 import {goalOf, initSponsor, onShelterChange} from './sponsor.js';
@@ -22,8 +22,9 @@ const getJson = async name => {
   return response.json();
 };
 
-// Files that only "How it works" reads. When one fails, its table says so and the rest of the app still starts.
-const OPTIONAL = ['headline', 'ladder', 'leakage', 'audit', 'twins', 'tried', 'traffic', 'outside', 'levers', 'within', 'cover_check'];
+// Files behind the evidence: "How it works" reads them, and Profile Doctor the last two for the stamp on each edit.
+// When one fails, its table or stamp says so and the rest of the app still starts.
+const OPTIONAL = ['headline', 'ladder', 'leakage', 'audit', 'twins', 'tried', 'traffic', 'outside', 'within', 'cover_check', 'levers', 'cover_slot'];
 const getOptional = name => getJson(name).catch(error => {
   console.warn(error);
   return null;
@@ -80,6 +81,20 @@ function foldSponsorRules() {
   if (rules && more) more.append(rules);
 }
 
+/**
+ * The guided path: any element with data-guide opens Profile Doctor, "listing" with the made-up senior dog scored
+ * and "cover" at the cover photo picker. The third step is a plain shortcut to the Sponsor tab (data-go).
+ */
+function initGuide() {
+  document.addEventListener('click', e => {
+    const step = e.target.closest('[data-guide]')?.dataset.guide;
+    if (!step) return;
+    showTab('doctor');
+    if (step === 'listing') showSample();
+    else showCoverPicker();
+  });
+}
+
 async function start() {
   hydrateIcons();
   initTheme();
@@ -94,7 +109,8 @@ async function start() {
 
   onShelterChange(waiting => renderHomePreview(waiting, goalOf));
   onShelterChange(setSecondLookPets);
-  startScreen('doctor', () => initDoctor(model, Math.round(impact.base_rate * 100)));
+  startScreen('doctor', () => initDoctor(model, Math.round(impact.base_rate * 100), {levers: checks.levers, coverSlot: checks.cover_slot}));
+  initGuide();
   startScreen('doctor', () => initPhotoPicker(setCover, coverSwap));
   startScreen('doctor', () => initShelterList(model));
   startScreen('quest', () => initSecondLook(coverSwap));
