@@ -218,8 +218,9 @@ def photos(browser):
     wait(page, "document.querySelectorAll('#ph-out .ph').length === 3")
     page.wait_for_timeout(300)
     said = heard(page, 'ph')[before:]
-    downloads = [int(re.match(r'Downloading the photo model: (\d+) of 23 MB$', line).group(1)) for line in said if line.startswith('Downloading')]
-    check('picker: the download is announced once, when it starts, not at every step of the bar', len(downloads) == 1 and downloads[0] < 12, said)
+    downloads = [re.fullmatch(r'Downloading the photo model: (\d+) of 35 MB\. One-time download, kept on this device\.', line) for line in said if line.startswith('Downloading')]
+    check('picker: the download is announced once, when it starts, with its size over every file and that it happens once, not at every step of the bar',
+          len(downloads) == 1 and downloads[0] is not None and int(downloads[0].group(1)) < 12, said)
     steps = ['Getting ready on your device', 'Starting the photo model', 'Scoring photo 1 of 3']
     check('picker: getting ready, starting and scoring are announced once, in order, and the whole run in at most five lines',
           [line for line in said if not line.startswith('Downloading')][:-1] == steps and len(PHOTOS) == 3 and len(said) <= 5, said)
@@ -248,6 +249,23 @@ def photos(browser):
     check('picker: a photo that cannot be opened is announced once, by name', said[-1] == 'No photo could be scored. broken.jpg could not be opened by this browser and was left out. Use JPEG or PNG.'
           and said.count(said[-1]) == 1 and page.evaluate(ACTIVE) == '#ph-in', said)
     check('picker: no script error', not page.errors, page.errors)
+    page.context.close()
+
+    # Cancel while the model downloads: reached with Tab, at least 44 px, announced once, and the focus goes to the file field.
+    page = open_page(browser)
+    page.route(MODEL, lambda route: None if route.request.method == 'GET' else route.continue_())   # the download never ends
+    tab_to(page, '#ph-in')
+    page.set_input_files('#ph-in', PHOTOS)
+    page.wait_for_selector('#ph-out .ph-cancel')
+    page.wait_for_timeout(1500)   # the download has been asked for by now
+    small, before = page.evaluate(SMALL, 'photo-tool'), len(heard(page, 'ph'))
+    tab_to(page, '#ph-out .ph-cancel')
+    page.keyboard.press('Enter')
+    page.wait_for_timeout(300)
+    said = heard(page, 'ph')[before:]
+    check('picker: Cancel is reached with Tab, is at least 44 px, is announced once and hands the focus to the file field',
+          not small and said == ['Cancelled. No photo was scored.'] and page.evaluate(ACTIVE) == '#ph-in' and page.locator('#ph-out .ph-cancel').count() == 0
+          and 'Cancelled' in page.inner_text('#ph-out') and not page.errors, f'{small} {said} {page.evaluate(ACTIVE)} {page.errors}')
     page.context.close()
 
     # The model cannot be downloaded: the failure is announced once; Retry is reached with Tab and hands the focus to the file field.

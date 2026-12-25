@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; script-src-attr 'none'; object-src 'none'; worker-src 'none'; frame-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; script-src-attr 'none'; object-src 'none'; worker-src 'self'; frame-src 'none'">
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Fur Boost: find the pets who will wait longest, and fund the help they need</title>
 <meta name="description" content="A free in-browser tool for PetFinder.my shelters, sponsors and volunteers. It ranks which pets are likely to wait longest and turns that ranking into targeted funding.">
@@ -17,8 +17,9 @@
 <link rel="stylesheet" href="extra-doctor.css">
 <link rel="stylesheet" href="extra-photo.css">
 <link rel="stylesheet" href="extra-quest.css">
+<link rel="modulepreload" href="js/main.js"><link rel="modulepreload" href="js/dom.js"><link rel="modulepreload" href="js/icons.js"><link rel="modulepreload" href="js/portrait.js"><link rel="modulepreload" href="js/tabs.js"><link rel="modulepreload" href="js/reset.js">
 <link rel="preload" as="fetch" crossorigin href="model/model_meta.json"><link rel="preload" as="fetch" crossorigin href="model/longstay_trees.json"><link rel="preload" as="fetch" crossorigin href="model/text_model.json"><link rel="preload" as="fetch" crossorigin href="model/home_week_trees.json"><link rel="preload" as="fetch" crossorigin href="model/home_month_trees.json">
-<link rel="modulepreload" href="js/about.js"><link rel="modulepreload" href="js/charts.js"><link rel="modulepreload" href="js/doctor.js"><link rel="modulepreload" href="js/dom.js"><link rel="modulepreload" href="js/home.js"><link rel="modulepreload" href="js/icons.js"><link rel="modulepreload" href="js/impact.js"><link rel="modulepreload" href="js/main.js"><link rel="modulepreload" href="js/model.js"><link rel="modulepreload" href="js/photo.js"><link rel="modulepreload" href="js/quest.js"><link rel="modulepreload" href="js/shelter.js"><link rel="modulepreload" href="js/sponsor.js"><link rel="modulepreload" href="js/tabs.js">
+<link rel="modulepreload" href="js/model.js"><link rel="modulepreload" href="js/doctor.js"><link rel="modulepreload" href="js/photo.js"><link rel="modulepreload" href="js/shelter.js"><link rel="modulepreload" href="js/sponsor.js"><link rel="modulepreload" href="js/quest.js"><link rel="modulepreload" href="js/second.js"><link rel="modulepreload" href="js/home.js"><link rel="modulepreload" href="js/impact.js"><link rel="modulepreload" href="js/charts.js"><link rel="modulepreload" href="js/about.js">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -38,6 +39,7 @@
   </nav>
 </header>
 <main id="main">
+<noscript><p class="card">Fur Boost needs JavaScript for its tools: the risk estimate, the photo check and the sponsor demo run in your browser. Turn JavaScript on and reload; the text of this page can be read without it.</p></noscript>
 <p id="load-error" class="card" role="alert" hidden>The model did not load. Check your connection and reload.</p>
 <section id="home" class="tab on" role="tabpanel">
   <div class="hero">
@@ -138,13 +140,14 @@
     <details><summary>Read more</summary><p>A boost starts with a cover photo check. A sponsor can also pay the adoption fee, charged 14 days after adoption, if the pet is not returned. Care units pay for the animal while it waits. Each goal is priced from the animal itself (age, breed, health), not from how the listing is written. When a pet leaves the list, unspent money moves to the next animal, up to that animal's goal, or to the shelter's care fund, as the sponsor chose.</p></details>
     <p class="note">Demo with made-up animals. No real money moves.</p>
   </div>
-  <div id="sp-stats" class="stats"></div>
   <div id="sp-list" class="grid"></div>
+  <div id="sp-stats" class="stats"></div>
   <div id="sp-ledger" class="card"></div>
 </section>
 
 <section id="quest" class="tab" role="tabpanel">
   <h2>Paw Quest</h2>
+  <p class="purpose">For people who cannot adopt: give a few minutes instead, and every task the shelter confirms sends it <b>RM 2</b> from a sponsor's matching pool.</p>
   <div class="lede">
     <p>Small tasks for long-stayers: share a listing, write a fuller description, offer to foster, sign up for a photo day or choose a cover. Each counts only once verified.</p>
     <details><summary>Read more</summary><p>Choosing a cover is the main task: go through a long-stayer's photos and say which should lead. The cover's score is the photo score that best predicts the wait, and the network on your device checks the photos. A corporate sponsor funds a matching pool: every <b>verified</b> action releases RM 2 to the shelter. A share is verified when a friend opens the link, the other tasks when the shelter confirms them. A daily limit and a check for scripted clicks hold back the rest.</p></details>

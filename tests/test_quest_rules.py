@@ -346,7 +346,7 @@ def exploit_checks(browser):
         page.click('[data-mission=share]', position={'x': 30 + 17 * i, 'y': 12 + 5 * i})
         page.wait_for_timeout(300)
     note = page.inner_text('#q-share-note')
-    check('share: four taps in two seconds, one per animal, count once', state(page)['pending'] == 10 and state(page)['today'] == 1 and page.evaluate(FEED).count('message and link copied') == 1, state(page))
+    check('share: four taps in two seconds, one per animal, count once', state(page)['pending'] == 10 and state(page)['today'] == 1 and page.evaluate(FEED).count('caption and link copied') == 1, state(page))
     check('share: the refusal says how long to wait', re.search(r'The next one counts in \d+ seconds', note), note)
     check('a11y: a refusal is announced through a status node that stays in the page', page.evaluate("document.querySelector('#q-live').textContent.trim()") == note
           and page.evaluate("document.querySelector('#q-live').getAttribute('role')") == 'status', page.evaluate("document.querySelector('#q-live').textContent"))
@@ -375,7 +375,9 @@ def exploit_checks(browser):
     check('a11y: a refused text marks its field invalid, moves the focus to it and is tied to it', field == {'focus': 'q-rewrite-text', 'invalid': 'true', 'required': True}
           and alphabet in described(page, 'q-rewrite-text'), f'{field} {described(page, "q-rewrite-text")}')
     check('a11y: the error of a refused text is directly under the text field', page.evaluate(UNDER, ['q-rewrite-note', 'q-rewrite-text']), page.evaluate(UNDER, ['q-rewrite-note', 'q-rewrite-text']))
-    honest = page.inner_text('#q-rewrite')
+    shown = page.inner_text('#q-rewrite')
+    page.click('#q-rewrite .q-how summary')
+    honest = page.inner_text('#q-rewrite') if 'The shelter reads every text before it counts.' in shown and 'in English or Malay' in shown else ''
     check('rewrite: the card says that the shelter checks the truth and that the device stops only junk', 'The shelter reads every text before it counts.' in honest
           and 'It cannot tell whether a text is true or about this animal' in honest and 'in English or Malay' in honest and 'never the text' in honest, honest[-600:])
     facts = page.inner_text('#q-rewrite-facts')

@@ -4,7 +4,7 @@ Serve docs/ locally, then run:  python tests/test_sponsor_flows.py http://localh
 Needs Playwright for Python; the browser is chosen in tests/common.py. The pages are opened with bypass_csp, as in the other
 flow files; the Content-Security-Policy itself is tested in tests/test_shell.py.
 """
-import json, re, sys, time
+import json, re, sys, time, urllib.parse
 from playwright.sync_api import sync_playwright
 from common import finish, launch
 
@@ -408,10 +408,101 @@ def narrow(browser):
     tab.close()
 
 
+def story_demo_and_whatsapp(browser):
+    """The first screen tells one animal's story; the pledge shows as three steps; "See it happen" plays them into the ledger; every animal has a WhatsApp share."""
+    tab = Tab(browser)
+    names = tab.names()
+    lead = tab.page.evaluate("""(() => { const card = document.querySelector('#sp-list .pet'), inView = el => { const box = el.getBoundingClientRect(); return box.top >= 0 && box.bottom <= innerHeight && box.width > 0; };
+        return {leads: document.querySelectorAll('#sp-list .pet.lead').length, first: card.classList.contains('lead'), name: card.querySelector('.pet-head b').textContent, scrolled: scrollY,
+                seen: ['.portrait', '.pet-head b', '.wait', '.story', '[data-pet]'].map(sel => inView(card.querySelector(sel))), story: [...card.querySelectorAll('.story li')].map(li => li.textContent.replace(/\\s+/g, ' ').trim()),
+                primary: [...card.querySelectorAll('.act')].map(b => b.textContent.trim()), wide: card.getBoundingClientRect().width / document.querySelector('#sp-list').getBoundingClientRect().width,
+                belowList: document.querySelector('#sp-stats').getBoundingClientRect().top > document.querySelector('#sp-list').getBoundingClientRect().bottom}; })()""")
+    name = names[0]
+    check('story: at 1366x768 the first screen shows one animal with its portrait, why it may wait, what RM 20 buys and one primary button',
+          lead['leads'] == 1 and lead['first'] and lead['name'] == name and lead['scrolled'] == 0 and all(lead['seen']) and lead['primary'] == [f'Sponsor {name}'] and lead['wide'] > 0.99
+          and len(lead['story']) == 2 and re.fullmatch(rf"Why {name} may wait The model's estimate is raised most by {name}'s [a-z, ]+( and [a-z, ]+)?\.", lead['story'][0])
+          and lead['story'][1] == f'What RM 20 buys A week of food for {name}.', json.dumps(lead))
+    check('story: the rest of the list follows the lead card, and the shelter\'s figures come after the list', len(names) == 8 and lead['belowList']
+          and tab.page.locator('#sp-list .pet:not(.lead) .story').count() == 0, str(names))
+
+    # The pledge as three steps: only on animals with a fee, none done before a pledge, the first done after it.
+    steps = lambda scope: tab.page.evaluate("""scope => [...document.querySelectorAll(`${scope} .sp-steps`)].map(ol => [...ol.children].map(li => [li.classList.contains('done'), li.textContent.replace(/\\s+/g, ' ').trim()]))""", scope)
+    fee_cards = tab.page.locator('#sp-list article:has([data-fee])').count()
+    before = steps('#sp-list')
+    check('timeline: every animal with an adoption fee shows the pledge as three steps, none of them done',
+          fee_cards >= 1 and len(before) == fee_cards and all(card == [[False, '1Pledge'], [False, '2Adopted'], [False, '3Charged after 14 days']] for card in before), str(before[:1]))
+    pet = tab.fee_pet()
+    tab.pledge(pet, 20)
+    own = tab.card(pet).locator('.sp-steps li').evaluate_all("items => items.map(li => [li.classList.contains('done'), li.textContent.replace(/\\s+/g, ' ').trim()])")
+    check('timeline: after a pledge the first step is done, with the amount and a "done" for screen readers', own == [[True, 'Pledge (done)RM 20'], [False, '2Adopted'], [False, '3Charged after 14 days']], str(own))
+    tab.close()
+
+    # "See it happen": pledge, adoption and charge, one after the other, with the functions of the pledge dialog and the staff view.
+    tab = Tab(browser)
+    pet, fee = tab.fee_pet(), 150
+    tab.page.evaluate("window.said = []; new MutationObserver(() => window.said.push(document.querySelector('#sp-live').textContent)).observe(document.querySelector('#sp-live'), {childList: true, characterData: true, subtree: true})")
+    idle = tab.page.evaluate("[document.querySelector('#sp-play').textContent.trim(), document.querySelector('#sp-demo-out').textContent, document.querySelector('#sp-demo .say').textContent]")
+    tab.page.click('#sp-play')
+    early = tab.page.evaluate("document.querySelector('#sp-play').click(), ({inert: document.querySelector('#sp-list').inert, busy: document.querySelector('#sp-play').getAttribute('aria-disabled'), label: document.querySelector('#sp-play').textContent.trim(),"
+                              " done: document.querySelectorAll('#sp-demo-out .sp-steps .done').length, focus: document.activeElement.id})")
+    check('demo: one button offers to play the three steps on one made-up animal; pressed, the first step shows and the list waits, and a second press while it plays starts nothing',
+          idle[0] == 'See it happen' and idle[1] == '' and 'one made-up animal' in idle[2] and early == {'inert': True, 'busy': 'true', 'label': 'Playing…', 'done': 1, 'focus': 'sp-play'}
+          and tab.stored('fb_pledge') == {pet: fee} and pet in tab.names(), f'{idle} {early}')
+    tab.page.wait_for_function("document.querySelectorAll('#sp-demo-out .sp-steps .done').length === 3 && document.querySelector('#sp-play').getAttribute('aria-disabled') === 'false'", timeout=8000)
+    row = tab.stored('fb_ledger')
+    ledger, out, said = tab.text('#sp-ledger'), tab.text('#sp-demo-out'), tab.page.evaluate('window.said')
+    check('demo: the animal was pledged for, adopted and charged 14 days later, on one ledger row that the played steps name',
+          len(row) == 1 and row[0]['pet'] == pet and row[0]['amount'] == fee and row[0]['status'] == 'charged' and row[0]['id'] in out and row[0]['id'] in ledger and 'Charged on' in ledger
+          and tab.stored('fb_clock') == 14 and tab.stored('fb_home') == [pet] and tab.stored('fb_outcome')[pet]['outcome'] == 'adopted' and pet not in tab.names()
+          and tab.raised() == fee and f"The shelter received {pet}'s fee of RM {fee} from a sponsor, not from the adopter." in out, json.dumps(row)[:300])
+    check('demo: the result is announced once, when the last step is done, and the list can be used again',
+          len([text for text in said if text.startswith('Played: ')]) == 1 and said[-1] == f"Played: RM {fee} was pledged toward {pet}'s adoption fee, {pet} was adopted, and the pledge was charged 14 days later. Receipt {row[0]['id']} is in the ledger."
+          and not tab.page.evaluate("document.querySelector('#sp-list').inert") and tab.text('#sp-play').strip() == 'Play it again', str(said))
+    tab.staff()
+    staff = tab.text('#sp-staff')
+    check('demo: the staff view holds the adoption like any other, with its note and the correction', f'{pet} was adopted on' in staff and 'RM 150 was charged.' in staff
+          and 'Played with “See it happen”' in staff and tab.page.locator('#sp-staff [data-correct]').count() == 1, staff[:300])
+    tab.close()
+
+    # Reduced motion: the three steps are there at once, with no timer.
+    context = browser.new_context(bypass_csp=True, viewport={'width': 390, 'height': 844}, reduced_motion='reduce')
+    page = context.new_page()
+    page.goto(URL)
+    page.wait_for_selector('#home-kpi .stat', state='attached')
+    page.click('nav button[data-tab=sponsor]')
+    page.wait_for_selector('#sp-list .pet')
+    at_once = page.evaluate("(() => { document.querySelector('#sp-play').click(); return [document.querySelectorAll('#sp-demo-out .sp-steps .done').length, document.querySelector('#sp-list').inert, JSON.parse(localStorage.fb_ledger)[0].status]; })()")
+    fit = page.evaluate("(({left, right}) => left >= 0 && right <= innerWidth)(document.querySelector('#sp-demo-out .sp-steps').getBoundingClientRect()) && document.documentElement.scrollWidth <= innerWidth")
+    check('demo: with reduced motion the three steps are done at once, and they fit a 390 px screen', at_once == [3, False, 'charged'] and fit, str(at_once))
+    context.close()
+
+    # WhatsApp: a plain link on every animal, with the caption a rescuer would post and the link that opens this animal's card.
+    tab = Tab(browser)
+    tab.context.grant_permissions(['clipboard-read', 'clipboard-write'])
+    names = tab.names()
+    links = tab.page.locator('#sp-list .pet a.wa').evaluate_all("links => links.map(a => ({href: a.getAttribute('href'), target: a.target, rel: a.rel, label: a.getAttribute('aria-label'), text: a.textContent.trim(), height: a.getBoundingClientRect().height}))")
+    texts = [urllib.parse.unquote(link['href'].split('?text=', 1)[1]) for link in links]
+    check('whatsapp: each of the eight animals has a plain wa.me link with a caption in a rescuer\'s words and its own ?pet= link',
+          len(links) == 8 and all(link['href'].startswith('https://wa.me/?text=') and (link['target'], link['rel'], link['text']) == ('_blank', 'noopener noreferrer', 'Share on WhatsApp') and link['height'] >= 44 for link in links)
+          and [link['label'] for link in links] == [f'Share {n} on WhatsApp' for n in names]
+          and all(text.startswith(f'{n} is still waiting for a forever home. A') and 'Serious adopters only, please.' in text and f'(Fur Boost demo: {n} is a made-up animal.)' in text
+                  and text.endswith(f' {URL}?pet={n}#sponsor') for n, text in zip(names, texts)), texts[0])
+    outside = tab.page.evaluate("({scripts: [...document.scripts].filter(s => new URL(s.src, location.href).origin !== location.origin).length, policy: document.querySelector('meta[http-equiv=Content-Security-Policy]').content})")
+    check('whatsapp: no script from outside is loaded and the policy names no other site', outside['scripts'] == 0 and 'wa.me' not in outside['policy'] and 'whatsapp' not in outside['policy'].lower()
+          and "default-src 'none'" in outside['policy'], str(outside))
+    tab.card(names[2]).locator('[data-caption]').click()
+    tab.page.wait_for_function("document.querySelector('#sp-live').textContent.startsWith('Caption')")
+    check('whatsapp: "Copy caption" puts the same words and link on the clipboard and says so on the card',
+          tab.page.evaluate('navigator.clipboard.readText()') == texts[2] and tab.card(names[2]).locator('.shared').inner_text() == f'Caption and link copied for {names[2]}.'
+          and tab.text('#sp-live') == f'Caption and link copied for {names[2]}.' and tab.card(names[2]).locator('[data-caption]').get_attribute('aria-label') == f'Copy the caption for {names[2]}', tab.text('#sp-live'))
+    check('story: no page errors', not tab.errors, '; '.join(tab.errors)[:200])
+    tab.close()
+
+
 def main():
     with sync_playwright() as p:
         browser = launch(p)
-        for scenario in [sponsor_cards, staff_outcome_and_rollover, pledges, returned_cancelled_lapsed, ledger_rows, checkout, copy_and_look, narrow]:
+        for scenario in [story_demo_and_whatsapp, sponsor_cards, staff_outcome_and_rollover, pledges, returned_cancelled_lapsed, ledger_rows, checkout, copy_and_look, narrow]:
             try:
                 scenario(browser)
             except Exception as e:   # a broken step fails its scenario and the others still run

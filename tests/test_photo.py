@@ -1,4 +1,5 @@
-"""Checks for the species head (dog, cat or cannot tell), and for the review fixes of the photo picker and Second Look.
+"""Checks for the species head (dog, cat or cannot tell), for the review fixes of the photo picker and Second Look, and for the
+download of the photo model: its progress over every file, Cancel, a browser that cannot run it, and no connection.
 
 Serve docs/ locally, then run:  NO_PROXY=localhost python3 tests/test_photo.py http://localhost:8765/
 Prints "ok name" or "FAIL name" for each check and exits non-zero when one fails.
@@ -31,12 +32,14 @@ results = []
 
 # Records what the picker shows and announces while it works: the visible line, the bar, and the status node.
 PROBE = """(() => {
-  window.rec = {texts: [], values: [], said: [], hiddenText: true, barTag: ''};
+  window.rec = {texts: [], values: [], scored: [], labels: [], once: [], said: [], hiddenText: true, barTag: ''};
   const push = (list, value) => { if (value !== '' && list.at(-1) !== value) list.push(value); };
   addEventListener('DOMContentLoaded', () => new MutationObserver(() => {
     const text = document.querySelector('#ph-out .ph-progress-text'), bar = document.querySelector('#ph-out .ph-progress progress');
     if (text) { push(rec.texts, text.textContent); rec.hiddenText &&= text.getAttribute('aria-hidden') === 'true'; }
-    if (bar && !bar.hidden) { rec.barTag = bar.tagName; push(rec.values, bar.value); }
+    if (bar && !bar.hidden) { rec.barTag = bar.tagName; push(text.textContent.startsWith('Downloading') ? rec.values : rec.scored, bar.value); push(rec.labels, bar.getAttribute('aria-label')); }
+    const once = document.querySelector('#ph-out .ph-once');
+    if (once && text) push(rec.once, `${text.textContent.split(/[ :]/)[0]}: ${once.hidden ? 'hidden' : once.textContent}`);
     const status = document.querySelector('#ph-status') ?? document.querySelector('#ph-live');
     if (status) push(rec.said, status.textContent);
   }).observe(document.body, {childList: true, subtree: true, characterData: true, attributes: true}));
@@ -178,12 +181,19 @@ def picker_checks(browser):
     downloads = [t for t in rec['texts'] if t.startswith('Downloading')]
     check('picker: the download shows a native <progress> that moves', rec['barTag'] == 'PROGRESS' and len(rec['values']) >= 3 and rec['values'] == sorted(rec['values']) and rec['values'][-1] == 1,
           f"{rec['barTag']} {rec['values'][:8]}")
-    check('picker: the download text changes at most every 25%', 2 <= len(downloads) <= 5 and downloads[-1] == 'Downloading the photo model: 23 of 23 MB…' and len(rec['values']) > len(downloads) - 1, downloads)
+    amounts = [int(m.group(1)) for m in (re.fullmatch(r'Downloading the photo model: (\d+) of 35 MB…', t) for t in downloads) if m]
+    check('picker: the download text counts megabytes over every file fetched, backbone and runtime (35 MB), up to the end',
+          len(amounts) == len(downloads) >= 3 and amounts == sorted(amounts) and len(set(amounts)) == len(amounts) and amounts[-1] == 35 and len(rec['values']) > len(downloads) - 1, downloads)
+    check('picker: while it downloads, a line says it is a one-time download kept on this device; the line is gone while photos are scored',
+          set(rec['once']) == {'Getting: hidden', 'Downloading: One-time download, kept on this device.', 'Starting: hidden', 'Scoring: hidden'}, rec['once'])
+    check('picker: while photos are scored the same bar counts the photos done, under its own name',
+          rec['scored'] == [i / 6 for i in range(6)] and rec['labels'] == ['Photo model download', 'Photos scored'], f"{rec['scored']} {rec['labels']}")
+    check('picker: the model ran in a worker: the page never loaded the runtime', page.evaluate('typeof ort') == 'undefined' and [w.url for w in page.workers] == [URL + 'js/photo-worker.js'])
     status = page.evaluate("(n => n && {role: n.getAttribute('role'), id: n.id})(document.querySelector('#ph-status') ?? document.querySelector('#ph-live'))")
     check('picker: progress is announced once, through a role=status node, and the visible words are hidden from screen readers',
           status and (status['id'] == 'ph-status' or status['role'] == 'status') and rec['hiddenText'] and page.evaluate("document.querySelectorAll('#ph-status, #ph-live').length") == 1, f"{status} {rec['said']}")
     check('picker: a run of six photos with a download is announced in five lines: each step once, then the result',
-          len(run) == 5 and re.fullmatch(r'Downloading the photo model: \d of 23 MB', run[1]) and [run[0]] + run[2:4] == ['Getting ready on your device', 'Starting the photo model', 'Scoring photo 1 of 6']
+          len(run) == 5 and re.fullmatch(r'Downloading the photo model: \d of 35 MB\. One-time download, kept on this device\.', run[1]) and [run[0]] + run[2:4] == ['Getting ready on your device', 'Starting the photo model', 'Scoring photo 1 of 6']
           and run[4].startswith('6 photos scored.') and 'Scoring photo 6 of 6…' in rec['texts'], run)
     check('picker: after choosing files the focus stays on the file field', page.evaluate(ACTIVE) == 'ph-in', page.evaluate(ACTIVE))
 
@@ -237,6 +247,112 @@ def picker_checks(browser):
     at_once = page.evaluate(ACTIVE)
     wait(page, "document.querySelectorAll('#ph-out .ph').length === 2")
     check('picker: after Retry the focus is on the file field, not on <body>', at_once == 'ph-in' and page.evaluate(ACTIVE) == 'ph-in', f'{at_once} {page.evaluate(ACTIVE)}')
+    page.context.close()
+
+
+def download_checks(browser):
+    """Cancel, a browser without WebAssembly, and no connection."""
+    asked = lambda page: [url.split('/')[-1] for url in page.asked if url.endswith(('.onnx', '.wasm', 'ort.min.js', '.mjs'))]
+
+    def start():
+        page = open_page(browser)
+        page.asked, page.aborted = [], []
+        page.on('request', lambda r: page.asked.append(r.url))
+        page.on('requestfailed', lambda r: page.aborted.append(r.url.split('/')[-1]))
+        tab(page, 'doctor')
+        return page
+
+    # Cancel while the backbone is still downloading (its request is held back): the download stops, and a new selection works.
+    page = start()
+    size = page.inner_text('#ph-size')
+    check('download: before the first photo the picker says what it costs: one download of up to 35 MB, backbone and runtime, then kept',
+          size == 'The first photo needs a one-time download of up to 35 MB: the photo model (23 MB) and its runtime. Both are then kept on this device.', size)
+    page.route(MODEL, lambda route: None if route.request.method == 'GET' else route.continue_())
+    page.set_input_files('#ph-in', [TAIL, CLOSE])
+    page.wait_for_selector('#ph-out .ph-cancel')
+    for _ in range(100):   # until the backbone has been asked for
+        if 'photo_backbone.onnx' in asked(page):
+            break
+        page.wait_for_timeout(100)
+    button = page.evaluate("(b => ({tag: b.tagName, type: b.type, text: b.textContent, height: Math.round(b.getBoundingClientRect().height)}))(document.querySelector('#ph-out .ph-cancel'))")
+    said = len(page.evaluate('rec.said'))
+    page.click('#ph-out .ph-cancel')
+    page.wait_for_timeout(500)
+    state = page.evaluate(f"({{out: document.querySelector('#ph-out').innerText.trim(), said: rec.said.slice({said}), focus: {ACTIVE}, cover: furBoost.getCover()}})")
+    check('download: Cancel is a real button of at least 44 px beside the progress', button == {'tag': 'BUTTON', 'type': 'button', 'text': 'Cancel', 'height': button['height']} and button['height'] >= 44, button)
+    check('download: Cancel stops the download, says so once on screen and to screen readers, and moves the focus to the file field',
+          'photo_backbone.onnx' in page.aborted and state == {'out': 'Cancelled: no photo was scored, so the risk estimate does not use a cover photo.', 'said': ['Cancelled. No photo was scored.'],
+                                                              'focus': 'ph-in', 'cover': None}, f'{page.aborted} {state}')
+    page.unroute(MODEL)
+    pick(page, [TAIL, CLOSE], 2)
+    check('download: after Cancel a new selection downloads the model and scores', page.evaluate('furBoost.getCover()') is not None and not page.errors, page.errors)
+
+    # Cancel while photos are scored: the photos left are not scored and nothing is shown for the ones that were.
+    page.set_input_files('#ph-in', SIX)
+    wait(page, "document.querySelector('#ph-out .ph-progress-text')?.textContent.startsWith('Scoring photo')")
+    page.click('#ph-out .ph-cancel')
+    page.wait_for_timeout(3000)
+    state = page.evaluate("({cards: document.querySelectorAll('#ph-out .ph').length, out: document.querySelector('#ph-out').innerText.trim(), cover: furBoost.getCover(), last: rec.texts.at(-1)})")
+    check('download: Cancel while scoring drops the run: no card appears afterwards and the estimate reads no cover',
+          state['cards'] == 0 and state['out'].startswith('Cancelled') and state['cover'] is None and state['last'] != 'Scoring photo 6 of 6…', state)
+    page.context.close()
+
+    # Cancel in Second Look: nothing is counted, the focus goes to its file field.
+    page = start()
+    page.route(MODEL, lambda route: None if route.request.method == 'GET' else route.continue_())
+    tab(page, 'quest')
+    chip(page, 'cat')
+    page.set_input_files('#second-in', [TAIL, OTHER])
+    page.wait_for_selector('#second-out .ph-cancel')
+    for _ in range(100):
+        if 'photo_backbone.onnx' in asked(page):
+            break
+        page.wait_for_timeout(100)
+    page.click('#second-out .ph-cancel')
+    page.wait_for_timeout(500)
+    state = page.evaluate(f"({{out: document.querySelector('#second-out').innerText.trim(), live: document.querySelector('#second-live').textContent, focus: {ACTIVE}, pending: {QUEST}.pending ?? 0}})")
+    check('download: Cancel in Second Look stops the download, counts nothing, says so and moves the focus to the file field',
+          'photo_backbone.onnx' in page.aborted and state == {'out': 'Cancelled: no photo was checked and nothing was counted.', 'live': 'Cancelled: no photo was checked and nothing was counted.',
+                                                              'focus': 'second-in', 'pending': 0}, f'{page.aborted} {state}')
+    page.context.close()
+
+    # A browser that cannot run the model is told so before anything large is downloaded. The page's WebAssembly is taken away;
+    # the worker's cannot be from here, so its own check (SIMD, OffscreenCanvas) is read in its source.
+    page = browser.new_context(viewport={'width': 390, 'height': 844}).new_page()
+    page.add_init_script("Object.defineProperty(globalThis, 'WebAssembly', {value: undefined});")
+    page.asked = []
+    page.on('request', lambda r: page.asked.append(r.url))
+    page.goto(URL)
+    page.wait_for_selector('#home-kpi .stat')
+    tab(page, 'doctor')
+    page.set_input_files('#ph-in', [TAIL, CLOSE])
+    page.wait_for_selector('#ph-retry')
+    out = page.inner_text('#ph-out .ph-fail')
+    check('download: without WebAssembly the picker says the model cannot run here, and not one byte of model or runtime is fetched',
+          out.strip().startswith('The photo model cannot run in this browser.') and 'could not be downloaded' not in out and asked(page) == [], f'{asked(page)} {out}')
+    source = page.evaluate("fetch('js/photo-worker.js').then(r => r.text())")
+    check('download: the worker checks SIMD and OffscreenCanvas before it loads the runtime, and the page asks it before the download starts',
+          0 < source.index('WebAssembly.validate(SIMD_PROBE)') < source.index('importScripts(') and "typeof OffscreenCanvas === 'function'" in source
+          and (lambda js: 0 < js.index("type: 'prepare'") < js.index('await downloadFiles()'))(page.evaluate("fetch('js/photo.js').then(r => r.text())")))
+    page.context.close()
+
+    # No connection and no model on this device: the message says which of the two is the matter.
+    page = start()
+    page.context.set_offline(True)
+    page.set_input_files('#ph-in', [TAIL, CLOSE])
+    page.wait_for_selector('#ph-retry')
+    out = page.inner_text('#ph-out .ph-fail')
+    check('download: offline with no model on the device, the picker says so and what to do',
+          out.strip().startswith('You are offline, and the photo model (up to 35 MB) is not on this device yet, so it could not be downloaded. Connect once, then try again') and 'cannot run' not in out, out)
+    page.context.set_offline(False)
+    page.click('#ph-retry')
+    wait(page, "document.querySelectorAll('#ph-out .ph').length === 2")
+    check('download: Retry works once the connection is back, and backbone and WebAssembly are each fetched once',
+          sorted(set(asked(page))) == ['ort-wasm-simd-threaded.mjs', 'ort-wasm-simd-threaded.wasm', 'ort.min.js', 'photo_backbone.onnx']
+          and asked(page).count('photo_backbone.onnx') == 1 and asked(page).count('ort-wasm-simd-threaded.wasm') == 1, asked(page))
+    stores = page.evaluate("Promise.all(['fb-photo-model', 'fb-photo-runtime'].map(name => caches.open(name).then(cache => cache.keys()).then(keys => keys.map(k => k.url.split('/').pop()))))")
+    check('download: the picker then says the model is on this device', stores == [['photo_backbone.onnx'], ['ort-wasm-simd-threaded.wasm']]
+          and page.inner_text('#ph-size') == 'The photo model is already on this device, so nothing more is downloaded.', f"{stores} {page.inner_text('#ph-size')}")
     page.context.close()
 
 
@@ -364,6 +480,7 @@ with sync_playwright() as p:
     chrome = launch(p)
     block('head', head_checks, chrome)
     block('picker', picker_checks, chrome)
+    block('download', download_checks, chrome)
     block('second', second_checks, chrome)
     chrome.close()
 

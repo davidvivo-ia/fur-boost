@@ -243,9 +243,11 @@ async def run(browser, width, height, mobile):
     await record_adopted(page, page.locator('#sp-list [data-home] >> nth=0'))
     check(f'{label}: when a pet goes home early its money moves to the next animal', f'Moved from {first}' in await text('#sp-ledger') and first != await text('#sp-list .pet b >> nth=0') and 'RM 50' in await text('#sp-list .pet >> nth=0'))
 
-    # The plain JavaScript scorer must agree with ONNX Runtime on the original model file (the runtime is loaded by the photo picker).
+    # The plain JavaScript scorer must agree with ONNX Runtime on the original model file. The app runs the runtime in a worker
+    # (js/photo-worker.js), so the test loads the vendored copy into the page itself.
+    await page.add_script_tag(url=URL + 'vendor/ort.min.js')
     gap = await page.evaluate("""async () => {
-        await furBoost.loadPhotoModel();
+        Object.assign(ort.env.wasm, {wasmPaths: new URL('vendor/', location.href).href, numThreads: 1});
         const form = furBoost.readForm(), model = furBoost.model;
         const profiles = [form, {...form, Type: 2, Age: 3, photos: 6, vacc_yes: 1}, {...form, Age: 96, Fee: 150, Quantity: 3},
                           {...form, photo_score: -1, text_score: 0.45}, {...form, photo_score: 0.2, text_score: 0.15}];

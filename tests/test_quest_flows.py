@@ -4,7 +4,7 @@ Serve docs/ locally, then run:  NO_PROXY=localhost python3 tests/test_quest_flow
 The pages are opened with bypass_csp (Playwright's string predicates are evaluated as scripts); the policy itself is tested in tests/test_shell.py.
 Prints "ok name" or "FAIL name" for each check and exits non-zero when one fails.
 """
-import json, re, sys, tempfile
+import json, re, sys, tempfile, urllib.parse
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 from common import finish, launch
@@ -53,6 +53,12 @@ LONG_TEXT = ('%s is a calm and gentle girl who loves sitting beside people in th
 CONTACT = "localStorage.fb_quest_contact = JSON.stringify({name: 'Aisha', contact: 'aisha@example.org'})"   # a volunteer who signed up before
 
 
+def opened(page, mission):
+    """The visible text of a mission card once its folded small print ("How it is checked") is open."""
+    page.evaluate("id => { document.querySelector(`#q-${id} .q-how`).open = true; }", mission)
+    return page.inner_text(f'#q-{mission}')
+
+
 def open_page(browser, script=None, **context):
     ctx = browser.new_context(**{'bypass_csp': True, 'viewport': {'width': 390, 'height': 844}, **context})
     page = ctx.new_page()
@@ -96,8 +102,8 @@ def photo_checks(browser):
     page.set_input_files('#ph-in', [TAIL, OTHER, CLOSE])
     page.wait_for_selector('#ph-out .ph', timeout=120000)
     seen = page.evaluate('seen')
-    amounts = [int(m.group(1)) for t in seen if (m := re.search(r'Downloading the photo model: (\d+) of 23 MB', t))]
-    check('photo: the download shows real progress in MB', len(set(amounts)) >= 3 and amounts == sorted(amounts) and amounts[-1] == 23, amounts)
+    amounts = [int(m.group(1)) for t in seen if (m := re.search(r'Downloading the photo model: (\d+) of 35 MB', t))]   # backbone and runtime together
+    check('photo: the download shows real progress in MB', len(set(amounts)) >= 3 and amounts == sorted(amounts) and amounts[-1] == 35, amounts)
     check('photo: each photo is announced while it is scored (the page gets a turn between photos)',
           all(any(f'Scoring photo {i} of 3' in t for t in seen) for i in (1, 2, 3)), seen[-6:])
     out = page.inner_text('#ph-out')
@@ -268,8 +274,11 @@ def quest_checks(browser):
     human_click(page, '[data-mission=share]')
     page.wait_for_function(f"{QUEST}.pending === 10")
     clip = page.evaluate('navigator.clipboard.readText()')
-    check('quest: Share copies a ready message with the animal and the link, then counts', name in clip and '#sponsor' in clip and f'{name}: message and link copied, waiting for a friend to open the link' in page.evaluate(FEED), clip)
-    check('copy: the share message asks plainly', clip.startswith(f'Meet {name}, ') and 'who may wait a long time for a home. Please share. http' in clip and 'One share can change that' not in clip, clip)
+    check('quest: Share copies a ready message with the animal and the link, then counts', name in clip and '#sponsor' in clip and f'{name}: caption and link copied, waiting for a friend to open the link' in page.evaluate(FEED), clip)
+    check('copy: the share caption is in a rescuer\'s words, names the facts adopters ask for and says the animal is made up',
+          clip.startswith(f'{name} is still waiting for a forever home. A') and re.search(r'-old (male|female) (dog|cat) in (Selangor|Kuala Lumpur)\. ', clip) is not None
+          and 'accinated' in clip and 'Serious adopters only, please.' in clip and f'(Fur Boost demo: {name} is a made-up animal.) http' in clip
+          and 'a dog of' not in clip and 'a cat of' not in clip and clip.strip() == page.inner_text('#q-share-text').strip(), clip)
     # The link of the message opens the Sponsor tab on that animal's card.
     friend = page.context.new_page()
     friend.goto(clip[clip.index('http'):])
@@ -299,8 +308,8 @@ def quest_checks(browser):
     human_click(page, '[data-mission=rewrite]')
     check('quest: Rewrite hands in a fuller text and says who reads it', page.inner_text('#q-rewrite-note') == '' and page.evaluate(QUEST)['pending'] == 30
           and f'{pet}: new description handed in' in page.evaluate(FEED) and 'The shelter reads it before it counts' in page.inner_text('#qmsg')
-          and 'The shelter reads every text before it counts.' in page.inner_text('#q-rewrite')
-          and 'description model is not used' in page.inner_text('#q-rewrite') and page.input_value('#q-rewrite-text') == '', page.evaluate(FEED))
+          and 'The shelter reads every text before it counts.' in page.inner_text('#q-rewrite') and not page.is_visible('#q-rewrite .q-how small')
+          and 'description model is not used' in opened(page, 'rewrite') and page.input_value('#q-rewrite-text') == '', page.evaluate(FEED))
 
     # Foster: a short form with dates and pet type, pending for the shelter.
     days = page.evaluate("[2, 1, 4].map(n => { const d = new Date(Date.now() + n * 864e5); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(v => String(v).padStart(2, '0')).join('-'); })")
@@ -372,8 +381,67 @@ def quest_checks(browser):
     human_click(page, '[data-mission=share]')
     page.wait_for_function(f"{QUEST}.pending === 10")
     shared = page.evaluate('shared')
-    check('quest: Web Share counts when the sheet completes and not when it is cancelled', 'cancelled' in cancelled and shared['url'].endswith('#sponsor') and 'Meet ' in shared['text']
+    check('quest: Web Share counts when the sheet completes and not when it is cancelled', 'cancelled' in cancelled and shared['url'].endswith('#sponsor') and shared['text'].startswith('Coco is still waiting for a forever home.') and 'http' not in shared['text']
           and ': shared, waiting' in page.evaluate(FEED), f'{cancelled} | {shared}')
+    page.context.close()
+
+
+def card_checks(browser):
+    """The top of the tab says what it is for; each of the four cards says how long it takes, what the shelter gets and where it stands; WhatsApp counts by the rules of a share."""
+    page = open_page(browser, permissions=['clipboard-read', 'clipboard-write'])
+    tab(page, 'quest')
+    page.wait_for_selector('#q-missions .quest')
+    purpose = page.inner_text('#quest .purpose')
+    top = page.evaluate("document.querySelector('#quest .purpose').getBoundingClientRect().bottom <= document.querySelector('#quest .lede').getBoundingClientRect().top")
+    check('cards: one sentence at the top says who the tab is for and what a confirmed task is worth', top and len(re.findall(r'[.!?](\s|$)', purpose)) == 1
+          and 'cannot adopt' in purpose and 'RM 2' in purpose and 'the shelter confirms' in purpose, purpose)
+    cards = page.evaluate("""[...document.querySelectorAll('#q-missions .quest')].map(card => ({id: card.id, time: card.querySelector('.q-meta').firstChild.textContent.trim(), paws: card.querySelector('.q-meta .pill').textContent,
+        gets: card.querySelector('.q-gets').textContent, state: card.querySelector('.q-state').textContent, cls: card.querySelector('.q-state').dataset.state,
+        folded: [...card.querySelectorAll('.q-how')].map(d => [d.open, d.querySelector('summary').textContent, d.querySelector('small').textContent.length > 40])}))""")
+    check('cards: four tasks, each with the time it takes, what the shelter gets, its paws and "To do", and the small print folded',
+          [c['id'] for c in cards] == ['q-share', 'q-photoday', 'q-rewrite', 'q-foster'] and all(re.search(r'\d+ (minute|hour)', c['time']) and c['gets'].startswith('The shelter gets ') and c['gets'].endswith('.')
+          and re.fullmatch(r'\+\d+ paws', c['paws']) and (c['state'], c['cls']) == ('To do', 'todo') and c['folded'] == [[False, 'How it is checked', True]] for c in cards), cards)
+    wide = open_page(browser, viewport={'width': 1366, 'height': 768})
+    tab(wide, 'quest')
+    wide.wait_for_selector('#q-missions .quest')
+    rows = wide.evaluate("[...document.querySelectorAll('#q-missions .quest')].map(card => Math.round(card.getBoundingClientRect().top))")
+    check('cards: at 1366 px the four cards stand two by two, with no card alone in a row', rows[0] == rows[1] and rows[2] == rows[3] and rows[0] < rows[2] and overflow(wide) <= 0, rows)
+    wide.context.close()
+
+    # The WhatsApp link is a plain link with the caption and the link of the chosen animal, and it follows the select.
+    link = lambda: page.evaluate("(a => ({href: a.href, target: a.target, rel: a.rel, tag: a.tagName, height: a.getBoundingClientRect().height}))(document.querySelector('#q-share-wa'))")
+    first = link()
+    page.select_option('#q-share-pet', index=1)
+    name, second = page.input_value('#q-share-pet'), link()
+    said = urllib.parse.unquote(second['href'].split('?text=', 1)[1])
+    check('whatsapp: a plain wa.me link carries the caption and the ?pet= link of the chosen animal, in a new tab, with no script from outside',
+          second['href'].startswith('https://wa.me/?text=') and said == page.inner_text('#q-share-text').strip() and said.endswith(f'?pet={name}#sponsor') and first['href'] != second['href']
+          and (second['target'], second['rel'], second['tag']) == ('_blank', 'noopener noreferrer', 'A') and second['height'] >= 44
+          and page.evaluate("[...document.scripts].every(s => new URL(s.src, location.href).origin === location.origin) && !document.querySelector('[data-via=copy]')"), second)
+    # Opening it counts once for that animal, as a share; the test keeps the browser from leaving for wa.me.
+    page.evaluate("document.addEventListener('click', e => { if (e.target.closest('a.wa')) e.preventDefault(); }, true)")
+    human_click(page, '#q-share-wa')
+    page.wait_for_function(f"{QUEST}.pending === 10")
+    state = lambda: page.evaluate("[document.querySelector('#q-share-state').textContent, document.querySelector('#q-share-state').dataset.state, document.querySelector('#q-rewrite-state').textContent]")
+    waiting = state()
+    human_click(page, '#q-share-wa')
+    again = page.inner_text('#q-share-note')
+    check('whatsapp: opening it counts once for the animal under the rules of a share, and the card then says it is waiting',
+          f'{name}: WhatsApp opened with the caption, waiting for a friend to open the link' in page.evaluate(FEED) and waiting == ['Waiting for a friend', 'waiting', 'To do']
+          and f'{name} was already shared from this device' in again and page.evaluate(QUEST)['pending'] == 10 and page.evaluate(QUEST)['today'] == 1, f'{waiting} {again}')
+    page.click('#q-verify')
+    check('cards: once the shelter has verified, the card says "Counted"', state() == ['Counted', 'counted', 'To do'] and page.evaluate(QUEST)['confirmed'] == 10, state())
+    page.context.close()
+
+    # Where the device has a share sheet, "Copy caption" is offered beside it and counts as the copy does.
+    page = open_page(browser, "navigator.share = data => { window.shared = data; return Promise.resolve(); };", permissions=['clipboard-read', 'clipboard-write'])
+    tab(page, 'quest')
+    human_click(page, '[data-via=copy]')
+    page.wait_for_function(f"{QUEST}.pending === 10")
+    clip = page.evaluate('navigator.clipboard.readText()')
+    check('copy caption: beside the share sheet it copies the caption with the link, counts as a share and does not open the sheet',
+          clip.strip() == page.inner_text('#q-share-text').strip() and page.evaluate('window.shared === undefined') and ': caption and link copied, waiting' in page.evaluate(FEED)
+          and page.inner_text('[data-via=copy]').strip() == 'Copy caption' and page.locator('[data-via=copy]').bounding_box()['width'] >= 120, clip)
     page.context.close()
 
 
@@ -412,6 +480,7 @@ with sync_playwright() as p:
     block('photo', photo_checks, chrome)
     block('second', second_checks, chrome)
     block('quest', quest_checks, chrome)
+    block('cards', card_checks, chrome)
     block('cap', cap_checks, chrome)
     chrome.close()
 

@@ -1,6 +1,7 @@
 """
 The shell of the site: the honest headline and fairness tables against docs/model/headline.json, the Content-Security-Policy
-across every flow, the privacy wording, labels on stacked tables and the phone layout of "How it works".
+across every flow, the privacy wording, labels on stacked tables, the phone layout of "How it works", the start-up (buttons
+that answer before the models arrive, a failed script, scripts off) and the service worker (repeat visits and offline).
 
     NO_PROXY=localhost python3 tests/test_shell.py http://localhost:8765/
 
@@ -9,6 +10,7 @@ No page here is opened with bypass_csp: this is the file that tests the policy a
 Prints "ok name" or "FAIL name" for every check and exits non-zero when one fails.
 """
 import glob
+import hashlib
 import json
 import os
 import re
@@ -51,6 +53,16 @@ def open_page(browser, width=1280, height=900, theme=None, missing=None, **conte
 def show(page, tab):
     page.click(f'nav button[data-tab={tab}]')
     page.wait_for_selector(f'#{tab}.on')
+
+
+def wait(page, expression, timeout=60):
+    """Waits until the expression is true in the page. Polled with evaluate, because the page's Content-Security-Policy forbids
+    the eval that wait_for_function needs for a string."""
+    for _ in range(timeout * 10):
+        if page.evaluate(expression):
+            return
+        page.wait_for_timeout(100)
+    raise TimeoutError(f'not true after {timeout} s: {expression}')
 
 
 def violations(page):
@@ -170,9 +182,11 @@ with sync_playwright() as p:
     rels = page.eval_on_selector_all('a[href^="http"]', "links => links.filter(a => new URL(a.href).origin !== location.origin).map(a => a.rel)")
     check('every external link has rel="noopener noreferrer"', len(rels) >= 8 and all(rel == 'noopener noreferrer' for rel in rels), rels)
     policy = page.evaluate("(m => m && m.httpEquiv === 'Content-Security-Policy' && m === document.querySelector('meta') ? m.content : '')(document.head.firstElementChild)")
-    check('the Content-Security-Policy is the first meta of the head, with no inline script allowed',
+    check('the Content-Security-Policy is the first meta of the head, with no inline script allowed and workers from this site only',
           policy.startswith("default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self';") and "base-uri 'none'" in policy and "form-action 'none'" in policy
-          and all(f"{directive} 'none'" in policy.split('; ') for directive in ('script-src-attr', 'object-src', 'worker-src', 'frame-src'))
+          and all(f"{directive} 'none'" in policy.split('; ') for directive in ('script-src-attr', 'object-src', 'frame-src'))
+          and "worker-src 'self'" in policy.split('; ') and "connect-src 'self'" in policy.split('; ') and "img-src 'self' blob:" in policy.split('; ')
+          and 'blob:' not in policy.replace("img-src 'self' blob:", '') and 'data:' not in policy and '*' not in policy and 'http' not in policy
           and "'unsafe-inline'" not in policy.split('script-src')[1].split(';')[0] and not re.search(r'<script(?![^>]*\bsrc=)', html), policy)
     page.context.close()
 
@@ -219,18 +233,178 @@ with sync_playwright() as p:
         for tab in TABS:
             show(page, tab)
         page.wait_for_timeout(300)
-        # The vendored runtime (protobuf.js inside vendor/ort.min.js) probes for Node's require with eval inside a try block.
-        # The policy blocks the probe, the runtime carries on, and nothing else on the site may be blocked.
-        probe = 'script-src: eval in ort.min.js'
-        found = [v for v in violations(page) if v != probe and "'unsafe-eval'" not in v]
+        found = violations(page)
         if theme == 'light':
-            probes = page.evaluate('cspViolations').count(probe)
-            check('photos: the only thing the policy blocks is the runtime\'s optional eval probe, which it survives', probes <= 2, probes)
+            workers = [worker.url for worker in page.workers]
+            check('photos: the runtime is loaded and run by a worker of this site, never by the page', workers == [URL + 'js/photo-worker.js'] and page.evaluate('typeof ort') == 'undefined'
+                  and any(url == URL + 'vendor/ort.min.js' for url in page.requests), workers)
         check(f'{theme}: zero CSP violations over six tabs, the theme switch, the CSV, Copy, Share{", photo scoring" if theme == "light" else ""} and a dialog', not found, found)
         check(f'{theme}: no script error and no failed section', not page.errors and page.locator('.screen-error').count() == 0 and page.is_hidden('#load-error'), page.errors)
         outside = sorted({url for url in page.requests if not url.startswith((URL, 'blob:', 'data:'))})
         check(f'{theme}: no request leaves this site', not outside and len(page.requests) > 30, outside)
         page.context.close()
+
+    # The shell answers before the models arrive: here the largest model file is held back.
+    context = browser.new_context(viewport={'width': 390, 'height': 740}, reduced_motion='reduce')
+    page, held, errors = context.new_page(), [], []
+    page.on('pageerror', lambda e: errors.append(str(e)))
+    page.add_init_script(WATCH)
+    page.route('**/model/longstay_trees.json', held.append)
+    page.goto(URL, wait_until='commit')
+    page.wait_for_selector('#theme svg')   # the shell has started
+    after = lambda tab: page.evaluate("id => getComputedStyle(document.getElementById(id), '::after').content", tab)
+    waiting = page.evaluate("({started: document.getElementById('main').classList.contains('started'), kpi: document.querySelectorAll('#home-kpi .stat').length, handle: typeof window.furBoost})")
+    check('shell: it runs while a model file is still on its way', len(held) == 1 and waiting == {'started': False, 'kpi': 0, 'handle': 'undefined'}, f'{len(held)} {waiting}')
+    hero = page.evaluate("({text: getComputedStyle(document.querySelector('#home .hero')).visibility, footer: document.querySelector('footer').getBoundingClientRect().top >= innerHeight})")
+    check('shell: Overview shows its own text with a placeholder at its end, and the footer waits below the screen',
+          'Loading this section' in after('home') and hero == {'text': 'visible', 'footer': True}, f"{after('home')} {hero}")
+    page.click('.cta [data-go=doctor]')
+    doctor = page.evaluate("""({on: document.querySelector('#doctor').classList.contains('on'), tab: document.querySelector('nav [data-tab=doctor]').getAttribute('aria-selected'), hash: location.hash,
+        form: getComputedStyle(document.querySelector('#doctor form')).visibility})""")
+    check('shell: a shortcut opens its tab at once, and the tab shows a placeholder in place of a form that cannot answer yet',
+          doctor == {'on': True, 'tab': 'true', 'hash': '#doctor', 'form': 'hidden'} and 'Loading this section' in after('doctor'), f"{doctor} {after('doctor')}")
+    page.focus('nav [data-tab=doctor]')
+    page.keyboard.press('ArrowRight')
+    moved, was = page.evaluate("document.querySelector('#sponsor').classList.contains('on') && document.activeElement.dataset.tab === 'sponsor'"), page.evaluate('document.documentElement.dataset.theme ?? null')
+    page.click('#theme')
+    check('shell: the arrow keys move between tabs and the theme button switches the theme before the models arrive',
+          moved and was is None and page.evaluate('document.documentElement.dataset.theme') == 'dark' and page.get_attribute('#theme', 'aria-label') == 'Switch to the light theme')
+    page.click('nav [data-tab=home]')
+    page.click('[data-guide=listing]')
+    early = page.evaluate("({on: document.querySelector('#doctor').classList.contains('on'), risk: document.querySelectorAll('#doc-out .risk').length})")
+    for route in held:
+        route.continue_()
+    page.wait_for_selector('#doc-out .risk')
+    ready = page.evaluate("({started: document.getElementById('main').classList.contains('started'), kpi: document.querySelectorAll('#home-kpi .stat').length, form: getComputedStyle(document.querySelector('#doctor form')).visibility})")
+    check('shell: a guided step pressed early opens Profile Doctor at once and shows its example as soon as the model is there',
+          early == {'on': True, 'risk': 0} and ready == {'started': True, 'kpi': 4, 'form': 'visible'} and after('doctor') == 'none' and after('home') == 'none', f"{early} {ready} {after('doctor')}")
+    check('shell: no script error and no CSP violation on the way', not errors and not page.evaluate('cspViolations'), f"{errors} {page.evaluate('cspViolations')}")
+    context.close()
+
+    # Nothing on screen moves when the lists and figures arrive, on the tabs whose footer used to jump (layout shift 0.40 and more before).
+    for tab in ('sponsor', 'quest', 'impact'):
+        context = browser.new_context(viewport={'width': 393, 'height': 727}, reduced_motion='reduce')
+        page, held = context.new_page(), []
+        page.add_init_script("window.shift = 0; new PerformanceObserver(list => { for (const entry of list.getEntries()) if (!entry.hadRecentInput) shift += entry.value; }).observe({type: 'layout-shift', buffered: true});")
+        page.route('**/model/longstay_trees.json', held.append)
+        page.goto(f'{URL}#{tab}', wait_until='commit')
+        page.wait_for_selector('#theme svg')
+        page.wait_for_timeout(600)   # the tab is painted without its data
+        painted = page.evaluate("id => getComputedStyle(document.getElementById(id), '::after').content", tab)
+        for route in held:
+            route.continue_()
+        page.wait_for_selector('#home-kpi .stat', state='attached')
+        page.wait_for_timeout(1200)
+        shift = page.evaluate('shift')
+        check(f'{tab}: opened by its address before the data is there, it shows a placeholder, and the layout shift when the data arrives stays under 0.1 ({shift:.3f})',
+              'Loading this section' in painted and shift < 0.1 and page.evaluate("document.getElementById('main').classList.contains('started')"), f'{painted} {shift}')
+        context.close()
+
+    # One script of the app is missing, or throws while it starts: the page says so and offers Reload; it is not left dead and silent.
+    broken = {'a module that is not found (js/quest.js, 404)': lambda route: route.fulfill(status=404, body='gone'),
+              'a module that throws while it starts (js/about.js)': lambda route: route.fulfill(content_type='text/javascript', body='throw new Error("boom");'),
+              'a helper of the shell that is not found (js/tabs.js, 404)': lambda route: route.fulfill(status=404, body='gone')}
+    for name, answer in broken.items():
+        context = browser.new_context(viewport={'width': 390, 'height': 740}, reduced_motion='reduce')
+        page, glob_ = context.new_page(), '**/js/' + name.split('js/')[1].split('.js')[0] + '.js'
+        page.route(glob_, answer)
+        page.goto(URL)
+        page.wait_for_selector('#start-error')
+        box = page.evaluate("""(box => ({role: box.getAttribute('role'), first: box === document.getElementById('main').firstElementChild, text: box.querySelector('p').textContent,
+            button: box.querySelector('button').textContent, height: Math.round(box.querySelector('button').getBoundingClientRect().height),
+            placeholder: getComputedStyle(document.querySelector('.tab.on'), '::after').content, kpi: document.querySelectorAll('#home-kpi .stat').length}))(document.getElementById('start-error'))""")
+        check(f'{name}: an alert at the top of the page says the app could not start, with a Reload button, and no placeholder keeps promising',
+              box == {'role': 'alert', 'first': True, 'text': 'Fur Boost could not start: part of the app did not load. Check your connection, then reload the page.', 'button': 'Reload',
+                      'height': box['height'], 'placeholder': 'none', 'kpi': 0} and box['height'] >= 44 and page.is_visible('#start-error button') and page.locator('#start-error').count() == 1, box)
+        if 'tabs' not in name:
+            page.click('nav [data-tab=about]')
+            check(f'{name}: the tabs still switch and the static text can be read', page.is_visible('#about h2') and page.is_visible('#start-error'))
+        page.unroute(glob_)
+        page.focus('#start-error button')
+        page.keyboard.press('Enter')
+        page.wait_for_selector('#home-kpi .stat', state='attached')
+        check(f'{name}: Reload starts the app once the script is back', page.locator('#start-error').count() == 0 and page.evaluate("document.getElementById('main').classList.contains('started')"))
+        context.close()
+
+    # Scripts off: a line says what needs them, the static text is there, and no placeholder waits for anything.
+    context = browser.new_context(viewport={'width': 390, 'height': 740}, java_script_enabled=False)
+    page = context.new_page()
+    page.goto(URL)
+    line = page.inner_text('main noscript')
+    check('scripts off: the first line of the page says the tools need JavaScript and that the text can still be read',
+          line.startswith('Fur Boost needs JavaScript for its tools') and 'Turn JavaScript on and reload' in line and page.locator('main > :first-child').evaluate('node => node.tagName') == 'NOSCRIPT'
+          and page.is_visible('#home .hero h2') and html.count('<noscript>') == 1, line)
+    context.close()
+
+    # The service worker: the app's own files are kept after the first visit, so a repeat visit downloads nothing and a reload offline works.
+    with urllib.request.urlopen(URL + 'sw.js') as response:
+        worker = response.read().decode()
+    listed = lambda name: re.search(name + r' = \[(.*?)\];', worker, re.S).group(1)
+    names = lambda block, folder, ext: [f'{folder}/{name}.{ext}' for name in re.findall(r"'([\w-]+)'", block)]
+    shell_block = listed('SHELL')
+    scripts, files = (re.search(r"\.\.\.\[([^\]]*)\]\.map\(name => `" + folder + r"/\$\{name\}\." + ext + r"`\)", shell_block, re.S).group(1) for folder, ext in (('js', 'js'), ('model', 'json')))
+    shell = re.findall(r"'([^']+)'", shell_block.split('...')[0]) + names(scripts, 'js', 'js') + names(files, 'model', 'json')
+    runtime = re.findall(r"'([^']+)'", listed('PHOTO_RUNTIME'))
+    digest = hashlib.sha256()
+    for path in shell + runtime:
+        with urllib.request.urlopen(URL + path.removeprefix('./')) as response:
+            digest.update(response.read())
+    version = re.search(r"const VERSION = '([0-9a-f]{12})';", worker)
+    check(f"service worker: VERSION is the hash of every file it keeps, so a deploy that changes one installs a new worker (set VERSION = '{digest.hexdigest()[:12]}' in docs/sw.js)",
+          version and version.group(1) == digest.hexdigest()[:12] and len(shell) == 50 and shell[0] == './' and runtime == ['vendor/ort.min.js', 'vendor/ort-wasm-simd-threaded.mjs'], version and version.group(1))
+    check('service worker: every address in it and its registration are relative, so the site works under a path such as /fur-boost/',
+          not any(path.startswith(('/', 'http')) for path in shell + runtime) and not re.search(r"""['"`](/\w|https?:)""", worker)
+          and "register('sw.js')" in urllib.request.urlopen(URL + 'js/main.js').read().decode())
+
+    page = open_page(browser)
+    page.evaluate("caches.open('fb-shell-old').then(cache => cache.put('old.txt', new Response('from an earlier deploy')))")
+    for tab in TABS:
+        show(page, tab)
+    wait(page, "navigator.serviceWorker.getRegistration().then(r => !!r?.active)")
+    wait(page, "caches.keys().then(keys => !keys.includes('fb-shell-old'))")
+    kept = page.evaluate("""async () => { const names = await caches.keys(), shell = names.filter(name => name.startsWith('fb-shell-'));
+        return {shell, scope: (await navigator.serviceWorker.getRegistration()).scope, urls: (await (await caches.open(shell[0])).keys()).map(request => request.url).sort(),
+                controlled: !!navigator.serviceWorker.controller}; }""")
+    check('service worker: registered for this folder after the app has started, without taking over the first visit',
+          kept['scope'] == URL and kept['controlled'] is False and kept['shell'] == [f'fb-shell-{version.group(1)}'], f"{kept['scope']} {kept['shell']}")
+    check('service worker: it keeps exactly the files it lists, all of this site, and removes the cache of an earlier deploy',
+          kept['urls'] == sorted(URL + path.removeprefix('./') for path in shell), [url for url in kept['urls'] if not url.startswith(URL)] or len(kept['urls']))
+    own = sorted({url.split('#')[0].split('?')[0] for url in page.requests if url.startswith(URL)} - {URL + 'sw.js'})
+    check('service worker: every file the six tabs ask for is one of them', len(own) >= 45 and not [url for url in own if url not in kept['urls']], [url for url in own if url not in kept['urls']])
+    page.set_input_files('#ph-in', PHOTOS)
+    show(page, 'doctor')
+    page.wait_for_selector('#ph-out .ph', timeout=120000)
+    wait(page, f"caches.open('fb-shell-{version.group(1)}').then(cache => cache.keys()).then(keys => keys.length === {len(shell) + len(runtime)})")
+    stores = page.evaluate("""async () => Object.fromEntries(await Promise.all((await caches.keys()).map(async name => [name, (await (await caches.open(name)).keys()).map(request => request.url.split('/').pop())])))""")
+    check('service worker: once photos are scored it also keeps the two scripts of the runtime; backbone and WebAssembly stay in their own stores',
+          stores['fb-photo-model'] == ['photo_backbone.onnx'] and stores['fb-photo-runtime'] == ['ort-wasm-simd-threaded.wasm']
+          and not any(name.endswith(('.onnx', '.wasm')) for name in stores[f'fb-shell-{version.group(1)}']), {name: len(urls) for name, urls in stores.items()})
+
+    del page.requests[:]
+    page.reload()
+    page.wait_for_selector('#home-kpi .stat', state='attached')
+    for tab in TABS:
+        show(page, tab)
+    page.wait_for_timeout(500)
+    sent = page.evaluate("[performance.getEntriesByType('navigation')[0], ...performance.getEntriesByType('resource')].filter(entry => entry.transferSize > 0).map(entry => entry.name)")
+    check('service worker: a repeat visit is answered from this device: not one byte is downloaded for the page, its scripts, styles or model files',
+          page.evaluate('!!navigator.serviceWorker.controller') and not sent and len(page.evaluate("performance.getEntriesByType('resource')")) >= 40, sent)
+    page.context.set_offline(True)
+    page.reload()
+    page.wait_for_selector('#home-kpi .stat', state='attached')
+    show(page, 'about')
+    offline = {'kpi': page.locator('#home-kpi .stat').count(), 'ladder': page.locator('#ladder tr').count(), 'pets': page.locator('#sp-list .pet').count()}
+    show(page, 'doctor')
+    page.click('#examples button >> nth=0')
+    page.wait_for_selector('#doc-out .risk')
+    check('service worker: a reload with no connection starts the whole app: figures, tables, the sponsor list and the risk estimate',
+          offline == {'kpi': 4, 'ladder': 5, 'pets': 8} and page.is_hidden('#load-error') and page.locator('.screen-error, #start-error').count() == 0 and not page.errors, f'{offline} {page.errors}')
+    page.set_input_files('#ph-in', PHOTOS)
+    page.wait_for_selector('#ph-out .ph, #ph-out .ph-fail', timeout=120000)
+    check('service worker: photos are scored with no connection once the model is on this device', page.locator('#ph-out .ph').count() == len(PHOTOS) and not page.errors,
+          page.inner_text('#ph-out')[:200])
+    check('service worker: no CSP violation with the worker registered, on a repeat visit or offline', not violations(page), violations(page))
+    page.context.close()
 
     # Phones: stacked tables keep their column names for assistive technology, and How it works fits.
     page = open_page(browser, 360, 740)

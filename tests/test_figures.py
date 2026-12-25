@@ -194,6 +194,44 @@ with sync_playwright() as p:
     check('Impact: the simulated range of the funds calculator is the one of funnel.json',
           f'Simulated range: RM {rail[0]} to RM {rail[2]}' in fun and f'Median: RM {rail[1]}' in fun, fun[:200])
 
+    # Each calculator leads with one sentence and one number, above its inputs and labelled as simulated.
+    reached = page.eval_on_selector_all('#imp-out .compare .val', 'cells => cells.map(c => c.textContent)')
+    lead = page.evaluate("""['imp', 'fun'].map(id => { const lead = document.querySelector(`#${id}-lead`), form = document.querySelector(`#${id}`);
+        return {above: lead.getBoundingClientRect().bottom <= form.getBoundingClientRect().top, sentences: lead.querySelectorAll('.lead-say').length, numbers: lead.querySelectorAll('.hero-num').length,
+                number: lead.querySelector('.hero-num').textContent, tags: [...lead.querySelectorAll('.tag')].map(t => t.textContent)}; })""")
+    check('Impact: the first calculator leads with the long-stayers reached, the same two figures as its bars, labelled simulated and measured',
+          lead[0] == {'above': True, 'sentences': 1, 'numbers': 1, 'number': f'{reached[1]} against {reached[0]} picked at random', 'tags': ['Simulated', 'Measured']}, lead[0])
+
+    def funds(rate_pct):
+        """What the funds calculator must show for a share of givers, from its own inputs: gifts alone after the fee, and with the matching pool."""
+        gift, quest, match, rail_name = (float(page.input_value(f'#fun [name={n}]')) if n != 'r' else page.input_value('#fun [name=r]') for n in ('g', 'v', 'm', 'r'))
+        donors = 1000 * rate_pct / 100
+        fee = {'fpx': donors, 'qr': 0.005 * donors * gift, 'covered': 0}[rail_name]
+        return donors * gift - fee, donors * gift - fee + min(300, 1000 * quest / 100 * match)
+
+    for rail_name in ('fpx', 'qr'):
+        page.select_option('#fun [name=r]', rail_name)
+        alone, with_pool = funds(float(page.input_value('#fun [name=c]')))
+        check(f'Impact ({rail_name}): the funds lead and the line beside the full figure give the gifts alone, without the matching pool',
+              page.text_content('#fun-lead .hero-num') == f'{rm(alone)} {rm(with_pool)} if a sponsor adds a matching pool' and page.text_content('#fun-lead .tag') == 'Simulated'
+              and page.text_content('#fun-out .hero-num') == rm(with_pool) and page.text_content('#fun-gifts b') == rm(alone)
+              and 'without the sponsor matching pool' in page.text_content('#fun-gifts') and lead[1]['above'], page.text_content('#fun-lead'))
+        tiles = page.eval_on_selector_all('#fun-cases .stat', "tiles => tiles.map(t => [t.querySelector('.eyebrow').textContent, t.querySelector('b').textContent, t.querySelector('small').textContent])")
+        check(f'Impact ({rail_name}): low, expected and high are the 5th, 50th and 95th percentile of the share who give in funnel.json, at the inputs on screen',
+              tiles == [[f'{name}: {share:.1f}% give', rm(funds(share)[0]), f'{rm(funds(share)[1])} with the matching pool'] for name, share in zip(('Low', 'Expected', 'High'), funnel['conversion_pct'])]
+              and 'model/funnel.json' in page.text_content('#fun-out') and 'No pilot has measured this share' in page.text_content('#fun-out'), tiles)
+    page.select_option('#fun [name=r]', 'fpx')
+
+    # The hosting note: data served = users x (first visit + one in ten x photo model), against the 100 GB soft limit read on its date.
+    per_user_mb = 0.36 + 0.1 * 26.3
+    host, host_note = rows_of(page, 'host')[1:], page.text_content('#host')
+    check('Impact: the hosting table is worked out from the measured sizes and the published limit, as a dated note with its sources',
+          host == [['1,000', f'{1000 * per_user_mb / 1000:.1f} GB', 'RM 0: 3% of its soft limit', 'RM 0 by its published limits'],
+                   ['100,000', f'{js_round(100000 * per_user_mb / 1000):,} GB', '3 times its soft limit', 'RM 0 by its published limits'],
+                   ['1,000,000', f'{js_round(1000000 * per_user_mb / 1000):,} GB', 'Not viable', 'RM 0 by its published limits']]
+          and 'Dated note, 24 Dec 2026.' in host_note and f'about {int(100 * 1000 / per_user_mb // 1000 * 1000):,} users a month' in host_note
+          and 'docs.github.com' in host_note and 'developers.cloudflare.com' in host_note and 'third-party summary' in host_note and 'not meant for commercial transactions' in host_note, host)
+
     # How it works.
     show(page, 'about')
     page.wait_for_selector('#within caption', state='attached')

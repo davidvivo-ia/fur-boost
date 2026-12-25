@@ -79,3 +79,39 @@ fieldset.sp-outcomes { border: 0; background: none; margin: 0 0 .8rem; padding: 
 }
 /* sponsor, round 5: what staff recorded as spent, under the meter */
 .pet .spent { display: block; margin-top: .3rem; color: var(--ink-2); font-size: .78rem; }
+/* sponsor, round 6: the lead animal's story, the pledge in three steps, "See it happen" and the WhatsApp share */
+.pet-body { display: flex; flex-direction: column; gap: .7rem; flex: 1; min-width: 0; }
+.pet-body > .act { margin-top: auto; }
+.story { list-style: none; margin: 0; padding: 0; display: grid; gap: .3rem; font-size: .95rem; }
+.story span { display: block; font-size: .78rem; font-weight: 700; color: var(--ink-2); }
+@media (min-width: 700px) {
+  .pet.lead { grid-column: 1 / -1; flex-direction: row; gap: 0; }
+  .pet.lead .portrait.banner { flex: none; width: 36%; height: auto; aspect-ratio: auto; align-self: stretch; }
+  .pet.lead .pet-body { margin-top: .9rem; gap: .5rem; }
+  .pet.lead > :last-child { margin-bottom: .6rem; }
+  .pet.lead .pet-head b { font-size: 1.5rem; }
+  .pet.lead .story { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .3rem 1.2rem; }
+  .pet.lead .pet-body > .act { align-self: flex-start; min-width: 14rem; margin-top: 0; }
+}
+.sp-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .4rem; font-size: .78rem; color: var(--ink-2); }
+.sp-steps li { position: relative; display: flex; flex-direction: column; gap: .2rem; }
+.sp-steps li:not(:last-child)::after { content: ""; position: absolute; top: .7rem; left: 1.5rem; right: -.4rem; border-top: 2px solid var(--line); }
+.sp-steps .dot { position: relative; z-index: 1; display: grid; place-items: center; width: 1.5rem; height: 1.5rem; border: 2px solid var(--field-line); border-radius: 50%; background: var(--surface); font-size: .75rem; font-weight: 800; }
+.sp-steps .dot .ic { width: .9rem; height: .9rem; }
+.sp-steps .done { color: var(--ink); font-weight: 600; }
+.sp-steps .done .dot { border-color: var(--good-ink); background: var(--good-bg); color: var(--good-ink); }
+.sp-steps .done:not(:last-child)::after { border-color: var(--good-ink); }
+.sp-steps small { display: block; font-weight: 400; color: var(--ink-2); }
+#sp-demo { margin: 0 0 .8rem; padding: .45rem .8rem; }
+#sponsor .lede .note { margin-bottom: .6rem; }
+#sp-demo .say { flex: 1 1 16rem; font-size: .9rem; color: var(--ink-2); }
+#sp-play { gap: .4rem; }
+#sp-play[aria-disabled=true] { opacity: .6; cursor: default; }
+#sp-demo-out { flex-basis: 100%; }
+#sp-demo-out:empty { display: none; }
+#sp-demo-out .sp-steps { max-width: 34rem; font-size: .85rem; }
+#sp-demo-out p { margin: .6rem 0 0; font-size: .92rem; }
+.share-row { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0 1rem; }
+.share-row .link { display: inline-flex; align-items: center; gap: .3rem; min-height: 44px; font-size: .88rem; font-weight: 600; color: var(--brand-ink); }
+.share-row .shared { flex-basis: 100%; color: var(--ink-2); font-size: .78rem; overflow-wrap: anywhere; }
+.share-row .shared:empty { display: none; }

@@ -2,27 +2,31 @@
  * Cover photo picker: a small vision transformer (DINO ViT-S/16 backbone with 8-bit weights, 23 MB, and three linear heads: appeal, cover score, dog or cat) scores photos on the
  * device. Photos are decoded and scored in the browser and are never uploaded.
  *
- * The backbone runs on ONNX Runtime Web. That runtime is 11 MB of WebAssembly (about 3 MB as sent), so it and the
- * backbone are fetched only when the first photo is added; the rest of the app never needs them. The backbone is
- * downloaded with visible progress and kept in the Cache API, so a later visit does not download it again. The
- * backbone file takes pixels from 0 to 1 and normalises them itself.
+ * The backbone runs on ONNX Runtime Web, 12 MB of WebAssembly and script. Both are fetched only when the first photo is
+ * added, after a check that this browser can run them; the rest of the app never needs them. The download shows its
+ * progress over all files and can be cancelled; backbone and runtime are then kept in the Cache API, so a later visit
+ * does not download them again. A worker (photo-worker.js) downloads, prepares each photo and runs the backbone, so the
+ * page stays responsive; the heads, which are a few sums, are applied here.
  */
 import {$, esc, icon, plural} from './dom.js';
 
-const SIDE = 224;                      // the model reads a 224 x 224 crop
 const MAX_PHOTOS = 6;
 const FLAT_SHARE = 0.4;                // a picture with more of its area in flat colour than this is a screenshot or a drawing: photos in the tests stay under 0.1, app screenshots are over 0.5
 
-const MODEL_URL = 'model/photo_backbone.onnx';
-const MODEL_BYTES = 23.2e6;            // size of the backbone: what the visitor is told before and during the download
-const MODEL_CACHE = 'fb-photo-model';  // Cache API store that keeps the backbone for the next visit
+// What the first photo downloads, with the size of each file and the Cache API store that keeps it for the next visit.
+const MODEL = {url: 'model/photo_backbone.onnx', bytes: 23.2e6, store: 'fb-photo-model'};
+const RUNTIME = {url: 'vendor/ort-wasm-simd-threaded.wasm', bytes: 11.2e6, store: 'fb-photo-runtime'};
+const SCRIPT_BYTES = 0.5e6;            // vendor/ort.min.js and its loader, fetched by the worker as scripts
+const DOWNLOAD_BYTES = MODEL.bytes + RUNTIME.bytes + SCRIPT_BYTES;
 const megabytes = bytes => Math.round(bytes / 1e6);
+const ONE_TIME = 'One-time download, kept on this device.';
 
 const SPECIES_URL = 'model/species_head.json';
 
-let session, appealHead, riskHead, speciesHead = null, swap, loading;
-const watchers = new Set();            // progress callbacks of everyone waiting for the model
-const tell = (text, fraction) => { for (const watcher of watchers) watcher(text, fraction); };
+let worker, ready = false, appealHead, riskHead, speciesHead = null, swap, loading, download;
+const calls = new Map();               // requests the worker has not answered yet, by id
+const watchers = new Set();            // everyone waiting for the model: {onProgress, stale}
+const tell = (text, fraction) => { for (const {onProgress} of watchers) onProgress(text, fraction); };
 
 /** The model could not be fetched (`network`) or could not start on this device. */
 export class PhotoModelError extends Error {
@@ -32,71 +36,130 @@ export class PhotoModelError extends Error {
   }
 }
 
-/** The Cache API store, or null where the browser has none (private windows, pages not served over https). */
-async function openCache() {
-  try { return await caches.open(MODEL_CACHE); } catch { return null; }
+/** The Cache API store of that name, or null where the browser has none (private windows, pages not served over https). */
+async function openCache(name) {
+  try { return await caches.open(name); } catch { return null; }
 }
 
-/** What tells one published model file from the next: the server's tag for it, or its date and size. */
+/** True when backbone and runtime are both kept on this device. */
+const isKept = async () => (await Promise.all([MODEL, RUNTIME].map(async ({url, store}) => (await openCache(store))?.match(url).catch(() => undefined)))).every(Boolean);
+
+/** What tells one published file from the next: the server's tag for it, or its date and size. */
 const stamp = response => response.headers.get('etag') ?? `${response.headers.get('last-modified')} ${response.headers.get('content-length')}`;
 
 /**
- * The backbone file as bytes: from the Cache API when this device already has the published file, otherwise downloaded
- * with progress and kept for next time. Offline, the kept copy is used as it is.
+ * Finds out where one file comes from: its Cache API store when this device already has the published file (offline,
+ * the kept copy is used as it is), otherwise the network. Returns its bytes, or the response to read them from with
+ * `size`, the file's own length, and `sent`, the bytes that travel: a compressed transfer reports its compressed length.
  */
-async function modelBytes() {
-  const cache = await openCache(), kept = await cache?.match(MODEL_URL).catch(() => undefined);
+async function open({url, bytes, store}, signal) {
+  const cache = await openCache(store), kept = await cache?.match(url).catch(() => undefined);
   if (kept) {
-    const head = await fetch(MODEL_URL, {method: 'HEAD'}).catch(() => null);
-    if (!head?.ok || stamp(head) === kept.headers.get('x-stamp')) return new Uint8Array(await kept.arrayBuffer());
+    const head = await fetch(url, {method: 'HEAD', signal}).catch(() => null);
+    if (!head?.ok || stamp(head) === kept.headers.get('x-stamp')) return {data: new Uint8Array(await kept.arrayBuffer())};
   }
-  const response = await fetch(MODEL_URL);
-  if (!response.ok) throw new Error(`${MODEL_URL}: HTTP ${response.status}`);
-  // A compressed transfer reports the compressed length, so the known size of the file is used instead.
-  const length = +response.headers.get('content-length'), total = length && !response.headers.get('content-encoding') ? length : MODEL_BYTES;
+  const response = await fetch(url, {signal});
+  if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
+  const length = +response.headers.get('content-length'), size = length && !response.headers.get('content-encoding') ? length : bytes;
+  return {url, cache, response, size, sent: length || size};
+}
+
+/** Reads a file that `open` found on the network, telling `onBytes` how much of `sent` has arrived, and keeps it for next time. */
+async function read({data, url, cache, response, size, sent}, onBytes) {
+  if (data) return data;
   const reader = response.body.getReader(), chunks = [];
-  let received = 0, quarter = -1, text;
+  let received = 0;
   for (;;) {
     const {done, value} = await reader.read();
     if (done) break;
     chunks.push(value); received += value.length;
-    // The bar moves with every chunk; the words change only at each quarter, so a screen reader hears five lines, not twenty.
-    const fraction = Math.min(received / total, 1), now = Math.floor(fraction * 4);
-    if (now !== quarter) { quarter = now; text = `Downloading the photo model: ${megabytes(fraction * total)} of ${megabytes(total)} MB`; }
-    tell(text, fraction);
+    onBytes(Math.min(received / size, 1) * sent);
   }
-  const bytes = new Uint8Array(received);
-  chunks.reduce((offset, chunk) => { bytes.set(chunk, offset); return offset + chunk.length; }, 0);
-  // A full or blocked store is not an error: the model still runs, and is downloaded again next time.
-  await cache?.put(MODEL_URL, new Response(bytes, {headers: {'content-type': 'application/octet-stream', 'x-stamp': stamp(response)}})).catch(() => {});
-  return bytes;
+  data = new Uint8Array(received);
+  chunks.reduce((offset, chunk) => { data.set(chunk, offset); return offset + chunk.length; }, 0);
+  // A full or blocked store is not an error: the file is still used, and is downloaded again next time.
+  await cache?.put(url, new Response(data, {headers: {'content-type': 'application/octet-stream', 'x-stamp': stamp(response)}})).catch(() => {});
+  return data;
+}
+
+/**
+ * Backbone and runtime as bytes, downloading what is not on this device yet with one progress figure over all of it.
+ * The runtime's script counts from the start, because the worker has fetched it by then. The bar moves with every
+ * chunk; the words change with each megabyte.
+ */
+async function downloadFiles() {
+  download = new AbortController();
+  try {
+    const sources = await Promise.all([MODEL, RUNTIME].map(file => open(file, download.signal)));
+    const done = sources.map(() => 0), total = sources.reduce((sum, source) => sum + (source.sent ?? 0), SCRIPT_BYTES);
+    const report = () => {
+      const sum = done.reduce((a, b) => a + b, SCRIPT_BYTES);
+      tell(`Downloading the photo model: ${megabytes(sum)} of ${megabytes(total)} MB`, sum / total);
+    };
+    if (total > SCRIPT_BYTES) report();
+    return await Promise.all(sources.map((source, i) => read(source, bytes => { done[i] = bytes; report(); })));
+  } catch (error) {
+    download.abort();   // one file failed: the other stops too
+    throw error;
+  }
+}
+
+/**
+ * Sends one request to the worker, starting it when needed, and resolves with its answer. A worker that dies fails
+ * every open request, and the next one starts a new worker.
+ * @param {object} request  @param {Transferable[]} [handed] buffers the worker takes over instead of copying
+ */
+function ask(request, handed = []) {
+  if (!worker) {
+    worker = new Worker(new URL('photo-worker.js', import.meta.url));
+    worker.onmessage = ({data: {id, result, error, message}}) => {
+      const call = calls.get(id);
+      calls.delete(id);
+      if (error) call.reject(Object.assign(new Error(message), {kind: error})); else call.resolve(result);
+    };
+    worker.onerror = event => {
+      for (const call of calls.values()) call.reject(Object.assign(new Error(event.message || 'photo worker failed'), {kind: 'start'}));
+      calls.clear();
+      worker.terminate();
+      worker = null; ready = false;
+    };
+  }
+  return new Promise((resolve, reject) => {
+    const id = crypto.randomUUID();
+    calls.set(id, {resolve, reject});
+    worker.postMessage({id, ...request}, handed);
+  });
 }
 
 async function fetchModel() {
-  let bytes;
+  // Asked before anything large is downloaded: where the model cannot run, 35 MB would be of no use.
+  if (typeof WebAssembly !== 'object' || typeof Worker !== 'function') throw new PhotoModelError(false, new Error('no WebAssembly or no Worker in this browser'));
+  try { await ask({type: 'prepare', runtime: new URL('vendor/', location.href).href}); }
+  catch (error) { throw new PhotoModelError(error.kind === 'network', error); }
+  let model, wasm;
   try {
     [appealHead, riskHead] = await Promise.all(['photo_head', 'photo_risk'].map(async file => {
       const response = await fetch(`model/${file}.json`);
       if (!response.ok) throw new Error(`model/${file}.json: HTTP ${response.status}`);
       return response.json();
     }));
-    if (!window.ort) {
-      await new Promise((resolve, reject) => {
-        const script = document.createElement('script');
-        script.src = 'vendor/ort.min.js'; script.onload = resolve; script.onerror = () => { script.remove(); reject(new Error('vendor/ort.min.js not loaded')); };
-        document.head.append(script);
-      });
-    }
     speciesHead ??= await fetchSpeciesHead();
-    bytes = await modelBytes();
+    [model, wasm] = await downloadFiles();
   } catch (error) { throw new PhotoModelError(true, error); }
   try {
     tell('Starting the photo model');
-    ort.env.wasm.wasmPaths = new URL('vendor/', location.href).href;
-    ort.env.wasm.numThreads = 1;
-    ort.env.logLevel = 'error';
-    session = await ort.InferenceSession.create(bytes);
-  } catch (error) { throw new PhotoModelError(false, error); }
+    await ask({type: 'start', model, wasm}, [model.buffer, wasm.buffer]);
+  } catch (error) { throw new PhotoModelError(error.kind === 'network', error); }
+  ready = true;
+  keepRuntimeScripts();
+}
+
+/**
+ * Asks the service worker (sw.js) to keep the runtime's two scripts with the app's files, so photos can be scored with
+ * no connection on a later visit. They are not among the files every visitor gets, because only photo users need them.
+ */
+function keepRuntimeScripts() {
+  navigator.serviceWorker?.ready.then(({active}) => active.postMessage('keep-photo-runtime')).catch(() => {});
 }
 
 /**
@@ -126,87 +189,61 @@ export function photoSpecies(embedding) {
 }
 
 /**
- * Loads the runtime, the backbone and the two heads once; calls made while it loads share the same download.
+ * Loads the runtime, the backbone and the heads once; calls made while it loads share the same download.
  * Exported so the tests can reuse the runtime.
  * @param {(text: string, fraction?: number) => void} [onProgress] told what is happening, e.g. "Downloading the photo
- *   model: 12 of 23 MB"; `fraction` (0 to 1) comes with the download only
+ *   model: 12 of 35 MB"; `fraction` (0 to 1) comes with the download only
+ * @param {() => boolean} [stale] says the caller no longer wants the model: see stopUnwantedDownload
  */
-export async function loadPhotoModel(onProgress) {
-  if (session) return;
-  if (onProgress) watchers.add(onProgress);
+export async function loadPhotoModel(onProgress = () => {}, stale = () => false) {
+  if (ready) return;
+  const watcher = {onProgress, stale};
+  watchers.add(watcher);
   loading ??= fetchModel().finally(() => { loading = null; });
-  try { await loading; } finally { watchers.delete(onProgress); }
+  try { await loading; } finally { watchers.delete(watcher); }
+}
+
+/**
+ * Cancel was pressed: stops the download when nobody who asked for the model still wants it. What has arrived so far is
+ * dropped; a file that was complete is kept.
+ */
+export function stopUnwantedDownload() {
+  if (loading && [...watchers].every(({stale}) => stale())) download?.abort();
 }
 
 /** One line on what the first photo costs in download, or that the model is already on this device. */
 export async function photoModelNote() {
-  const kept = session || await (await openCache())?.match(MODEL_URL).catch(() => undefined);
-  return kept ? 'The photo model is already on this device, so nothing more is downloaded.'
-    : `The first photo downloads the photo model once: ${megabytes(MODEL_BYTES)} MB, plus about 3 MB of runtime. It is then kept on this device.`;
+  return ready || await isKept() ? 'The photo model is already on this device, so nothing more is downloaded.'
+    : `The first photo needs a one-time download of up to ${megabytes(DOWNLOAD_BYTES)} MB: the photo model (${megabytes(MODEL.bytes)} MB) and its runtime. Both are then kept on this device.`;
 }
 
 /** What to tell the visitor when scoring failed, for the picker and the Second Look mission. Plain text. */
 export const failureText = error => (!(error instanceof PhotoModelError) ? 'These photos could not be scored on this device.'
-  : error.network ? `The photo model (${megabytes(MODEL_BYTES)} MB) could not be downloaded. Check the connection, then try again; your photos have not left this device.`
-  : 'The photo model was downloaded but could not start in this browser. Try again, or use a recent Chrome, Edge, Firefox or Safari.');
-
-/** Same preprocessing as training: shorter side to 256, centre crop of 224, pixels from 0 to 1. */
-function toTensor(image) {
-  const width = image.naturalWidth || image.width, height = image.naturalHeight || image.height;
-  const crop = Math.min(width, height) * SIDE / 256;
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = SIDE;
-  const ctx = canvas.getContext('2d', {willReadFrequently: true});
-  ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(image, (width - crop) / 2, (height - crop) / 2, crop, crop, 0, 0, SIDE, SIDE);
-  const rgba = ctx.getImageData(0, 0, SIDE, SIDE).data, pixels = SIDE * SIDE;
-  const input = new Float32Array(3 * pixels);
-  for (let i = 0; i < pixels; i++) {
-    for (let c = 0; c < 3; c++) input[c * pixels + i] = rgba[i * 4 + c] / 255;
-  }
-  return {tensor: new ort.Tensor('float32', input, [1, 3, SIDE, SIDE]), warnings: qualityWarnings(rgba, Math.min(width, height))};
-}
+  : !error.network ? 'The photo model cannot run in this browser. Try again, or use a recent Chrome, Edge, Firefox or Safari.'
+  : navigator.onLine ? `The photo model (up to ${megabytes(DOWNLOAD_BYTES)} MB) could not be downloaded. Check the connection, then try again; your photos have not left this device.`
+  : `You are offline, and the photo model (up to ${megabytes(DOWNLOAD_BYTES)} MB) is not on this device yet, so it could not be downloaded. Connect once, then try again; your photos have not left this device.`);
 
 /**
  * Guard, not advice: photos darker, blurrier or smaller than 99% of real listing photos are outside the range
- * where the appeal score means anything, so they are set aside. Brightness and sharpness (variance of the
- * Laplacian) are measured on the same 224-pixel crop, as in the notebook. So is a picture that is mostly flat
- * colour (a pixel is flat when its four neighbours have its grey level): the heads were fitted on photographs and
- * read a screenshot as confidently as a dog.
+ * where the appeal score means anything, so they are set aside. So is a picture that is mostly flat colour: the heads
+ * were fitted on photographs and read a screenshot as confidently as a dog. The worker measures, the limits are here.
  */
-function qualityWarnings(rgba, shorterSide) {
-  const n = SIDE * SIDE, grey = new Float32Array(n);
-  let brightness = 0;
-  for (let i = 0; i < n; i++) {
-    grey[i] = 0.299 * rgba[i * 4] + 0.587 * rgba[i * 4 + 1] + 0.114 * rgba[i * 4 + 2];
-    brightness += grey[i];
-  }
-  brightness /= n;
-  let sum = 0, sumSquares = 0, count = 0, flat = 0;
-  for (let y = 1; y < SIDE - 1; y++) {
-    for (let x = 1; x < SIDE - 1; x++) {
-      const i = y * SIDE + x, laplacian = grey[i - 1] + grey[i + 1] + grey[i - SIDE] + grey[i + SIDE] - 4 * grey[i];
-      sum += laplacian; sumSquares += laplacian * laplacian; count++;
-      if ([i - 1, i + 1, i - SIDE, i + SIDE].every(j => Math.abs(grey[j] - grey[i]) <= 1)) flat++;
-    }
-  }
-  const sharpness = sumSquares / count - (sum / count) ** 2, limits = appealHead.thr, warnings = [];
+function qualityWarnings({brightness, sharpness, shorterSide, flatShare}) {
+  const limits = appealHead.thr, warnings = [];
   if (brightness < limits.dark) warnings.push('darker than 99% of listing photos');
   if (sharpness < limits.blurry) warnings.push('blurrier than 99% of listing photos');
   if (shorterSide < limits.small) warnings.push('smaller than 99% of listing photos');
-  if (flat > count * FLAT_SHARE) warnings.push('mostly flat colour, like a screenshot or a drawing');
+  if (flatShare > FLAT_SHARE) warnings.push('mostly flat colour, like a screenshot or a drawing');
   return warnings;
 }
 
-/** Scores one decoded image: appeal (Pawpularity head), its percentile, the long-stay risk of using it as cover, and its species. */
-async function scorePhoto(image) {
-  const {tensor, warnings} = toTensor(image);
-  const output = await session.run({[session.inputNames[0]]: tensor});
-  const embedding = output[session.outputNames[0]].data;
+/** Scores one photo file: appeal (Pawpularity head), its percentile, the long-stay risk of using it as cover, and its species. */
+async function scorePhoto(file) {
+  const {embedding, ...measures} = await ask({type: 'embed', file});
   let appeal = appealHead.b, z = riskHead.b;
   for (let i = 0; i < embedding.length; i++) { appeal += appealHead.w[i] * embedding[i]; z += riskHead.w[i] * embedding[i]; }
   const percentile = appealHead.pct.filter(v => v <= appeal).length;   // share of reference photos scoring lower
-  return {appeal, percentile, risk: 1 / (1 + Math.exp(-z)), warnings, embedding: Float32Array.from(embedding), species: photoSpecies(embedding)};
+  return {appeal, percentile, risk: 1 / (1 + Math.exp(-z)), warnings: qualityWarnings(measures), embedding, species: photoSpecies(embedding)};
 }
 
 /** Cosine similarity of two embeddings: 1 for the same picture. */
@@ -224,17 +261,12 @@ function markRepeats(photos) {
   photos.forEach((photo, i) => { photo.sameAs = photos.slice(0, i).find(above => !above.sameAs && similarity(above.embedding, photo.embedding) >= riskHead.same); });
 }
 
+/** Opens a file as an image for its thumbnail; rejects when this browser cannot read it. */
 const decode = file => new Promise((resolve, reject) => {
   const image = new Image();
   image.onload = () => resolve(image);
   image.onerror = () => { URL.revokeObjectURL(image.src); reject(new Error(`${file.name} is not a picture this browser can open`)); };
   image.src = URL.createObjectURL(file);
-});
-
-/** Lets the browser paint and answer input before the next photo is scored (a hidden tab does not paint, so a timer backs it up). */
-const breathe = () => new Promise(resolve => {
-  const timer = setTimeout(resolve, 100);
-  requestAnimationFrame(() => { clearTimeout(timer); setTimeout(resolve); });
 });
 
 /**
@@ -244,27 +276,33 @@ const breathe = () => new Promise(resolve => {
 export const isPhotoFile = file => file.type !== 'image/svg+xml' && !/\.svgz?$/i.test(file.name) && (file.type.startsWith('image/') || /\.hei[cf]$/i.test(file.name));
 
 /**
- * Shows progress in `box`: a spinner, or a native progress bar while the model downloads, and one line of text. The text
- * is hidden from screen readers there. `status` is given the first line of each step only (getting ready, downloading,
- * starting, scoring), not every megabyte and every photo: four lines at most, so a run with its result is heard in five.
+ * Shows progress in `box`: a spinner while the model gets ready, a native progress bar while it downloads (megabytes) and
+ * while photos are scored (photos done), one line of text, and a Cancel button. The text is hidden from screen readers
+ * there. `status` is given the first line of each step only (getting ready, downloading, starting, scoring), not every
+ * megabyte and every photo: four lines at most, so a run with its result is heard in five.
+ * @param {HTMLElement} box  @param {HTMLElement} status
+ * @param {() => void} onCancel called when Cancel is pressed; the caller stops its run and says so
  * @returns {(text: string, fraction?: number) => void} to pass to scorePhotos as `onProgress`
  */
-export function progressView(box, status) {
+export function progressView(box, status, onCancel) {
   let said, step;
   return (text, fraction) => {
     if (!$('.ph-progress', box)) {
-      box.innerHTML = `<p class="wide ph-progress"><span class="spinner" aria-hidden="true"></span><progress max="1" value="0" aria-label="Photo model download" hidden></progress> <span class="ph-progress-text" aria-hidden="true"></span></p>`;
+      box.innerHTML = `<p class="wide ph-progress"><span class="spinner" aria-hidden="true"></span><progress max="1" value="0" hidden></progress> <span class="ph-progress-text" aria-hidden="true"></span>
+        <button type="button" class="ghost ph-cancel">Cancel</button><span class="note ph-once" hidden>${ONE_TIME}</span></p>`;
+      $('.ph-cancel', box).onclick = onCancel;
     }
-    const bar = $('progress', box), downloading = fraction !== undefined;
-    bar.hidden = !downloading; $('.spinner', box).hidden = downloading;
-    if (downloading) bar.value = fraction;
+    const bar = $('progress', box), measured = fraction !== undefined, downloading = text.startsWith('Downloading');
+    bar.hidden = !measured; $('.spinner', box).hidden = measured;
+    if (measured) { bar.value = fraction; bar.setAttribute('aria-label', downloading ? 'Photo model download' : 'Photos scored'); }
+    $('.ph-once', box).hidden = !downloading;
     if (text === said) return;
     said = text;
     $('.ph-progress-text', box).textContent = `${text}…`;
     const now = text.split(/[:\d]/)[0];   // "Scoring photo 2 of 3" is the step "Scoring photo "
     if (now === step) return;
     step = now;
-    status.textContent = text;
+    status.textContent = downloading ? `${text}. ${ONE_TIME}` : text;
   };
 }
 
@@ -274,25 +312,28 @@ export function releasePhotos(photos) {
 }
 
 /**
- * Decodes and scores image files on the device. Used by the photo picker and by the Second Look mission. A file the
- * browser cannot open (HEIC outside Safari, a damaged file) is left out and reported through `onSkip`. The caller
- * owns the thumbnails of the photos it gets back: see releasePhotos.
+ * Scores image files on the device, one after the other, in the worker. Used by the photo picker and by the Second Look
+ * mission. A file the browser cannot open (HEIC outside Safari, a damaged file) is left out and reported through
+ * `onSkip`. The caller owns the thumbnails of the photos it gets back: see releasePhotos.
  * @param {File[]} files
  * @param {{onProgress?: (text: string, fraction?: number) => void, onSkip?: (name: string) => void, stale?: () => boolean}} [options]
- *   `stale` says the result is no longer wanted, so the remaining photos are not scored
+ *   `onProgress` gets the download in megabytes, then each photo with the share already scored; `stale` says the result
+ *   is no longer wanted (a newer selection, or Cancel), so the remaining photos are not scored
  */
 export async function scorePhotos(files, {onProgress = () => {}, onSkip = () => {}, stale = () => false} = {}) {
-  await loadPhotoModel(onProgress);
+  await loadPhotoModel(onProgress, stale);
   const list = [...files], photos = [];
   try {
     for (const [i, file] of list.entries()) {
       if (stale()) break;
-      onProgress(`Scoring photo ${i + 1} of ${list.length}`);
-      await breathe();
+      onProgress(`Scoring photo ${i + 1} of ${list.length}`, i / list.length);
       const image = await decode(file).catch(() => null);
-      if (!image) { onSkip(file.name); continue; }
-      photos.push({image, name: file.name});
-      Object.assign(photos.at(-1), await scorePhoto(image));
+      const scores = image && await scorePhoto(file).catch(error => {
+        URL.revokeObjectURL(image.src);
+        if (error.kind !== 'unreadable') throw error;
+        return null;
+      });
+      if (scores) photos.push({image, name: file.name, ...scores}); else onSkip(file.name);
     }
   } catch (error) {
     releasePhotos(photos);
@@ -448,7 +489,18 @@ export function initPhotoPicker(onCover, coverSwap) {
       return;
     }
     show('');
-    const view = progressView(out, status), progress = (text, fraction) => { if (token === runs) view(text, fraction); };
+    // Cancel: the run goes stale, a download nobody else waits for stops, and the focus moves to the file field as the button
+    // goes. The field is emptied, so that choosing the same photos again counts as a new choice.
+    const cancel = () => {
+      runs++;
+      stopUnwantedDownload();
+      $('#ph-in').value = '';
+      $('#ph-in').focus();
+      show('<p class="wide">Cancelled: no photo was scored, so the risk estimate does not use a cover photo.</p>');
+      say('Cancelled. No photo was scored.');
+      onCover(null);
+    };
+    const view = progressView(out, status, cancel), progress = (text, fraction) => { if (token === runs) view(text, fraction); };
     progress('Getting ready on your device');
     try {
       const added = await scorePhotos(files, {onProgress: progress, onSkip: name => unread.push(name), stale: () => token !== runs});

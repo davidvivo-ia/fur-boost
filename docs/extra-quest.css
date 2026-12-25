@@ -52,3 +52,30 @@
 #qmsg:empty { display: none; }
 #q-missions:focus { outline: none; }
 #q-verify, #q-bot { min-height: 44px; }
+
+/* quest, round 6: one sentence on what the tab is for; each card says how long it takes, what the shelter gets and where it stands; the small print is folded */
+.purpose { max-width: 52rem; margin: .2rem 0 .6rem; font-size: 1.08rem; font-weight: 600; }
+@media (min-width: 700px) { #q-missions { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.q-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: .2rem .7rem; align-items: center; }
+.q-head .t { display: block; }
+.q-meta { display: flex; flex-wrap: wrap; align-items: center; gap: .1rem .4rem; font-size: .85rem; color: var(--ink-2); }
+.q-state { align-self: start; font-size: .78rem; font-weight: 700; line-height: 1.5; border-radius: 1rem; padding: .1rem .6rem; white-space: nowrap; background: var(--surface-2); color: var(--ink-2); }
+.q-state[data-state=waiting] { background: var(--warn-bg); color: var(--warn-ink); }
+.q-state[data-state=counted] { background: var(--good-bg); color: var(--good-ink); }
+.q-gets { margin: 0; font-size: .92rem; }
+.q-gets span { font-weight: 700; }
+.q-how { margin-top: auto; }
+.q-how small { display: block; padding-bottom: .2rem; }
+.q-more { display: flex; flex-wrap: wrap; gap: .5rem; }
+.q-more > * { flex: 1 1 9rem; justify-content: center; gap: .4rem; }
+.wa .ic { color: var(--good-ink); }
+
+/* impact, round 6: each calculator leads with one sentence and one number above its inputs */
+.calc-lead { margin: 1rem 0; border-left: 4px solid var(--brand); }
+.calc-lead .lead-say { margin: 0 0 .3rem; font-size: 1.05rem; max-width: 46rem; }
+.calc-lead .hero-num small { font-size: 1rem; font-weight: 600; letter-spacing: 0; color: var(--ink-2); }
+.calc-lead .note { margin: .5rem 0 0; }
+#fun-gifts { margin: .3rem 0 .8rem; }
+#fun-cases .stat .eyebrow { display: block; }
+#host .note { margin: .6rem 0 0; }
+@media (max-width: 640px) { .purpose { font-size: 1rem; } }

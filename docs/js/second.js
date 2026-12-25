@@ -21,7 +21,7 @@
 import {$, $$, ageText, esc, icon, store} from './dom.js';
 import {resetControl} from './reset.js';
 import {portrait} from './portrait.js';
-import {coverAdvice, coverStanding, failureText, isPhotoFile, photoModelNote, progressView, releasePhotos, scorePhotos, samePicture, swapSource} from './photo.js';
+import {coverAdvice, coverStanding, failureText, isPhotoFile, photoModelNote, progressView, releasePhotos, scorePhotos, samePicture, stopUnwantedDownload, swapSource} from './photo.js';
 import {addChecked, capReached, checkedToday, clearChecked, setQuestPets, CAP_TEXT, STORAGE_TEXT} from './quest.js';
 
 const PAWS = 40;
@@ -123,9 +123,16 @@ async function check(all) {
   const token = ++runs, unread = [], wanted = () => token === runs && pet === target;
   let target = pet;
   let box, view;   // the card can be redrawn while photos are scored (an animal went home): progress follows the box that is on the page
+  // Cancel: the hand-in goes stale, a download nobody else waits for stops, and the focus moves to the file field as the button goes.
+  const cancel = () => {
+    runs++;
+    stopUnwantedDownload();
+    $('#second-in').focus();
+    render('<p>Cancelled: no photo was checked and nothing was counted.</p>');
+  };
   const progress = (text, fraction) => {
     if (!wanted() || !$('#second-out')) return;
-    if (box !== $('#second-out')) { box = $('#second-out'); view = progressView(box, $('#second-live')); }
+    if (box !== $('#second-out')) { box = $('#second-out'); view = progressView(box, $('#second-live'), cancel); }
     view(text, fraction);
   };
   progress('Getting ready on your device');

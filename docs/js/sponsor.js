@@ -1,13 +1,15 @@
 /**
  * Sponsor a Long-Stayer: a demo shelter ranked by the model, with a demo checkout, pledges for the adoption fee, a public ledger, and a staff view
  * that records outcomes and spending, undoes outcomes newest first, simulates a failed charge with its second request, and corrects an adoption
- * recorded by mistake, with a refund when money was charged.
+ * recorded by mistake, with a refund when money was charged. The animal most at risk leads the list with its story, every animal
+ * has a WhatsApp share, and "See it happen" plays a pledge, an adoption and the charge on one animal with the staff view's own functions.
  * The animals are synthetic and no real money moves; gifts are kept in this browser's storage.
  */
 import {$, $$, ageText, chip, esc, fmt, icon, isRecord, isText, riskClass, stat, store} from './dom.js';
 import {BREEDS} from './doctor.js';
 import {portrait} from './portrait.js';
 import {resetControl} from './reset.js';
+import {caption, copy, shareLink, whatsappLink} from './quest.js';
 
 const NAMES = ['Mochi', 'Bobby', 'Coco', 'Lucky', 'Oreo', 'Milo', 'Kiki', 'Snowy', 'Brownie', 'Tiger', 'Lily', 'Max', 'Putih', 'Comel',
   'Ginger', 'Rocky', 'Bella', 'Tompok', 'Luna', 'Bujang', 'Choco', 'Leo', 'Mimi', 'Sandy'];
@@ -23,9 +25,15 @@ const LEDGER_SHORT = 6;     // ledger rows shown before "Show all"
 const MINE_SHORT = 3;       // rows of "Your gifts" shown before the rest is unfolded
 const UNDO_DEPTH = 10;      // recorded outcomes that can be undone, newest first
 const CARE_FUND = 'Shelter care fund';   // where unspent money goes when its sponsor chose so, or when no other goal has room
+const WHY_PARTS = 2;        // parts of the record named on the lead card as raising the estimate most
+const WHY_ABOVE = 0.01;     // a part is named only when it raises the estimate by more than one point
+const DEMO_STEP_MS = 1400;  // pause between the three steps of "See it happen"; none when the visitor asked for reduced motion
+const DEMO_METHOD = 'Card saved now, charged later (the charge can fail)';
 const DEMO_LINE = '<p class="demo-line">Demo: no real money moves.</p>';
 
 let pets = [];
+let played = null;          // "See it happen": the animal it was last played on and its pledge's receipt, or what stopped it
+let playing = false;        // its three steps are running
 let showAll = false;        // the ledger shows every row
 let receipts = 0;
 const listeners = [];
@@ -148,6 +156,7 @@ function makeShelter(model) {
   });
   for (const pet of made) {
     pet.risk = model.risk(pet); pet.need = model.needRisk(pet); pet.days = model.curve(pet).days;
+    pet.why = model.explain(pet).parts.filter(part => part.delta > WHY_ABOVE).slice(0, WHY_PARTS).map(part => part.label.toLowerCase());
   }
   return made.sort((a, b) => b.risk - a.risk);
 }
@@ -205,6 +214,23 @@ const PLEDGE_TEXT = {
 const statusOf = row => (Object.hasOwn(PLEDGE_TEXT, row.status) ? row.status : 'pledged');
 const pledgeText = (row, ledger) => PLEDGE_TEXT[statusOf(row)](row, ledger);
 const pledgeRows = (ledger, name, status) => ledger.filter(row => row.pledge && row.pet === name && statusOf(row) === status);
+
+/**
+ * Writes a pledge toward an animal's adoption fee: one ledger row, not charged yet.
+ * @returns {{id: string, t: number} | null} its receipt number and date, or null when the browser could not store it
+ */
+function makePledge(pet, amount, method) {
+  const state = load(), id = newId('P'), t = now();
+  state.pledges[pet.name] = (state.pledges[pet.name] || 0) + amount;
+  state.ledger.push({id, pet: pet.name, amount, method: `Pledge for the adoption fee, ${method}`, pledge: true, status: 'pledged', t});
+  return save(state) ? {id, t} : null;
+}
+
+/** Moves the demo's date forward. @returns {boolean} false when the date is past the demo's range or could not be stored */
+function advanceClock(add) {
+  const days = saved.clock() + add;
+  return days <= MAX_CLOCK && store.set('fb_clock', days);
+}
 
 /** Updates the original pledge rows, so the ledger never shows an old status beside a new one. */
 function setStatus(rows, status, at, why) {
@@ -468,31 +494,50 @@ function feeLine(pet, pledged) {
     <small>A pledge is ${when}, and lapses after ${LAPSE_DAYS} days if not adopted.</small></p>`;
 }
 
+/**
+ * The three steps of a pledge as a small timeline: Pledge, Adopted, Charged after the return window. A step that has
+ * happened carries a tick and the word "done" for screen readers, so the state never rests on colour.
+ * @param {(string | boolean)[]} done for each step: false, true, or a short text of when or how much
+ */
+function timeline(name, done) {
+  const steps = ['Pledge', 'Adopted', `Charged after ${RETURN_DAYS} days`];
+  return `<ol class="sp-steps" aria-label="The pledge for ${esc(name)}, step by step">${steps.map((step, i) =>
+    `<li${done[i] ? ' class="done"' : ''}><span class="dot" aria-hidden="true">${done[i] ? icon('check') : i + 1}</span><span>${step}${done[i] ? '<span class="sr"> (done)</span>' : ''}${
+      isText(done[i]) ? `<small>${esc(done[i])}</small>` : ''}</span></li>`).join('')}</ol>`;
+}
+
 /** Why an animal is on the list again, when staff recorded that. */
 const BACK_LINE = {
   returned: t => `Returned to the shelter on ${dateText(t)} after an adoption, and waiting again.`,
   corrected: t => `Back on the list since ${dateText(t)}: staff corrected an adoption that was recorded by mistake.`,
 };
 
-function petCard(pet, {funded, pledges, outcomes, ledger}) {
+/** One animal's card. The animal at the top of the list is the `lead`: a wide card with why it may wait and what a gift buys. */
+function petCard(pet, {funded, pledges, outcomes, ledger}, lead) {
   const i = pets.indexOf(pet), name = esc(pet.name), got = funded[pet.name] || 0, goal = goalOf(pet), done = got >= goal, care = careOf(pet.name, {ledger, outcomes});
   const staffTool = (data, label) => `<button class="link staff" data-${data}="${i}" aria-label="${label} for ${name}">${label}</button>`;
   const pledged = Math.min(pet.Fee, pledges[pet.name] || 0), percent = Math.round(pet.risk * 100), back = outcomes[pet.name];
   const feeText = pledged ? `Pledge toward the RM ${pet.Fee - pledged} still open` : `Cover the RM ${pet.Fee} adoption fee`;
-  return `<article class="card pet" data-card="${i}" tabindex="-1">${portrait(pet, 'banner')}
+  const [unitPrice, unit] = UNITS[1];
+  return `<article class="card pet${lead ? ' lead' : ''}" data-card="${i}" tabindex="-1">${portrait(pet, 'banner')}<div class="pet-body">
+      ${lead ? '<span class="eyebrow">Most likely to wait this week</span>' : ''}
       <div class="pet-head"><div><b>${name}</b><small>${pet.Type === 1 ? 'Dog' : 'Cat'} · ${ageText(pet.Age)} · about ${Math.round(pet.days)} days expected</small></div></div>
       <p class="wait">${chip(pet.risk, WAIT_LABEL[riskClass(pet.risk)])} <small title="The model's estimate that ${name} is still waiting after 100 days">${percent}% chance</small></p>
       ${back && BACK_LINE[back.outcome] ? `<p class="fee">${icon('alert')} ${esc(BACK_LINE[back.outcome](back.t))}</p>` : ''}
+      ${lead ? `<ul class="story">${pet.why.length ? `<li><span>Why ${name} may wait</span> The model's estimate is raised most by ${name}'s ${pet.why.join(' and ')}.</li>` : ''}
+        <li><span>What RM ${unitPrice} buys</span> ${unit} for ${name}.</li></ul>` : ''}
       <div class="tags" aria-label="The goal covers extra care and">${boostsFor(goal).map(b => `<span>${b}</span>`).join('')}<span>extra care</span></div>
       <div><div class="goal"><span><b>RM ${fmt(got)}</b> raised</span><span>goal RM ${fmt(goal)}</span></div>
       <div class="meter" role="img" aria-label="RM ${got} of RM ${goal} raised"><i style="width:${Math.min(100, got / goal * 100)}%"></i></div>
       ${care.spent ? `<small class="spent">RM ${fmt(care.spent)} of it spent on ${name}'s care so far.</small>` : ''}</div>
-      ${pet.Fee > 0 ? feeLine(pet, pledged) : ''}
+      ${pet.Fee > 0 ? feeLine(pet, pledged) + timeline(pet.name, [pledged > 0 && `RM ${fmt(pledged)}`, false, false]) : ''}
       ${got && !done && goal - got <= FINISH_UNDER ? `<p class="finish">${icon('check')} <b>RM ${goal - got}</b> completes ${name}'s goal.</p>` : ''}
       <button class="act" data-pet="${i}" ${done ? 'disabled' : ''}>${done ? `${icon('check')} Fully funded` : `Sponsor ${name}`}</button>
       ${pet.Fee > pledged ? `<button class="ghost" data-fee="${i}" aria-label="${feeText} for ${name}">${feeText}</button>` : ''}
       ${pledgeRows(ledger, pet.name, 'pledged').map(row => `<button class="ghost rid" data-unpledge="${i}" data-id="${esc(row.id)}" aria-label="Cancel pledge ${esc(row.id)} of RM ${fmt(row.amount)} for ${name}">Cancel pledge ${esc(row.id)}</button>`).join('')}
-      ${staff ? staffTool('home', 'Record outcome (shelter staff)') : ''}${staff && care.unspent ? staffTool('spend', 'Record spending (shelter staff)') : ''}</article>`;
+      <p class="share-row"><a class="link wa" href="${esc(whatsappLink(pet))}" target="_blank" rel="noopener noreferrer" aria-label="Share ${name} on WhatsApp">${icon('share')} Share on WhatsApp</a>
+        <button class="link" data-caption="${i}" aria-label="Copy the caption for ${name}">Copy caption</button><small class="shared"></small></p>
+      ${staff ? staffTool('home', 'Record outcome (shelter staff)') : ''}${staff && care.unspent ? staffTool('spend', 'Record spending (shelter staff)') : ''}</div></article>`;
 }
 
 /** What became of the animal a care gift was for, in one sentence for "Your gifts". */
@@ -545,6 +590,64 @@ async function shareGift(button) {
   const result = await (navigator.share ? navigator.share({title: 'Fur Boost', text, url}).then(() => `Shared: “${text}”`, e => (e.name === 'AbortError' ? 'Not shared.' : copy())) : copy());
   if (button.isConnected) $('.shared', button.parentElement).textContent = result;
   announce(result);
+}
+
+/** Copies an animal's caption and link, as a rescuer would post them, and says so on its card. */
+async function copyCaption(button) {
+  const pet = pets[button.dataset.caption];
+  const result = await copy(`${caption(pet)} ${shareLink(pet)}`).then(() => `Caption and link copied for ${pet.name}.`, () => `Could not copy. The link is ${shareLink(pet)}`);
+  if (button.isConnected) $('.shared', button.parentElement).textContent = result;
+  announce(result);
+}
+
+/**
+ * "See it happen": the three steps of a pledge played on one waiting animal whose fee is still open, with the same
+ * functions the pledge dialog and the staff view use. So every step is a real row or status in the ledger, the outcome can
+ * be undone or corrected like any other, and Reset demo clears it. The steps follow each other DEMO_STEP_MS apart, at once
+ * when the visitor asked for reduced motion; the list cannot be used meanwhile, and the result is announced once, at the end.
+ */
+function playDemo() {
+  const pet = waitingPets().find(p => p.Fee > (saved.pledges()[p.name] || 0));
+  if (playing) return;
+  if (!pet) { played = {problem: 'No waiting animal has an adoption fee still open, so there is nothing to play.'}; renderDemo(load()); announce(played.problem); return; }
+  const amount = pet.Fee - (saved.pledges()[pet.name] || 0), pause = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : DEMO_STEP_MS;
+  const steps = [
+    () => { const made = makePledge(pet, amount, DEMO_METHOD); if (made) { played = {name: pet.name, id: made.id, amount}; render(); } return !!made; },
+    () => !saved.gone().includes(pet.name) && recordOutcome(pet, 'adopted', 0, 'Played with “See it happen”').ok,
+    () => { const moved = advanceClock(RETURN_DAYS); if (moved) render(); return moved; },
+  ];
+  const locked = [$('#sp-list'), $('#sp-mine'), $('#sp-view')];
+  const end = problem => {
+    playing = false;
+    for (const part of locked) part.inert = false;
+    if (problem) played = {problem};
+    renderDemo(load());
+    announce(problem || `Played: RM ${fmt(amount)} was pledged toward ${pet.name}'s adoption fee, ${pet.name} was adopted, and the pledge was charged ${RETURN_DAYS} days later. Receipt ${played.id} is in the ledger.`);
+  };
+  const run = i => {
+    if (!steps[i]()) return end(`The demo stopped at step ${i + 1} of ${steps.length}: the records on this device changed meanwhile or could not be saved. What it did before is in the ledger.`);
+    renderDemo(load());
+    if (i + 1 === steps.length) end('');
+    else if (pause) setTimeout(run, pause, i + 1);
+    else run(i + 1);
+  };
+  playing = true;
+  for (const part of locked) part.inert = true;
+  run(0);
+}
+
+/** The "See it happen" strip: its button, and the timeline of the animal it was last played on, read from the ledger as it is now. */
+function renderDemo({ledger, outcomes}) {
+  const button = $('#sp-play'), out = $('#sp-demo-out');
+  button.setAttribute('aria-disabled', playing);
+  button.lastChild.textContent = playing ? ' Playing…' : played?.name ? ' Play it again' : ' See it happen';
+  if (!played?.name) { out.innerHTML = played ? `<p>${esc(played.problem)} ${resetControl()} brings every animal back.</p>` : ''; return; }
+  const row = ledger.find(r => r.id === played.id), adopted = outcomes[played.name]?.outcome === 'adopted' && outcomes[played.name], status = row ? statusOf(row) : '';
+  const charged = status === 'charged', pledged = ['pledged', 'due', 'charged'].includes(status);
+  out.innerHTML = `${timeline(played.name, [pledged && `RM ${fmt(played.amount)} on ${dateText(row.t)}`, pledged && adopted && `${played.name}, on ${dateText(adopted.t)}`, charged && `on ${dateText(row.at)}`])}
+    <p>${charged ? `The shelter received ${esc(played.name)}'s fee of RM ${fmt(played.amount)} from a sponsor, not from the adopter. Receipt ${receipt(played.id)} is in the ledger below, and the staff view can still correct it.`
+      : pledged ? `${esc(played.name)}: pledge ${receipt(played.id)} of RM ${fmt(played.amount)}. Nothing is charged before the return window closes.`
+      : `Pledge ${receipt(played.id)} for ${esc(played.name)} has since been changed; the ledger below says how.`}</p>`;
 }
 
 /** One adoption in the staff view: its return window, what was charged, a failed charge with who bears it, and the controls that fit. */
@@ -600,10 +703,11 @@ function render() {
   const news = settle(), state = load(), waiting = waitingPets();
   renderStats(waiting, state);
   renderMine(state);
-  $('#sp-list').innerHTML = waiting.length ? waiting.slice(0, SHOWN).map(pet => petCard(pet, state)).join('')
+  $('#sp-list').innerHTML = waiting.length ? waiting.slice(0, SHOWN).map((pet, i) => petCard(pet, state, i === 0)).join('')
     : `<p class="card empty" tabindex="-1">Every animal of the demo shelter has gone home or left the list. ${resetControl()} to bring them back.</p>`;
   renderStaff(state, news);
   renderLedger(state.ledger);
+  renderDemo(state);
   if (news.length) announce(news.join(' '));
   listeners.forEach(fn => fn(waiting));
 }
@@ -819,7 +923,7 @@ function openPledge(pet) {
     <div class="amounts" role="group" aria-label="Amount to pledge">${[...PLEDGE_CHIPS.filter(a => a < left), left].map(a => amountChip(a, a === left ? `The rest: RM ${a}` : `RM ${a}`, a === left)).join('')}</div>
     <p id="pay-rest" class="rest"></p>
     <p id="pay-terms">No adoption, no charge. Charged ${RETURN_DAYS} days after adoption, if the pet is not returned. Cancel any time before adoption.</p>
-    <label>Charge later with <select id="pay-m"><option>Card saved now, charged later (the charge can fail)</option><option>Bank e-mandate (direct debit)</option></select></label>
+    <label>Charge later with <select id="pay-m"><option>${DEMO_METHOD}</option><option>Bank e-mandate (direct debit)</option></select></label>
     <details class="other does" id="pay-rules"><summary>The full rules</summary><ul class="pledge">${rules.map(rule => `<li>${rule}</li>`).join('')}</ul></details>
     <div class="foot"><p id="pay-err" role="alert"></p>
       <div class="actions"><button class="act" id="pay-go"></button><button class="ghost" id="pay-x">Cancel</button></div></div>`, index);
@@ -836,11 +940,9 @@ function openPledge(pet) {
   $('#pay-x').onclick = close;
   $('.amt.on', modal).focus();
   $('#pay-go').onclick = () => {
-    const state = load(), id = newId('P'), t = now(), total = had + amount;
-    state.pledges[pet.name] = (state.pledges[pet.name] || 0) + amount;
-    state.ledger.push({id, pet: pet.name, amount, method: `Pledge for the adoption fee, ${$('#pay-m').value}`, pledge: true, status: 'pledged', t});
-    if (!save(state)) { $('#pay-err').textContent = `${SAVE_FAILED} The pledge was not made.`; return; }
-    $('.dialog', modal).innerHTML = `${DEMO_LINE}<h3 id="pay-title">Thank you!</h3><p>Pledge <b>${receipt(id)}</b>: RM ${amount} toward ${name}'s adoption fee, made on ${esc(dateText(t))}.</p>
+    const made = makePledge(pet, amount, $('#pay-m').value), total = had + amount;
+    if (!made) { $('#pay-err').textContent = `${SAVE_FAILED} The pledge was not made.`; return; }
+    $('.dialog', modal).innerHTML = `${DEMO_LINE}<h3 id="pay-title">Thank you!</h3><p>Pledge <b>${receipt(made.id)}</b>: RM ${amount} toward ${name}'s adoption fee, made on ${esc(dateText(made.t))}.</p>
       <p>${total >= pet.Fee ? `The whole fee is now pledged, so ${name} is listed as “Fee sponsored (RM ${pet.Fee})”. Interview and home check still apply.` : partLine(total, pet.Fee)}</p>
       <p>You are charged ${RETURN_DAYS} days after adoption, if the pet is not returned. Until the adoption you can cancel the pledge on ${name}'s card.</p>
       <div class="actions"><button class="act" id="pay-x">Done</button></div>`;
@@ -934,7 +1036,7 @@ function openCheckout(pet) {
       ${paid < amount ? `<p id="pay-capped">You chose RM ${fmt(amount)}; only RM ${paid} was left to the goal, so RM ${paid} is all that was taken.</p>` : ''}
       <p>${state.funded[pet.name] >= goal ? `${name} is now fully funded.` : `RM ${goal - state.funded[pet.name]} to go for ${name}.`}</p>
       <p class="note">This demo issues no tax receipt. In Malaysia a cash gift is deductible, up to 10% of your aggregate income, only when the shelter that receives it is approved by LHDN under subsection 44(6) and issues an official receipt.</p>
-      <p class="note">“Your gifts” at the top of this tab shows where the money is and has a Share button; the shared message names ${name}, never the amount.</p>
+      <p class="note">“Your gifts” on this tab shows where the money is and has a Share button; the shared message names ${name}, never the amount.</p>
       <div class="actions"><button class="act" id="pay-x">Done</button></div>`;
     $('#pay-x').onclick = close;
     $('#pay-x').focus();
@@ -974,20 +1076,24 @@ function onStaffClick(e) {
     done(problem, `Outcome undone: ${undo?.pet} ${undo?.outcome === 'returned' ? 'counts as adopted again' : 'is back on the list'}. Gifts and pledges are as before.`,
       `#sp-list [data-card="${index}"] [data-pet]:not(:disabled)`, early);
   } else if (pressed('later')) {
-    const days = saved.clock() + +pressed('later').dataset.later;
-    done(days <= MAX_CLOCK && store.set('fb_clock', days) ? '' : SAVE_FAILED, `The demo date is now ${dateText(now())}.`, `#${pressed('later').id}`);
+    done(advanceClock(+pressed('later').dataset.later) ? '' : SAVE_FAILED, `The demo date is now ${dateText(now())}.`, `#${pressed('later').id}`);
   }
 }
 
 export function initSponsor(model) {
   pets = makeShelter(model);
   $('#sp-stats').insertAdjacentHTML('beforebegin', '<div id="sp-mine" class="card"></div>');
+  $('#sp-list').insertAdjacentHTML('beforebegin', `<div id="sp-demo" class="demo"><button type="button" class="ghost" id="sp-play">${icon('heart')} See it happen</button>
+    <span class="say">A pledge, an adoption and the charge ${RETURN_DAYS} days later, played on one made-up animal in a few seconds.</span><div id="sp-demo-out"></div></div>`);
+  $('#sp-play').addEventListener('click', playDemo);
   $('#sp-list').insertAdjacentHTML('afterend', `<p class="note" id="sp-rules">A pledge for an adoption fee is charged ${RETURN_DAYS} days after adoption, if the pet is not returned. A care gift pays for care while its animal waits; after 12 months unspent money moves as you chose.</p>`);
   $('#sp-ledger').insertAdjacentHTML('afterend', `<div id="sp-view" class="card"><label class="switch"><input type="checkbox" role="switch" id="sp-staff-on" ${staff ? 'checked' : ''}> <span>Shelter staff view (demo)</span></label>
     <p class="note">Off for sponsors and visitors. Switched on, each card gets a “Record outcome” control and the staff tools appear here.</p><div id="sp-staff"></div></div>`);
   document.body.insertAdjacentHTML('beforeend', '<p id="sp-live" class="sr" role="status"></p>');
   $('#sp-list').addEventListener('click', e => {
     const button = e.target.closest('[data-pet]'), home = e.target.closest('[data-home]'), spend = e.target.closest('[data-spend]'), fee = e.target.closest('[data-fee]'), mine = e.target.closest('[data-unpledge]');
+    const copies = e.target.closest('[data-caption]');
+    if (copies) copyCaption(copies);
     if (button) openCheckout(pets[button.dataset.pet]);
     if (fee) openPledge(pets[fee.dataset.fee]);
     if (mine) openCancel(pets[mine.dataset.unpledge], mine.dataset.id);

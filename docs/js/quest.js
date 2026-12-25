@@ -11,14 +11,23 @@
  * every write, so two tabs add to the same counters, and a write the browser refuses is said, not counted. A visitor who
  * edits the storage or the clock cannot be stopped here; in production the counters live on the server.
  */
-import {$, $$, ageText, esc, fmt, icon, isAmount, isRecord, isText, plural, store} from './dom.js';
+import {$, $$, agedPhrase, ageText, esc, fmt, icon, isAmount, isRecord, isText, plural, store} from './dom.js';
 
-/** What each mission earns and what confirms it. Second Look is checked in second.js and counted through addChecked. */
+/**
+ * What each mission earns, what confirms it, how long it takes a volunteer (our estimate, not measured) and what the
+ * shelter has once it is confirmed. Second Look is checked in second.js and counted through addChecked.
+ */
 const MISSIONS = {
-  share: {paws: 10, title: 'Share a long-stayer', icon: 'share', until: 'a friend opens your link'},
-  photoday: {paws: 30, title: 'Volunteer for a photo day', icon: 'camera', until: 'the shelter marks you present on the day'},
-  rewrite: {paws: 20, title: 'Write a fuller description', icon: 'edit', until: 'the shelter accepts the text'},
-  foster: {paws: 50, title: 'Offer to foster for a weekend', icon: 'home', until: 'the shelter confirms the dates'},
+  share: {paws: 10, title: 'Share a long-stayer', icon: 'share', until: 'a friend opens your link', time: 'About 1 minute', gets: 'one more person who sees a long-stayer'},
+  photoday: {paws: 30, title: 'Volunteer for a photo day', icon: 'camera', until: 'the shelter marks you present on the day', time: '2 minutes now, 2 hours on the day', gets: 'a helper for new cover photos'},
+  rewrite: {paws: 20, title: 'Write a fuller description', icon: 'edit', until: 'the shelter accepts the text', time: 'About 5 minutes', gets: 'a fuller text for a thin listing'},
+  foster: {paws: 50, title: 'Offer to foster for a weekend', icon: 'home', until: 'the shelter confirms the dates', time: 'About 2 minutes', gets: 'a weekend in a home for one animal'},
+};
+/** Where a mission stands on this device, by the newest entries of the feed: its words, and the class that colours them. */
+const STATES = {
+  todo: () => 'To do',
+  waiting: mission => (mission === 'share' ? 'Waiting for a friend' : 'Waiting for the shelter'),
+  counted: () => 'Counted',
 };
 const DAILY_CAP = 5;       // actions per device per day
 const MATCH_RM = 2;        // RM released from the matching pool per verified action
@@ -393,14 +402,44 @@ function paint() {
   $('#q-feed-list').innerHTML = shown.length ? shown.map(entry =>
     `<li class="${entry.status}">${icon(entry.status === 'confirmed' ? 'check' : 'paw')} <span><b>${esc(entry.who)}</b>: ${esc(entry.what)}, ${esc(FEED_END[entry.status](entry))}</span></li>`).join('')
     : '<li class="none">Nothing yet. What you do on this device is listed here, with what the shelter did about it.</li>';
+  showStates();
   $('#q-score').textContent = lastScore === null ? 'not enough presses yet (it needs four)' : lastScore.toFixed(2);
   document.dispatchEvent(new CustomEvent('fb-quest'));
 }
 
+/** Writes on each mission card whether it is still to do, waiting, or counted. An action that waits is shown before one that counted. */
+function showStates() {
+  for (const mission of Object.keys(MISSIONS)) {
+    const mine = feed.filter(entry => entry.mission === mission), chip = $(`#q-${mission}-state`);
+    const state = mine.some(entry => entry.status === 'waiting') ? 'waiting' : mine.length ? 'counted' : 'todo';
+    chip.textContent = STATES[state](mission);
+    chip.dataset.state = state;
+  }
+}
+
 const chosen = select => pets.find(pet => pet.name === $(select).value);
 /** The link of a share opens the Sponsor tab; the animal it names gets the focus there (see followShareLink). */
-const shareLink = pet => `${location.origin}${location.pathname}?pet=${encodeURIComponent(pet.name)}#sponsor`;
-const shareText = pet => `Meet ${pet.name}, a ${kind(pet)} of ${ageText(pet.Age)} who may wait a long time for a home. Please share.`;
+export const shareLink = pet => `${location.origin}${location.pathname}?pet=${encodeURIComponent(pet.name)}#sponsor`;
+/** The two states the demo shelter lists its animals in (sponsor.js). */
+const PLACES = {41326: 'Selangor', 41401: 'Kuala Lumpur'};
+/** "vaccinated", "not yet dewormed", "spayed": the care flags a record has, in words. */
+const careOf = pet => [['vacc_yes', 'vaccinated'], ['deworm_yes', 'dewormed'], ['steril_yes', pet.Gender === 2 ? 'spayed' : 'neutered']].filter(([flag]) => flag in pet)
+  .map(([flag, done]) => (pet[flag] ? done : `not yet ${done}`));
+/**
+ * The caption of a share, written the way Malaysian rescuers post: the animal first, then what adopters ask about (age,
+ * sex, place, vaccination and neutering), its temperament and "serious adopters only". It is put together from the
+ * app's own record of the animal, never from stored text, and it says that the animal is made up.
+ */
+export function caption(pet) {
+  const sex = {1: 'male', 2: 'female'}[pet.Gender], place = PLACES[pet.State], [temperament] = TOLD[pet.name] ?? [];
+  const care = careOf(pet).sort((a, b) => a.startsWith('not yet') - b.startsWith('not yet'));   // what is done first: "Dewormed, not yet vaccinated"
+  return [`${pet.name} is still waiting for a forever home.`,
+    `${capital(agedPhrase(pet.Age))} ${[sex, kind(pet)].filter(Boolean).join(' ')}${place ? ` in ${place}` : ''}.`,
+    care.length ? `${capital(care.join(', '))}.` : '', temperament ? `${temperament}.` : '',
+    'Serious adopters only, please. Sharing helps too.', `(Fur Boost demo: ${pet.name} is a made-up animal.)`].filter(Boolean).join(' ');
+}
+/** A plain link that opens WhatsApp with the caption and the link ready to send. No script of WhatsApp's is loaded. */
+export const whatsappLink = pet => `https://wa.me/?text=${encodeURIComponent(`${caption(pet)} ${shareLink(pet)}`)}`;
 /** The demo animals have no written listing, so the weak text to improve is put together from their fields. */
 const weakText = pet => `${pet.name}, ${kind(pet)}, ${ageText(pet.Age)}. For adoption.`;
 const shareLabel = pet => `${pet.name} · ${kind(pet)}${handedIn(`share:${pet.name}`) ? ' · already shared' : ''}`;
@@ -429,9 +468,14 @@ function renderMissions() {
   const holder = $('#q-missions'), active = document.activeElement;
   const focus = !holder.contains(active) ? '' : active.id ? `#${active.id}` : active.dataset.mission ? `[data-mission=${active.dataset.mission}]` : '#q-missions';
   const typed = $$('select, textarea, input', holder).map(field => [field.id, field.type === 'radio' ? field.checked : field.value]);
-  const card = (key, body) => { const {title, paws, icon: iconName} = MISSIONS[key]; return `<form class="card quest" id="q-${key}" novalidate aria-labelledby="q-${key}-title">
-    <span class="icon" aria-hidden="true">${icon(iconName)}</span><b class="t" id="q-${key}-title">${title}</b><span><span class="pill">+${paws} paws</span></span>
+  const card = (key, body) => { const {title, paws, icon: iconName, time, gets} = MISSIONS[key]; return `<form class="card quest" id="q-${key}" novalidate aria-labelledby="q-${key}-title">
+    <div class="q-head"><span class="icon" aria-hidden="true">${icon(iconName)}</span>
+      <div><b class="t" id="q-${key}-title">${title}</b><span class="q-meta">${time} <span class="pill">+${paws} paws</span></span></div>
+      <span class="q-state" id="q-${key}-state"></span></div>
+    <p class="q-gets"><span>The shelter gets</span> ${gets}.</p>
     ${body}<p class="q-note" id="q-${key}-note"></p></form>`; };
+  /** The small print of a card, folded: how the device checks the task and what it keeps. */
+  const how = text => `<details class="q-how"><summary>How it is checked</summary><small>${text}</small></details>`;
   const firstUnshared = pets.find(pet => !handedIn(`share:${pet.name}`));
   // A field in its own box: when it is refused, the error line is put into the box, directly under the field.
   const field = body => `<div class="q-field">${body}</div>`;
@@ -444,26 +488,30 @@ function renderMissions() {
   const today = localDay(), last = lastFosterDay();
   holder.innerHTML = card('share', pets.length ? `${pick('q-share-pet', 'Animal', firstUnshared)}
       <p class="q-quote" id="q-share-text"></p>
-      <button class="act" data-mission="share">${icon(navigator.share ? 'share' : 'copy')} ${navigator.share ? 'Share' : 'Copy message and link'}</button>
-      <small>Checked on this device: it counts when the share sheet or the copy completes, once for each animal and twice a day at most, ${SHARE_GAP_S} seconds apart. The paws then wait until ${MISSIONS.share.until}.</small>` : none)
-    + card('photoday', `<small>Give two hours at a photo day and help take new covers for the long-stayers.</small>
+      <button class="act" data-mission="share">${icon(navigator.share ? 'share' : 'copy')} ${navigator.share ? 'Share' : 'Copy caption and link'}</button>
+      <div class="q-more"><a class="ghost wa" id="q-share-wa" data-via="whatsapp" target="_blank" rel="noopener noreferrer">${icon('share')} Share on WhatsApp</a>
+        ${navigator.share ? `<button type="button" class="ghost" data-via="copy">${icon('copy')} Copy caption</button>` : ''}</div>
+      ${how(`Checked on this device: it counts when the share sheet or the copy completes, or when WhatsApp is opened from here, once for each animal and twice a day at most, ${SHARE_GAP_S} seconds apart. The paws then wait until ${MISSIONS.share.until}.`)}` : none)
+    + card('photoday', `
       <fieldset class="q-days" id="q-days" role="radiogroup" aria-required="true" aria-describedby="q-photoday-note"></fieldset>
       ${who('photoday')}
       <button class="act" data-mission="photoday">Sign up</button>
-      <small>One sign-up for each date (the dates are made up for the demo). Your presence cannot be checked on your device: the paws count only when ${MISSIONS.photoday.until}.</small>`)
+      <small>Your presence cannot be checked on your device: the paws count only when ${MISSIONS.photoday.until}.</small>
+      ${how('One sign-up for each date. The dates are made up for the demo, like the shelter.')}`)
     + card('rewrite', pets.length ? `${pick('q-rewrite-pet', 'Animal')}
       <p class="q-quote" id="q-rewrite-old"></p>
       <div class="q-facts" id="q-rewrite-facts"></div>
       ${field(`<label>Your fuller description <textarea id="q-rewrite-text" rows="5" required aria-describedby="q-rewrite-note q-rewrite-count" placeholder="Temperament, health, the home that would suit, age or size…"></textarea></label>`)}
       <small id="q-rewrite-count"></small>
       <button class="act" data-mission="rewrite">Send description</button>
-      <small>Write it your way, in English or Malay: sentences, a list or “Age: 3 years” lines. The shelter reads every text before it counts. This device only turns away what is plainly not a description: a few words, the same words over and over, typed-at-random letters, a bare list of unrelated words, or a copy. It cannot tell whether a text is true or about this animal. Number codes of your words are kept in this browser to spot a copy, never the text. The app's description model is not used here. The paws wait until ${MISSIONS.rewrite.until}.</small>` : none)
+      <small>Write it your way, in English or Malay. The shelter reads every text before it counts.</small>
+      ${how(`Sentences, a list or “Age: 3 years” lines are all fine. This device only turns away what is plainly not a description: a few words, the same words over and over, typed-at-random letters, a bare list of unrelated words, or a copy. It cannot tell whether a text is true or about this animal. Number codes of your words are kept in this browser to spot a copy, never the text. The app's description model is not used here. The paws wait until ${MISSIONS.rewrite.until}.`)}` : none)
     + card('foster', `<div class="q-dates">${field(`<label>From <input type="date" id="q-foster-from" min="${today}" max="${last}" required aria-describedby="q-foster-note"></label>`)}
       ${field(`<label>To <input type="date" id="q-foster-to" min="${today}" max="${last}" required aria-describedby="q-foster-note"></label>`)}</div>
       <label>I can take <select id="q-foster-type"><option>a dog</option><option>a cat</option><option>a dog or a cat</option></select></label>
       ${who('foster')}
       <button class="act" data-mission="foster">Send the offer</button>
-      <small>Checked on this device: dates within the next ${MAX_AHEAD_MONTHS} months, 1 to ${MAX_NIGHTS} nights, one open offer at a time. The offer stays pending until ${MISSIONS.foster.until}.</small>`);
+      ${how(`Checked on this device: dates within the next ${MAX_AHEAD_MONTHS} months, 1 to ${MAX_NIGHTS} nights, one open offer at a time. The offer stays pending until ${MISSIONS.foster.until}.`)}`);
   showPhotoDays();
   for (const [id, value] of typed) {
     const field = id && document.getElementById(id);
@@ -473,10 +521,16 @@ function renderMissions() {
   }
   showContact();
   if (pets.length) { showShareText(); showRewritePet(); showWordCount(); }
+  showStates();
   if (focus) ($(focus, holder.parentElement) ?? holder).focus();
 }
 
-const showShareText = () => { const pet = chosen('#q-share-pet'); $('#q-share-text').textContent = `${shareText(pet)} ${shareLink(pet)}`; };
+/** The caption and link of the animal chosen for a share, as they will be sent; the WhatsApp link carries the same words. */
+function showShareText() {
+  const pet = chosen('#q-share-pet');
+  $('#q-share-text').textContent = `${caption(pet)} ${shareLink(pet)}`;
+  $('#q-share-wa').href = whatsappLink(pet);
+}
 
 const SIZES = ['small', 'medium-sized', 'large'], FUR = ['short', 'medium-length', 'long'];
 /**
@@ -486,9 +540,7 @@ const SIZES = ['small', 'medium-sized', 'large'], FUR = ['short', 'medium-length
  */
 function factsOf(pet) {
   const [temperament, home] = TOLD[pet.name] ?? [], sex = {1: 'Male', 2: 'Female'}[pet.Gender], size = SIZES[pet.MaturitySize - 1], fur = FUR[pet.FurLength - 1];
-  const care = [['vacc_yes', 'vaccinated'], ['deworm_yes', 'dewormed'], ['steril_yes', pet.Gender === 2 ? 'spayed' : 'neutered']].filter(([flag]) => flag in pet)
-    .map(([flag, done]) => (pet[flag] ? done : `not yet ${done}`));
-  const health = [{1: 'healthy', 2: 'a minor injury that is being treated', 3: 'a serious injury that is being treated'}[pet.Health], ...care].filter(Boolean);
+  const health = [{1: 'healthy', 2: 'a minor injury that is being treated', 3: 'a serious injury that is being treated'}[pet.Health], ...careOf(pet)].filter(Boolean);
   return [['About', [sex, `${ageText(pet.Age)} old`, size, fur && `${fur} coat`].filter(Boolean).join(', ')], ['Temperament', temperament],
     ['Health', health.length ? capital(health.join(', ')) : ''], ['Home needs', home]].filter(([, fact]) => fact);
 }
@@ -503,7 +555,7 @@ function showRewritePet() {
 const showWordCount = () => { $('#q-rewrite-count').textContent = `${wordsOf($('#q-rewrite-text').value).length} words · at least ${MIN_WORDS}`; };
 
 /** Puts text on the clipboard; throws when the browser allows neither the clipboard API nor the older copy command. */
-async function copy(text) {
+export async function copy(text) {
   try { await navigator.clipboard.writeText(text); }
   catch {
     const area = document.createElement('textarea'), focused = document.activeElement;
@@ -637,8 +689,9 @@ function keepContact(mission) {
  * Nothing is counted here.
  */
 const TASKS = {
-  async share() {
-    const pet = chosen('#q-share-pet'), text = shareText(pet), url = shareLink(pet), key = `share:${pet.name}`, earlier = sharesToday();
+  /** @param {'sheet' | 'copy' | 'whatsapp'} via the device's share sheet where it has one, the clipboard, or the WhatsApp link, which the browser opens by itself */
+  async share(via = navigator.share ? 'sheet' : 'copy') {
+    const pet = chosen('#q-share-pet'), text = caption(pet), url = shareLink(pet), key = `share:${pet.name}`, earlier = sharesToday();
     if (pets.every(each => handedIn(`share:${each.name}`))) {
       return {problem: 'You have shared every animal on this list, and a share counts once for each animal. New animals appear here when these go home. Until then you can still write a description, sign up for a photo day, offer to foster or choose a cover photo.'};
     }
@@ -647,14 +700,14 @@ const TASKS = {
     const wait = Math.ceil(SHARE_GAP_S - (Date.now() - Math.max(0, ...earlier.map(done => done.at))) / 1000);
     if (wait > 0) return {problem: `Send your last share to someone first. The next one counts in ${plural(wait, 'second')}.`};
     try {
-      if (navigator.share) await navigator.share({title: 'Fur Boost', text, url});
-      else await copy(`${text} ${url}`);
+      if (via === 'sheet') await navigator.share({title: 'Fur Boost', text, url});
+      else if (via === 'copy') await copy(`${text} ${url}`);
     } catch (error) {
       return {problem: error.name === 'AbortError' ? 'Share cancelled: nothing was counted.'
-        : 'This browser could not share or copy. You can copy the message above by hand, but that cannot be checked, so it is not counted.'};
+        : 'This browser could not share or copy. You can copy the caption above by hand, but that cannot be checked, so it is not counted.'};
     }
-    return {key, who: pet.name, what: navigator.share ? 'shared' : 'message and link copied', record: {at: Date.now()},
-      gain: `a friend opened your link to ${pet.name}'s listing`, praise: `${pet.name}'s message is on its way.`,
+    return {key, who: pet.name, what: {sheet: 'shared', copy: 'caption and link copied', whatsapp: 'WhatsApp opened with the caption'}[via], record: {at: Date.now()},
+      gain: `a friend opened your link to ${pet.name}'s listing`, praise: `${pet.name}'s caption is on its way.`,
       done: () => { $('#q-share-pet').selectedOptions[0].textContent = shareLabel(pet); }};
   },
   photoday() {
@@ -713,14 +766,15 @@ const tooFast = seconds => `${icon('stop')} Too many fast clicks. Wait ${plural(
  * browser's storage allow. A press that comes too early (see tooEarly) or during a pause loses nothing: it is told how
  * long to wait, and what was handed in before stays.
  * @param {{t: number, keyed: boolean}} press when the button was pressed, and whether from the keyboard
+ * @param {string} [via] for a share: which of the card's ways to share was pressed (see TASKS.share)
  */
-async function hand(mission, press) {
+async function hand(mission, press, via) {
   const button = $(`[data-mission=${mission}]`);
   clearRefusal(mission);
   if (capReached()) return say(CAP_TEXT);
   const wait = Math.ceil((pausedUntil - press.t) / 1000);
   if (wait > 0) return say(tooFast(wait));
-  const known = new Set(log.map(done => done.id)), task = await TASKS[mission]();
+  const known = new Set(log.map(done => done.id)), task = await TASKS[mission](via);
   if (task.problem) return refuse(mission, task.problem, task.field);
   refresh();               // a share sheet can stay open for a while: another tab may have counted the same thing since
   if (log.some(done => done.key === task.key && !known.has(done.id))) return refuse(mission, 'This was just handed in from another tab of this browser, so it is not counted twice.');
@@ -742,10 +796,17 @@ async function hand(mission, press) {
   if (!document.activeElement || document.activeElement === document.body) button.focus();   // the field that had the focus was redrawn
 }
 
-/** A share link names its animal (?pet=Name#sponsor). Once the Sponsor tab has drawn its cards, that animal's card takes the focus and scrolls into view. */
-function followShareLink() {
+const FOLLOW_TRIES = 40, FOLLOW_EVERY_MS = 100;   // how long a share link waits for its card to be shown: four seconds
+/**
+ * A share link names its animal (?pet=Name#sponsor). Once the Sponsor tab has drawn its cards, that animal's card takes
+ * the focus and scrolls into view. A card that is drawn but not shown yet cannot take the focus, so it is tried again.
+ */
+function followShareLink(tries = FOLLOW_TRIES) {
   const name = new URLSearchParams(location.search).get('pet');
-  if (name && location.hash === '#sponsor') $$('#sp-list .pet').find(card => $('.pet-head b', card)?.textContent === name)?.focus();
+  const card = name && location.hash === '#sponsor' && $$('#sp-list .pet').find(each => $('.pet-head b', each)?.textContent === name);
+  if (!card) return;
+  card.focus();
+  if (document.activeElement !== card && tries) setTimeout(followShareLink, FOLLOW_EVERY_MS, tries - 1);
 }
 
 /** How an earlier, stricter check did on simulated attacks, and why it was taken out. */
@@ -809,9 +870,9 @@ export function initQuest(botModel) {
   });
   $('#quests').addEventListener('submit', e => e.preventDefault());   // Enter in a field presses the card's button, which is handled below
   $('#quests').addEventListener('click', e => {
-    const button = e.target.closest('[data-mission]');
-    if (!button) return;
-    hand(button.dataset.mission, {t: performance.now(), keyed: e.detail === 0});   // a keyboard activation has no click count
+    const button = e.target.closest('[data-mission]'), other = e.target.closest('[data-via]'), press = {t: performance.now(), keyed: e.detail === 0};   // a keyboard activation has no click count
+    if (button) hand(button.dataset.mission, press);
+    else if (other) hand('share', press, other.dataset.via);   // the WhatsApp link opens by itself; here it is counted by the rules of a share
   });
   $('#q-verify').onclick = () => { const message = verify(); paint(); say(message); };
   $('#q-bot').onclick = () => { $('#q-bot-out').innerHTML = simulateScript(); paint(); };
