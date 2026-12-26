@@ -35,6 +35,7 @@ fieldset.sp-outcomes { border: 0; background: none; margin: 0 0 .8rem; padding: 
 @media (max-width: 480px) { .amounts.units .amt { flex: 1 1 5.5rem; padding: .4rem .6rem; } }
 /* sponsor, round 3: staff view, consent, share, selected marks and 44 px targets */
 .pet .staff, .pending .staff, #sp-all, .mine .share .link { display: inline-flex; align-items: center; min-height: 44px; }
+.mine .share .link { min-width: 44px; justify-content: center; }
 #sp-rules { margin: 0 0 1rem; }
 .mine .where { font-weight: 600; color: var(--ink); }
 .mine .share { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .8rem; }
@@ -120,11 +121,25 @@ fieldset.sp-outcomes { border: 0; background: none; margin: 0 0 .8rem; padding: 
 .pet:not(.lead) > .pet-body { flex: none; }
 /* The lead animal with an adoption fee: the fee note, its three steps, the fee button and the share links sit in a second column, so the card and its Sponsor button stay on the first screen of a laptop. */
 @media (min-width: 1000px) {
-  .pet.lead .pet-body:has(.sp-steps) { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); grid-auto-flow: row dense; gap: .4rem 1.5rem; align-content: start; align-items: start; margin-top: .8rem; }
+  .pet.lead .pet-body:has(.sp-steps) { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); grid-auto-flow: row dense; gap: .4rem 1.5rem; align-content: start; align-items: start; margin-top: .8rem; }
   .pet.lead .pet-body:has(.sp-steps) > * { grid-column: 1; }
   .pet.lead .pet-body:has(.sp-steps) > .sp-steps { grid-area: 4 / 2; }
   .pet.lead .pet-body:has(.sp-steps) > .sp-steps ~ .fee, .pet.lead .pet-body:has(.sp-steps) > .fee:has(+ .sp-steps) { grid-area: 1 / 2 / span 3; }
   .pet.lead .pet-body:has(.sp-steps) > [data-fee] { grid-area: 5 / 2 / span 2; align-self: end; }
-  .pet.lead .pet-body:has(.sp-steps) > .share-row { grid-area: 7 / 2; }
+  .pet.lead .pet-body:has(.sp-steps) > .share-row { grid-area: 7 / 2; gap: 0 .5rem; }   /* a small gap: the two links stay on one line on wider fonts */
   .pet.lead .pet-body:has(.sp-steps) .story { grid-template-columns: 1fr; }
 }
+
+/* The intro of the tab: "Read more", the demo note and the "Jump to" line share one row, and on a laptop the first sentence is one line,
+   so the lead card and its Sponsor button stay on the first screen also where fonts render wider. */
+#sponsor .lede { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1.2rem; max-width: none; }
+#sponsor .lede > p:first-child { flex-basis: 100%; margin-bottom: 0; }
+#sponsor .lede > details[open] { flex-basis: 100%; }
+#sponsor .lede > details > p { max-width: 44rem; }
+#sponsor .lede > .note { margin: 0; }
+@media (min-width: 1000px) { #sponsor .lede > p:first-child { max-width: none; } }
+.jump { margin: 0 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 0 .2rem; font-size: .85rem; color: var(--ink-2); }
+.jump button.link { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; padding: 0 .45rem; }
+.jump button.link[hidden] { display: none; }
+@media (max-width: 640px) { .jump { margin-left: 0; flex-basis: 100%; } }
+#sp-mine h3:focus-visible, #sp-ledger h3:focus-visible { outline-offset: 4px; }

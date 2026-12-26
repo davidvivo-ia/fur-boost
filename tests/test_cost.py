@@ -162,7 +162,10 @@ with tempfile.TemporaryDirectory() as folder:
     out = Path(folder) / 'funnel.json'
     run = subprocess.run([sys.executable, str(ROOT / 'train' / 'funnel.py'), str(MODEL / 'impact.json'), str(out)], capture_output=True, text=True)
     fresh = json.loads(out.read_text()) if run.returncode == 0 and out.exists() else None
-check('reproducible: train/funnel.py runs', fresh is not None, run.stderr[-300:])
+why = run.stderr[-300:]
+if 'No module named' in run.stderr:   # the one module train/funnel.py needs; .github/workflows/test.yml installs it
+    why = 'train/funnel.py needs numpy: pip install numpy==2.5.3 (the version in requirements.txt). ' + run.stderr.strip().splitlines()[-1]
+check('reproducible: train/funnel.py runs', fresh is not None, why)
 check('reproducible: a fresh run with the fixed seed writes exactly docs/model/funnel.json', fresh == f,
       [k for k in f if fresh is None or fresh.get(k) != f[k]])
 check('simulation: the mean of the simulated months is within 1% of the arithmetic in every case, and the months spread around it',

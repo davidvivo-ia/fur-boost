@@ -100,10 +100,41 @@ def first_screen_checks(browser):
         fold = page.evaluate("""() => { const box = sel => document.querySelector(sel).getBoundingClientRect(), [a, b] = [...document.querySelectorAll('.hero .cta button')].map(el => el.getBoundingClientRect());
             return {header: box('header').height, title: box('.hero h2').bottom, demo: box('.hero-demo').bottom, banner: box('#home-meet svg.portrait').bottom,
                     sameRow: Math.abs(a.top - b.top) < 2 && a.right <= b.left, buttons: Math.max(a.bottom, b.bottom), low: Math.min(a.height, b.height)}; }""")
-        check(f'{width}x{height}: headline, both buttons, the demo line and the Coco banner are above the fold',
+        check(f'{width}x{height}: headline, both buttons, the demo line and the banner of the preview card are above the fold',
               max(fold['title'], fold['buttons'], fold['demo'], fold['banner']) <= height, str(fold))
         check(f'{width}x{height}: the two main buttons sit side by side and are 44 px tall', fold['sameRow'] and fold['low'] >= 44, str(fold))
         check(f'{width}x{height}: the header takes at most 92 px', fold['header'] <= 92, str(fold['header']))
+        page.close()
+
+
+MARKER = """() => { const svg = document.querySelector('#imp-chart svg'), mark = svg.querySelector('text.marker'), m = mark.getBoundingClientRect(), s = svg.getBoundingClientRect();
+    const hit = [...svg.querySelectorAll('text')].filter(t => t !== mark).filter(t => { const b = t.getBoundingClientRect(); return !(b.right <= m.left || b.left >= m.right || b.bottom <= m.top || b.top >= m.bottom); });
+    return {label: mark.textContent, hit: hit.map(t => t.textContent), inside: m.left >= s.left - 0.5 && m.right <= s.right + 0.5 && m.top >= s.top - 2}; }"""
+
+
+def impact_chart_and_table_checks(browser):
+    """The "your budget" label of the Impact chart stays clear of every other label at each stop of the slider, and the table under the calculator is readable on a phone."""
+    for width, height, scheme in ((1366, 768, 'light'), (1366, 768, 'dark'), (390, 844, 'light')):
+        page = open_page(browser, width, height, scheme)
+        show(page, 'impact')
+        stops, bad = range(5, 51, 5), []
+        for stop in stops:
+            page.evaluate("v => { const r = document.querySelector('#imp [name=b]'); r.value = v; r.dispatchEvent(new Event('input', {bubbles: true})); }", stop)
+            page.wait_for_timeout(60)
+            at = page.evaluate(MARKER)
+            if at['label'] != 'your budget' or at['hit'] or not at['inside']:
+                bad.append(f'{stop}%: {at}')
+        check(f'Impact chart at {width} px, {scheme}: "your budget" touches no other label and stays inside the chart at every budget from 5% to 50%', not bad, '; '.join(bad)[:300])
+        if width == 390:
+            page.evaluate("document.querySelectorAll('#impact details').forEach(d => { d.open = true; })")
+            table = page.evaluate("""(() => { const t = document.querySelector('#imp-table'), cell = t.querySelector('td:nth-child(2)'), first = t.querySelector('td');
+                return {width: t.scrollWidth, box: t.parentElement.clientWidth, display: getComputedStyle(t).display, label: getComputedStyle(cell, '::before').content, head: t.rows[0].cells[1].textContent,
+                        lines: first.getBoundingClientRect().height / parseFloat(getComputedStyle(first).lineHeight), rows: t.rows.length,
+                        over: document.documentElement.scrollWidth - document.documentElement.clientWidth}; })()""")
+            check('Impact at 390 px: "See the numbers as a table" is stacked rows that fit their box, each value after its column name, the row title on one or two lines, no sideways scroll',
+                  table['width'] <= table['box'] and table['display'] == 'block' and table['label'].strip('"') == table['head'] == 'Long-stayers reached' and table['lines'] < 2.5
+                  and table['rows'] == 3 and table['over'] <= 0, str(table))
+        check(f'Impact chart at {width} px, {scheme}: no script error or warning', not page.problems, str(page.problems[:3]))
         page.close()
 
 
@@ -399,6 +430,7 @@ def main():
         copy_checks(browser)
         about_checks(browser)
         control_checks(browser)
+        impact_chart_and_table_checks(browser)
         polish_checks(browser)
         loading_checks(browser)
         browser.close()

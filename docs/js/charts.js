@@ -45,13 +45,17 @@ function render(el, {series, x, y, marker, markerLabel, height = 240, maxWidth =
   const ends = series.map(s => ({s, y: py(s.points.at(-1)[1])})).sort((a, b) => a.y - b.y);
   for (let i = 1; i < ends.length; i++) ends[i].y = Math.max(ends[i].y, ends[i - 1].y + 15);
 
+  // The marker's label sits to the right of its line. Where it would leave the plot (and run into the names at the ends of the
+  // lines, or off a narrow chart) it goes to the left of the line and above the plot instead, clear of the lines, which are highest there. Its width is estimated generously: 8 px a letter at 12 px.
+  const flip = marker !== undefined && markerLabel && px(marker) + 6 + 8 * markerLabel.length > m.left + w;
+
   const svg = `<svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(summary)}">
     ${y.ticks.map(t => `<line class="gridline" x1="${m.left}" x2="${m.left + w}" y1="${py(t)}" y2="${py(t)}"/><text class="tick" x="${m.left - 8}" y="${py(t) + 4}" text-anchor="end">${y.format(t)}</text>`).join('')}
     ${x.ticks.map(t => `<text class="tick" x="${px(t)}" y="${m.top + h + 18}" text-anchor="middle">${x.format(t)}</text>`).join('')}
     <line class="axis" x1="${m.left}" x2="${m.left + w}" y1="${m.top + h}" y2="${m.top + h}"/>
     <text class="tick" x="${m.left + w / 2}" y="${height - 4}" text-anchor="middle">${esc(x.label)}</text>
     ${marker === undefined ? '' : `<line class="guide" x1="${px(marker)}" x2="${px(marker)}" y1="${m.top}" y2="${m.top + h}"/>
-      ${markerLabel ? `<text class="tick strong" x="${px(marker) + 6}" y="${m.top + 10}">${esc(markerLabel)}</text>` : ''}`}
+      ${markerLabel ? `<text class="tick strong marker" x="${px(marker) + (flip ? -6 : 6)}" y="${m.top + (flip ? -2 : 10)}"${flip ? ' text-anchor="end"' : ''}>${esc(markerLabel)}</text>` : ''}`}
     ${series.map(s => `<path class="line ${s.cls}${s.dashed ? ' dashed' : ''}" d="${path(s.points)}"/>` +
       (s.dots ? s.points.map(([a, b]) => `<circle class="dot ${s.cls}" cx="${px(a)}" cy="${py(b)}" r="4"/>`).join('') : '')).join('')}
     ${showEnds ? ends.map(e => `<text class="end" x="${m.left + w + 8}" y="${e.y + 4}">${esc(e.s.name)}</text>`).join('') : ''}

@@ -11,9 +11,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Install the browser and axe-core
+      # numpy is the one module tests/test_cost.py needs beyond the browser: it re-runs train/funnel.py (fixed seed) and
+      # compares the result with docs/model/funnel.json. The version is the one pinned in requirements.txt.
+      - name: Install the browser, axe-core and numpy
         run: |
-          pip install playwright
+          pip install playwright numpy==2.5.3
           playwright install --with-deps chromium
           npm install --no-save axe-core
       # tests/run_all.py runs the unit tests of the scorer (node --test), then tests/smoke.py and every tests/test_*.py,

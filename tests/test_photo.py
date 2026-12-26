@@ -250,6 +250,38 @@ def picker_checks(browser):
     page.context.close()
 
 
+def sample_checks(browser):
+    """A visitor with no pet photos: "Try with sample pictures" draws four pictures in the browser and the picker scores them, honestly."""
+    page = open_page(browser, width=390)
+    page.fetched = []
+    page.on('request', lambda r: page.fetched.append(r.url))
+    page.click('[data-guide=cover]')
+    button = page.locator('#ph-sample')
+    box = button.bounding_box()
+    check('sample: guided step 2 offers "Try with sample pictures", a 44 px button the keyboard reaches',
+          button.inner_text() == 'Try with sample pictures' and box['height'] >= 44 and page.evaluate("document.querySelector('#ph-sample').tabIndex") == 0, str(box))
+    before = page.evaluate('furBoost.getCover()')
+    button.focus()
+    page.keyboard.press('Enter')
+    wait(page, "document.querySelectorAll('#ph-out .ph').length === 4 && !document.querySelector('#ph-out .ph-progress')")
+    out = page.inner_text('#ph-out')
+    cards = page.evaluate("""[...document.querySelectorAll('#ph-out .ph')].map(c => ({src: c.querySelector('img').src.slice(0, 5), name: c.querySelector('img').alt,
+        warn: (c.querySelector('.warn') || {textContent: ''}).textContent, star: !!c.querySelector('.badge.best')}))""")
+    check('sample: four pictures are scored, each one drawn in the browser (a blob, named sample-...), none fetched from anywhere',
+          len(cards) == 4 and all(c['src'] == 'blob:' and c['name'].startswith('sample-') and c['name'].endswith('.png') for c in cards)
+          and sorted(c['name'] for c in cards) == ['sample-blurred.png', 'sample-dark.png', 'sample-sharp-centred.png', 'sample-small-in-corner.png']
+          and not [u for u in page.fetched if re.search(r'\.(jpe?g|png|webp|gif)(\?|$)', u) and '/media/' not in u], str(cards) + str([u for u in page.fetched if 'sample' in u]))
+    check('sample: the result is headed "Sample drawings, to show how the picker works; real photos give a real score."',
+          out.strip().startswith('Sample drawings, to show how the picker works; real photos give a real score.')
+          and page.inner_text('#ph-status').startswith('Sample drawings, to show how the picker works; real photos give a real score.'), out[:200])
+    check('sample: every drawing is still labelled "Score not reliable", the dark one as dark and the blurred one as blurry, and none is starred',
+          all('Score not reliable.' in c['warn'] and 'drawing' in c['warn'] and not c['star'] for c in cards)
+          and 'darker than' in next(c['warn'] for c in cards if c['name'] == 'sample-dark.png') and 'blurrier than' in next(c['warn'] for c in cards if c['name'] == 'sample-blurred.png'), str(cards))
+    check('sample: the risk estimate never reads a sample drawing', before is None and page.evaluate('furBoost.getCover()') is None, str(page.evaluate('furBoost.getCover()')))
+    check('sample: no sideways scroll at 390 px and no page errors', page.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth') <= 0 and not page.errors, str(page.errors))
+    page.context.close()
+
+
 def download_checks(browser):
     """Cancel, a browser without WebAssembly, and no connection."""
     asked = lambda page: [url.split('/')[-1] for url in page.asked if url.endswith(('.onnx', '.wasm', 'ort.min.js', '.mjs'))]
@@ -480,6 +512,7 @@ with sync_playwright() as p:
     chrome = launch(p)
     block('head', head_checks, chrome)
     block('picker', picker_checks, chrome)
+    block('sample', sample_checks, chrome)
     block('download', download_checks, chrome)
     block('second', second_checks, chrome)
     chrome.close()

@@ -34,6 +34,9 @@ const withLine = (listing, line) => ({desc: [listing.desc.trim(), line].filter(B
  * An edit to the description also has a `sentence` for the text to copy: a plain statement when the form already
  * holds the fact, otherwise a prompt in square brackets, because only the rescuer knows the answer.
  */
+/** The prompt about toilet training, in the words used for the species: house-trained for a dog, litter trained for a cat. */
+const trainPrompt = p => (+p.Type === 1 ? '[House-trained? Say so here.]' : '[Litter trained? Say so here.]');
+
 const EDITS = [
   {key: 'free', label: 'Make the adoption free', lever: 'free', apply: p => p.Fee > 0 && {...p, Fee: 0}, form: () => ({Fee: 0})},
   {key: 'photos', label: 'Add photos (to 5)', lever: 'lphotos', apply: p => p.photos < 5 && {...p, photos: 5}, form: () => ({photos: 5})},
@@ -43,7 +46,7 @@ const EDITS = [
     sentence: () => '[Add a few sentences about personality, habits and health.]'},
   {key: 'name', label: 'Give the pet a name', lever: 'named', apply: p => !p.has_name && {...p, has_name: 1}},
   {key: 'train', label: 'Mention litter / toilet training', apply: p => !mentions(p, 'kw_train') && {...p, kw_train: 1},
-    sentence: () => '[Litter trained? Say so here.]', form: p => withLine(p, '[Litter trained? Say so here.]')},
+    sentence: p => trainPrompt(p), form: p => withLine(p, trainPrompt(p))},
   {key: 'vacc-text', label: 'Mention vaccination in the description', apply: p => !mentions(p, 'kw_vacc') && {...p, kw_vacc: 1},
     sentence: p => (p.vacc_yes ? 'Vaccinated.' : '[Vaccinated? Say so here.]'), form: p => withLine(p, p.vacc_yes ? 'Vaccinated.' : '[Vaccinated? Say so here.]')},
   {key: 'kids', label: 'Say whether the pet is good with children', apply: p => !mentions(p, 'kw_kids') && {...p, kw_kids: 1},

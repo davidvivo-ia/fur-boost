@@ -44,3 +44,11 @@ main { min-height: 100vh; }
 #start-error { margin-bottom: 1rem; border-color: var(--crit); color: var(--crit-ink); background: var(--crit-bg); font-weight: 600; }
 #start-error p { margin: 0 0 .8rem; }
 noscript p { margin: 0 0 1rem; font-weight: 600; }
+
+/* The picker's one-line intro may use the width of its card: the 75ch limit of running text made it wrap where fonts render wider. */
+#photo-tool > p { max-width: none; }
+
+/* "Try with sample pictures": the button and its line under the drop zone, and the line that heads the result of a sample run */
+.ph-try { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .8rem; margin: 0 0 .8rem; max-width: none; }
+.ph-try .note { flex: 1 1 14rem; }
+.ph-sample { margin: 0; padding: .5rem .7rem; border: 1px dashed var(--field-line); border-radius: 10px; background: var(--surface-2); color: var(--ink); font-size: .85rem; max-width: none; }

@@ -1,27 +1,58 @@
 <!DOCTYPE html><html><head><meta charset="utf-8"><title>Fur Boost video cards</title><style>
-/* The title card and the end card of the video. rec.py opens slides.html#t0 and slides.html#z9 at 1280x720 and takes one still of each. */
+/* The cards of the video: three with one number each, what is not proven, and the end card. rec.py opens slides.html#<id>,<step> at 1280x720
+   and takes one still per sentence of the card: an element with class st2 or st3 shows from that step on. The lowest 150 px stay free for the caption. */
 :root{--brand:#c2410c;--ink:#231c17;--ink2:#5f544c;--mark:#dd5a1b;--line:#eadfd4}
 body{margin:0;width:1280px;height:720px;overflow:hidden;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);
  background:radial-gradient(900px 480px at 92% -8%,#fbe3d3,transparent 70%),radial-gradient(700px 420px at -6% 108%,#fff1e7,transparent 70%),#faf6f1}
 .s{display:none;position:absolute;inset:0;padding:0 96px 150px;box-sizing:border-box;flex-direction:column;justify-content:center}.s.on{display:flex}
 .brand{display:flex;align-items:center;gap:20px;font-weight:800;font-size:54px;letter-spacing:-1.5px}
-h1{font-size:74px;letter-spacing:-2.6px;margin:30px 0 0;line-height:1.06}em{font-style:normal;color:var(--brand)}
-.sub{font-size:27px;line-height:1.4;color:var(--ink2);margin:28px 0 0}
-.url{font-size:50px;font-weight:800;letter-spacing:-1.4px;color:var(--brand);margin:34px 0 0}
-.three{font-size:38px;font-weight:700;letter-spacing:-.8px;margin:26px 0 0}
+.q{font-size:46px;font-weight:800;letter-spacing:-1.2px;margin:0;color:var(--ink2)}
+.num{font-size:190px;font-weight:800;letter-spacing:-8px;line-height:1;margin:14px 0 0;color:var(--brand)}
+.what{font-size:42px;font-weight:700;letter-spacing:-.8px;line-height:1.2;margin:18px 0 0;max-width:1050px}
+.src{font-size:30px;line-height:1.3;color:var(--ink2);margin:20px 0 0}
+h1{font-size:64px;letter-spacing:-2.2px;margin:0 0 14px;line-height:1.06}em{font-style:normal;color:var(--brand)}
+ul{list-style:none;margin:0;padding:0}li{font-size:42px;font-weight:700;letter-spacing:-.8px;margin:20px 0 0;padding-left:54px;position:relative}
+li::before{content:"";position:absolute;left:4px;top:13px;width:26px;height:26px;border-radius:50%;border:5px solid var(--brand);box-sizing:border-box}
+.url{font-size:52px;font-weight:800;letter-spacing:-1.4px;color:var(--brand);margin:30px 0 0}
+.tag{font-size:44px;font-weight:800;letter-spacing:-1.2px;line-height:1.15;margin:30px 0 0}
+.sub{font-size:30px;line-height:1.35;color:var(--ink2);margin:24px 0 0}
 .band{position:absolute;left:0;right:0;top:0;height:12px;background:linear-gradient(90deg,var(--brand),var(--mark))}
+.st2,.st3{visibility:hidden}body.p2 .st2,body.p3 .st2,body.p3 .st3{visibility:visible}
 </style></head><body>
 <svg width="0" height="0" style="position:absolute"><defs><g id="logo"><rect width="32" height="32" rx="9" fill="#c2410c"/><g fill="#fff"><ellipse cx="10" cy="13" rx="2.6" ry="3.3"/><ellipse cx="16" cy="10.5" rx="2.6" ry="3.3"/><ellipse cx="22" cy="13" rx="2.6" ry="3.3"/><path d="M16 15.5c-3.6 0-6.6 3.2-6.6 6 0 1.9 1.5 2.9 3.2 2.9 1.3 0 2.2-.6 3.4-.6s2.1.6 3.4.6c1.7 0 3.2-1 3.2-2.9 0-2.8-3-6-6.6-6z"/></g></g></defs></svg>
-<div class="s" id="t0"><div class="band"></div>
- <div class="brand"><svg width="84" height="84" viewBox="0 0 32 32"><use href="#logo"/></svg>Fur Boost</div>
- <h1>Find the pets who will wait longest. <em>Help them first.</em></h1>
- <p class="sub">An entry for the PetFinder.my AI Fur Good hackathon. The demo shows drawn, made-up animals, and no real money moves.</p>
+<!-- 1.55: docs/model/headline.json, locked.reach20_x.value -->
+<div class="s" id="n1"><div class="band"></div>
+ <p class="q">Does the ranking help?</p>
+ <p class="src st2" style="margin-top:10px">Tested on rescuers set aside in advance, top fifth of each shelter</p>
+ <p class="num st3">1.55×</p>
+ <p class="what st3">the long-stayers reached, against a random pick</p>
+</div>
+<!-- RM 247: docs/model/funnel.json, net_to_shelters_rm[1] (expected case) -->
+<div class="s" id="n2"><div class="band"></div>
+ <p class="q">Could it raise money?</p>
+ <p class="num st2">RM 247</p>
+ <p class="what st2">a month to shelters, per 1,000 monthly users</p>
+ <p class="src st3">Expected case. An estimate from other charities' figures, not a measurement.</p>
+</div>
+<!-- 39%: docs/model/onetime.json, share_of_long_stayers.one_time.pct (39.36) -->
+<div class="s" id="n3"><div class="band"></div>
+ <p class="q">And who is missed?</p>
+ <p class="num st2">39%</p>
+ <p class="what st2">of long-stayers were listed by people who posted only once</p>
+ <p class="src st3">A shelter tool alone will not reach them.</p>
+</div>
+<div class="s" id="h8"><div class="band"></div>
+ <h1>What we have <em>not</em> proven</h1>
+ <ul><li>No real shelter has used Fur Boost.</li>
+ <li class="st2">The evidence is observational: patterns, not causes.</li>
+ <li class="st3">Payments are simulated.</li>
+ <li class="st3">Every animal shown is made up.</li></ul>
 </div>
 <div class="s" id="z9"><div class="band"></div>
  <div class="brand"><svg width="84" height="84" viewBox="0 0 32 32"><use href="#logo"/></svg>Fur Boost</div>
- <p class="url">https://davidvivo-ia.github.io/fur-boost/</p>
- <p class="three">Open source. Runs in the browser. No server cost.</p>
- <p class="sub">Demo with made-up animals. Payments are simulated. Not affiliated with PetFinder.my.</p>
+ <p class="tag">See which pets may wait longest. <em>Help them first.</em></p>
+ <p class="url st2">https://davidvivo-ia.github.io/fur-boost/</p>
+ <p class="sub st2">Open source. Demo with made-up animals; payments are simulated. Not affiliated with PetFinder.my.</p>
 </div>
-<script>const s = document.getElementById(location.hash.slice(1).split(',')[0] || 't0'); if (s) s.classList.add('on');</script>
+<script>const [id, step] = location.hash.slice(1).split(','); const s = document.getElementById(id || 'n1'); if (s) s.classList.add('on'); document.body.classList.add('p' + (step || 3));</script>
 </body></html>

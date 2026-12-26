@@ -349,7 +349,7 @@ button.link { background: none; border: 0; padding: .2rem 0; font: inherit; font
 a.small { min-height: 36px; padding: .3rem .8rem; font-size: .85rem; border-radius: 2rem; }
 
 footer { text-align: center; color: var(--ink-2); padding: 2rem 1rem 3rem; font-size: .85rem; }
-footer a { padding: .8rem .45rem; margin: 0 -.2rem; color: var(--ink-2); }   /* a 44 px target; the padding of an inline link does not push the lines apart */
+footer a { padding: .9rem .45rem; margin: 0 -.2rem; color: var(--ink-2); }   /* a 44 px target; the padding of an inline link does not push the lines apart */
 footer .reset, footer .reset button.link { color: var(--ink-2); font-size: inherit; }
 .reset button.link { display: inline-flex; align-items: center; min-height: 44px; }
 main:focus { outline: none; }   /* the target of "Skip to content" */
@@ -579,3 +579,18 @@ body { background:
   .portrait, .chart svg { forced-color-adjust: none; }
   tr.here td, .edits li.seen { outline: 1px solid Highlight; outline-offset: -1px; }
 }
+
+/* The smallest phones (320 px): tighter spacing and a flatter banner, so the headline, both buttons, the demo line and the
+   banner of the preview stay on a 568 px screen also where fonts render wider and the eyebrow and the demo line wrap. */
+@media (max-width: 340px) {
+  .hero { gap: .5rem; }
+  .hero h2 { margin: .1rem 0 .3rem; }
+  .hero p { margin-bottom: .35rem; }
+  .hero .cta { margin-top: .45rem; }
+  .hero .hero-demo { margin-top: .35rem; }
+  .meet .portrait.banner { aspect-ratio: 3 / 1; }
+}
+
+/* Links inside a sentence get a 44 px target from padding, which does not push the lines of an inline link apart:
+   the notebook and code links that end How it works, and the link to the Sponsor tab in the Profile Doctor result. */
+#about > p.note:last-of-type a, #doc-out a[data-go] { padding: .9rem .3rem; margin: 0 -.3rem; }

@@ -1,169 +1,202 @@
 [
  {
-  "id": "t0",
-  "kind": "card",
-  "sents": [
-   {
-    "say": "Fur Boost: find the pets who will wait longest, and help them first.",
-    "cap": "Fur Boost: find the pets who will wait longest, and help them first."
-   }
-  ]
- },
- {
   "id": "a1",
-  "kind": "home",
+  "kind": "open",
   "sents": [
    {
-    "say": "More than one in four pets listed for adoption is still waiting after one hundred days.",
-    "cap": "More than one in four pets listed for adoption is still waiting after 100 days."
+    "say": "This is Brownie. She is two months old, and her listing has no photos.",
+    "cap": "This is Brownie. She is two months old, and her listing has no photos."
    },
    {
-    "say": "This is Coco, a made-up example: two years old, with a fifty four percent chance of a long wait.",
-    "cap": "This is Coco, a made-up example: two years old, with a 54% chance of a long wait."
+    "say": "Fur Boost gives her an eighty five percent chance of still waiting after one hundred days.",
+    "cap": "Fur Boost gives her an 85% chance of still waiting after 100 days."
    },
    {
-    "say": "Fur Boost shows the shelter who is at risk on day one, and what to try.",
-    "cap": "Fur Boost shows the shelter who is at risk on day one, and what to try."
+    "say": "Brownie is made up. The pattern is not: about twenty eight percent of listed pets wait that long.",
+    "cap": "Brownie is made up. The pattern is not: about 28% of listed pets wait that long."
    }
   ],
-  "gap": 1.3,
+  "gap": 0.85,
   "tail": 0.9
  },
  {
   "id": "b2",
-  "kind": "doctor",
+  "kind": "why",
   "sents": [
    {
-    "say": "A shelter worker opens Profile Doctor and types a new listing. Only the essentials come first.",
-    "cap": "A shelter worker opens Profile Doctor and types a new listing. Only the essentials come first."
+    "say": "Each week, the model ranks a shelter's animals by that chance. Brownie is at the top.",
+    "cap": "Each week, the model ranks a shelter's animals by that chance. Brownie is at the top."
    },
    {
-    "say": "The chance of a long wait updates as they type, right in the browser.",
-    "cap": "The chance of a long wait updates as they type, right in the browser."
-   },
-   {
-    "say": "It shows what moves the estimate, and ranks edits to try.",
-    "cap": "It shows what moves the estimate, and ranks edits to try."
-   },
-   {
-    "say": "Then it writes out an improved description, ready to copy.",
-    "cap": "Then it writes out an improved description, ready to copy."
-   }
-  ],
-  "gap": 0.7,
-  "tail": 0.8
- },
- {
-  "id": "c3",
-  "kind": "photo",
-  "sents": [
-   {
-    "say": "Next, the cover photo. The picker scores each photo on the device. Nothing is uploaded.",
-    "cap": "Next, the cover photo. The picker scores each photo on the device. Nothing is uploaded."
-   },
-   {
-    "say": "It stars the photo to lead with, and says what moving it to the front could be worth.",
-    "cap": "It stars the photo to lead with, and says what moving it to the front could be worth."
-   },
-   {
-    "say": "On real listings, the cover photo counts for more than the second photo: about three point nine points more, per standard deviation of photo score.",
-    "cap": "On real listings, the cover photo counts for more than the second photo: about 3.9 points more, per standard deviation of photo score."
-   },
-   {
-    "say": "That is a pattern, not proof: a better cover goes with a shorter wait.",
-    "cap": "That is a pattern, not proof: a better cover goes with a shorter wait."
+    "say": "What raises her estimate most is the missing photos.",
+    "cap": "What raises her estimate most is the missing photos."
    }
   ],
   "gap": 0.85,
-  "tail": 0.8
+  "tail": 0.9
+ },
+ {
+  "id": "c3",
+  "kind": "doctor",
+  "sents": [
+   {
+    "say": "A shelter worker could see this on day one. In Profile Doctor, they type a listing like hers.",
+    "cap": "A shelter worker could see this on day one. In Profile Doctor, they type a listing like hers."
+   },
+   {
+    "say": "A kitten, no photos, a fee of one hundred and fifty ringgit, and one short line of text.",
+    "cap": "A kitten, no photos, a fee of RM 150, and one short line of text."
+   },
+   {
+    "say": "The estimate reads seventy six percent. Under it are edits to try, each with a stamp.",
+    "cap": "The estimate reads 76%. Under it are edits to try, each with a stamp."
+   },
+   {
+    "say": "Adding photos would move the model most, but it is stamped model only.",
+    "cap": "Adding photos would move the model most, but it is stamped “model only”."
+   },
+   {
+    "say": "Making the adoption free is stamped as seen inside the same rescuer. There, it went with a shorter wait.",
+    "cap": "Making the adoption free is stamped “seen inside the same rescuer”. There, it went with a shorter wait."
+   },
+   {
+    "say": "The worker applies it. The model's reading falls from seventy six percent to fifty nine. A reading, not a promise.",
+    "cap": "The worker applies it. The model's reading falls from 76% to 59%. A reading, not a promise."
+   }
+  ],
+  "gap": 0.85,
+  "tail": 0.9
  },
  {
   "id": "d4",
   "kind": "sponsor",
   "sents": [
    {
-    "say": "Sponsors see the shelter's animals, ranked by risk.",
-    "cap": "Sponsors see the shelter's animals, ranked by risk."
+    "say": "A shelter cannot always waive a fee. A sponsor can cover it.",
+    "cap": "A shelter cannot always waive a fee. A sponsor can cover it."
    },
    {
-    "say": "A sponsor can pledge toward an adoption fee, alone or pooled with others.",
-    "cap": "A sponsor can pledge toward an adoption fee, alone or pooled with others."
+    "say": "First, a sponsor gives twenty ringgit: a week of food for Brownie.",
+    "cap": "First, a sponsor gives RM 20: a week of food for Brownie."
    },
    {
-    "say": "The pledge is charged only fourteen days after the adoption, if the pet is not returned. No adoption, no charge.",
-    "cap": "The pledge is charged only 14 days after the adoption, if the pet is not returned. No adoption, no charge."
+    "say": "Then they pledge fifty ringgit toward her adoption fee. No adoption, no charge.",
+    "cap": "Then they pledge RM 50 toward her adoption fee. No adoption, no charge."
    },
    {
-    "say": "Shelter staff record each outcome, and the ledger shows when the charge falls due.",
-    "cap": "Shelter staff record each outcome, and the ledger shows when the charge falls due."
+    "say": "The pledge is charged only fourteen days after she is adopted, if she is not returned.",
+    "cap": "The pledge is charged only 14 days after she is adopted, if she is not returned."
    },
    {
-    "say": "Payments here are simulated. And in the data, a free listing is a lead, not a proven effect.",
-    "cap": "Payments here are simulated. And in the data, a free listing is a lead, not a proven effect."
+    "say": "See it happen plays the rest, with the same steps shelter staff would record.",
+    "cap": "“See it happen” plays the rest, with the same steps shelter staff would record."
+   },
+   {
+    "say": "The rest of the fee is pledged. Brownie is adopted. Fourteen days later, the pledges are charged.",
+    "cap": "The rest of the fee is pledged. Brownie is adopted. 14 days later, the pledges are charged."
+   },
+   {
+    "say": "Brownie has left the waiting list, and the ledger shows every step.",
+    "cap": "Brownie has left the waiting list, and the ledger shows every step."
    }
   ],
-  "tail": 1.35
+  "tail": 1.7,
+  "gap": 0.85
  },
  {
-  "id": "e5",
-  "kind": "quest",
+  "id": "n1",
+  "kind": "card",
   "sents": [
    {
-    "say": "Volunteers help through Paw Quest: share a listing, write a fuller description, offer a weekend of fostering, or sign up for a photo day.",
-    "cap": "Volunteers help through Paw Quest: share a listing, write a fuller description, offer a weekend of fostering, or sign up for a photo day."
+    "say": "Does the ranking help?",
+    "cap": "Does the ranking help?"
    },
    {
-    "say": "Each task counts only once the shelter confirms it.",
-    "cap": "Each task counts only once the shelter confirms it."
+    "say": "We tested it on rescuers set aside in advance.",
+    "cap": "We tested it on rescuers set aside in advance."
    },
    {
-    "say": "Fast scripted clicks are caught on the device. In production, the server would check.",
-    "cap": "Fast scripted clicks are caught on the device. In production, the server would check."
+    "say": "Boosting the model's top fifth reached one point five five times as many long-stayers as a random pick.",
+    "cap": "Boosting the model's top fifth reached 1.55 times as many long-stayers as a random pick."
    }
   ],
-  "tail": 1.15
+  "gap": 0.85,
+  "tail": 0.9
  },
  {
-  "id": "f6",
-  "kind": "evidence",
+  "id": "n2",
+  "kind": "card",
   "sents": [
    {
-    "say": "Does the ranking work? It was tested on almost fifteen thousand real listings.",
-    "cap": "Does the ranking work? It was tested on almost 15,000 real listings."
+    "say": "Could it raise money?",
+    "cap": "Could it raise money?"
    },
    {
-    "say": "The model ranks a pair correctly about seventy eight times in a hundred. That is an A U C of zero point seven seven nine, cross-validated, and zero point seven seven on rescuers it never saw.",
-    "cap": "The model ranks a pair correctly about 78 times in 100. That is an AUC of 0.779, cross-validated, and 0.77 on rescuers it never saw."
+    "say": "In our expected case, one thousand monthly users send about two hundred and forty seven ringgit a month to shelters.",
+    "cap": "In our expected case, 1,000 monthly users send about RM 247 a month to shelters."
    },
    {
-    "say": "Boosting a shelter's top twenty percent reaches one point eight eight times as many long-stayers as a random pick, and one point five five times on unseen rescuers.",
-    "cap": "Boosting a shelter's top 20% reaches 1.88 times as many long-stayers as a random pick, and 1.55 times on unseen rescuers."
-   },
-   {
-    "say": "In a replay, of every one thousand ringgit of boosts, three hundred and thirty seven reach a pet that really waited, against one hundred and seventy five at random.",
-    "cap": "In a replay, of every RM 1,000 of boosts, RM 337 reach a pet that really waited, against RM 175 at random."
+    "say": "That is an estimate from other charities' figures, not a measurement.",
+    "cap": "That is an estimate from other charities' figures, not a measurement."
    }
-  ]
+  ],
+  "gap": 0.85,
+  "tail": 0.9
  },
  {
-  "id": "g7",
-  "kind": "cost",
+  "id": "n3",
+  "kind": "card",
   "sents": [
    {
-    "say": "And the running cost is zero. Static files on free hosting, with the models running in the visitor's browser.",
-    "cap": "And the running cost is zero. Static files on free hosting, with the models running in the visitor's browser."
+    "say": "And who is missed?",
+    "cap": "And who is missed?"
+   },
+   {
+    "say": "Thirty nine percent of long-stayers were listed by people who posted only once.",
+    "cap": "39% of long-stayers were listed by people who posted only once."
+   },
+   {
+    "say": "A shelter tool alone will not reach them.",
+    "cap": "A shelter tool alone will not reach them."
    }
-  ]
+  ],
+  "gap": 0.85,
+  "tail": 0.9
+ },
+ {
+  "id": "h8",
+  "kind": "card",
+  "sents": [
+   {
+    "say": "What we have not proven. No real shelter has used Fur Boost.",
+    "cap": "What we have not proven. No real shelter has used Fur Boost."
+   },
+   {
+    "say": "The evidence is observational: patterns in past listings, not causes.",
+    "cap": "The evidence is observational: patterns in past listings, not causes."
+   },
+   {
+    "say": "Payments are simulated, and every animal you saw is made up.",
+    "cap": "Payments are simulated, and every animal you saw is made up."
+   }
+  ],
+  "gap": 0.85,
+  "tail": 0.9
  },
  {
   "id": "z9",
   "kind": "card",
   "sents": [
    {
-    "say": "Fur Boost. Open source. Runs in the browser. No server cost.",
-    "cap": "Fur Boost. Open source. Runs in the browser. No server cost."
+    "say": "Fur Boost. See which pets may wait longest, and help them first.",
+    "cap": "Fur Boost. See which pets may wait longest, and help them first."
+   },
+   {
+    "say": "Try it at the address on screen.",
+    "cap": "Try it at the address on screen."
    }
   ],
-  "tail": 1.6
+  "tail": 1.8,
+  "gap": 0.85
  }
 ]

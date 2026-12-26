@@ -268,7 +268,7 @@ def pledges_and_failed_charge(browser):
     rules = tab.text('#pay-rules')
     check('part pledge: the full rules say who bears a failed charge, and keep the screening sentence', 'If the charge fails: the adopter owes nothing more; the shelter absorbs the unpaid amount and can ask the sponsor once more.' in rules
           and 'A failed charge is never counted as raised.' in rules and 'The shelter meets and screens the adopter exactly as before. Only who pays the fee changes.' in rules
-          and 'shelter staff refund you; the ledger keeps both rows' in rules and tab.page.locator('#pay-m option').first.inner_text() == 'Card saved now, charged later (the charge can fail)', rules)
+          and 'shelter staff refund you; the ledger keeps both rows' in rules and tab.page.locator('#pay-m option').first.inner_text() == 'Card (charge can fail)' and tab.page.locator('#pay-m').input_value() == 'Card saved now, charged later (the charge can fail)', rules)
     tab.page.click('.amt[data-amount="20"]')
     check('part pledge: the dialog says who pays the rest', tab.text('#pay-rest') == 'With this pledge: RM 20 of RM 150 pledged. The adopter pays the remaining RM 130 unless more is pledged.'
           and pressed()[0] == ['true', True] and pressed()[2] == ['false', False], tab.text('#pay-rest'))

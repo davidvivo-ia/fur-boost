@@ -9,6 +9,7 @@
  * page stays responsive; the heads, which are a few sums, are applied here.
  */
 import {$, esc, icon, plural} from './dom.js';
+import {portrait} from './portrait.js';
 
 const MAX_PHOTOS = 6;
 const FLAT_SHARE = 0.4;                // a picture with more of its area in flat colour than this is a screenshot or a drawing: photos in the tests stay under 0.1, app screenshots are over 0.5
@@ -434,6 +435,45 @@ const STANDING = {
   'much weaker': 'A much weaker cover than the starred photo.',
 };
 
+const SAMPLE_LINE = 'Sample drawings, to show how the picker works; real photos give a real score.';
+
+/**
+ * Four sample pictures for a visitor with no pet photos at hand, drawn here in the browser: the app's own drawn portrait
+ * (js/portrait.js) on a canvas, once sharp and centred, once dark, once blurred and once small in a corner. No photo of a
+ * real animal is used or fetched. They are drawings, so the picker's own guard says their scores are not reliable.
+ * @returns {Promise<File[]>} PNG files, the sharp one first
+ */
+export async function samplePictures() {
+  const W = 640, H = 480, BACK = '#ffe1cc';
+  const svg = portrait({name: 'Sample', Type: 1, Color1: 3, Age: 36}, 'banner').replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="960" height="480" ');
+  const url = URL.createObjectURL(new Blob([svg], {type: 'image/svg+xml'}));
+  const canvasOf = (width, height) => Object.assign(document.createElement('canvas'), {width, height});
+  try {
+    const drawing = new Image();
+    drawing.src = url;
+    await drawing.decode();
+    const centred = ctx => ctx.drawImage(drawing, (W - 2 * H) / 2, 0, 2 * H, H);   // the banner is twice as wide as tall: its face lands in the middle
+    const kinds = [
+      ['sample-sharp-centred.png', centred],
+      ['sample-dark.png', ctx => { centred(ctx); ctx.fillStyle = 'rgba(0, 0, 0, .9)'; ctx.fillRect(0, 0, W, H); }],
+      ['sample-blurred.png', ctx => {   // drawn very small, then stretched: blurred in every browser, with no canvas filter
+        const small = canvasOf(W / 20, H / 20);
+        small.getContext('2d').drawImage(drawing, (W - 2 * H) / 40, 0, H / 10, H / 20);
+        ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(small, 0, 0, W, H);
+      }],
+      ['sample-small-in-corner.png', ctx => { ctx.fillStyle = BACK; ctx.fillRect(0, 0, W, H); ctx.drawImage(drawing, 180, 0, 600, 480, W - 260, H - 140, 150, 120); }],
+    ];
+    return await Promise.all(kinds.map(([name, paint]) => new Promise((resolve, reject) => {
+      const canvas = canvasOf(W, H);
+      paint(canvas.getContext('2d'));
+      canvas.toBlob(blob => (blob ? resolve(new File([blob], name, {type: 'image/png'})) : reject(new Error('The sample pictures could not be drawn.'))), 'image/png');
+    })));
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 /**
  * @param {(cover: {risk: number, name: string} | null) => void} onCover told which photo the risk estimate should read
  * @param {object} coverSwap model/cover_swap.json: what the cover slot is worth, measured on the listings
@@ -441,7 +481,7 @@ const STANDING = {
 export function initPhotoPicker(onCover, coverSwap) {
   swap = coverSwap;
   const out = $('#ph-out'), drop = $('label[for=ph-in]'), species = $('[name=Type]');
-  $('#photo-tool > p').textContent = 'Add 2 to 6 photos of one pet, current cover first. The best cover is starred; nothing is uploaded.';
+  $('#photo-tool > p').textContent = 'Add 2 to 6 photos of one pet, current cover first. The best is starred; nothing is uploaded.';
   // Progress, the result and failures are announced through the page's #ph-status when it has one, otherwise through a node
   // of the picker's own. #ph-out is no live region, so each of them is heard once.
   if (!$('#ph-status')) out.insertAdjacentHTML('afterend', '<p class="ph-live" id="ph-live" role="status"></p>');
@@ -478,8 +518,27 @@ export function initPhotoPicker(onCover, coverSwap) {
   drop.insertAdjacentHTML('afterend', '<p class="note" id="ph-size"></p>');
   const sizeNote = async () => { $('#ph-size').textContent = await photoModelNote(); };
   sizeNote();
+  // For a visitor with no pet photos at hand: four drawings made in the browser, scored like any selection.
+  $('#ph-size').insertAdjacentHTML('afterend', `<p class="ph-try"><button type="button" class="ghost" id="ph-sample">Try with sample pictures</button>
+    <span class="note">No photos at hand? Four drawings made in your browser: one sharp, one dark, one blurred, one small in a corner.</span></p>`);
+  $('#ph-sample').addEventListener('click', async () => {
+    $('#ph-in').value = '';
+    try {
+      await run(await samplePictures(), true);
+    } catch (error) {
+      console.warn(error);
+      show(`<p class="wide ph-fail">${icon('alert')} The sample pictures could not be drawn in this browser. Choose any two photos from your device instead.</p>`);
+      say('The sample pictures could not be drawn in this browser.');
+      onCover(null);
+    }
+  });
 
-  async function run(selection) {
+  /**
+   * @param {Iterable<File>} selection the files chosen, dropped or drawn
+   * @param {boolean} [sample] the selection is the sample drawings: the result says so, and the risk estimate never reads them
+   */
+  async function run(selection, sample = false) {
+    const sampleNote = sample ? `<p class="wide ph-sample" id="ph-sample-note"><b>Sample drawings</b>, to show how the picker works; real photos give a real score.</p>` : '';
     const token = ++runs, all = [...selection], images = all.filter(isPhotoFile), files = images.slice(0, MAX_PHOTOS), unread = [];
     const left = () => [all.length - images.length, images.length - files.length, unread], skipped = () => skippedNote(...left());
     if (!files.length) {
@@ -525,8 +584,8 @@ export function initPhotoPicker(onCover, coverSwap) {
         : `Put the starred photo first instead of the one you added first: worth about <b>${points.toFixed(1)} points</b> off the chance of a 100-day wait, at no cost.`;
       const measured = swap.long_stay_score;
       const aside = [scoresDisagree(photos).size ? '<span class="two-scores">Two different scores: appeal is how much people like a picture; the order follows which photo goes with a shorter wait as cover.</span>' : '',
-        lead ? 'The risk estimate above now uses the starred photo.' : ''].filter(Boolean).join(' ');
-      show(skipped() + photos.map((p, i) => `<div class="card ph"><img src="${p.image.src}" alt="${esc(p.name)}">
+        !lead ? '' : sample ? 'The risk estimate above does not use the sample drawings.' : 'The risk estimate above now uses the starred photo.'].filter(Boolean).join(' ');
+      show(sampleNote + skipped() + photos.map((p, i) => `<div class="card ph"><img src="${p.image.src}" alt="${esc(p.name)}">
         <span class="badge${p === lead ? ' best' : ''}">${p === lead ? `${icon('star')} ${photos.length > 1 ? 'Lead with this one' : 'Cover photo'}` : `#${i + 1}`}</span>
         ${added.length > 1 && lead ? `<p>${p === added[0] ? '<b>Added first.</b> ' : ''}${STANDING[coverStanding(p, lead)]}</p>` : ''}
         <p>Appeal score <b>${p.appeal.toFixed(0)}</b> · higher than ${p.percentile}% of listing photos</p>
@@ -540,15 +599,15 @@ export function initPhotoPicker(onCover, coverSwap) {
           <p class="note">Each photo gets a cover score: the long-stay score of a listing that leads with it. Photos are ordered by it, and gaps are counted in standard deviations (SD) of the cover scores of real listings. Under ${CLEAR_GAP} SD two photos are a tie. Moving a better photo to the front is worth ${measured.three_plus.cover_minus_second.points.toFixed(1)} points per SD, counted up to ${measured.short_quantiles_sd[90].toFixed(1)} SD. ${swapSource()}</p>
           ${lead && added.length > 1 ? `<ul class="note">${photos.filter(p => p !== lead && !p.warnings.length).map(p => `<li>${esc(p.name)}: ${behind(p, lead).toFixed(1)} SD behind the starred photo</li>`).join('')}</ul>` : ''}
           <p class="note">${esc(appealHead.note)}</p></details>`, added);
-      starred = lead;
-      say([resultLine(added, {lead, current, clear}), skippedText(...left()), speciesNote()].filter(Boolean).join(' '));
-      onCover(lead ? {risk: lead.risk, name: lead.name} : null);
+      starred = sample ? null : lead;   // the drawings are not this pet: the Species field is not checked against them
+      say([sample ? SAMPLE_LINE : '', resultLine(added, {lead, current, clear}), skippedText(...left()), sample ? '' : speciesNote()].filter(Boolean).join(' '));
+      onCover(lead && !sample ? {risk: lead.risk, name: lead.name} : null);
     } catch (error) {
       if (token !== runs) return;
       console.warn(error);
       show(`${skipped()}<p class="wide ph-fail">${icon('alert')} ${failureText(error)} The risk estimate does not use a cover photo.</p>
         <p class="wide"><button type="button" class="ghost" id="ph-retry">Retry</button></p>`);
-      $('#ph-retry').onclick = () => { $('#ph-in').focus(); run(all); };   // the button is about to go: focus moves to the file field
+      $('#ph-retry').onclick = () => { $('#ph-in').focus(); run(all, sample); };   // the button is about to go: focus moves to the file field
       say(`${failureText(error)} The risk estimate does not use a cover photo. Press Retry to try again.`);
       onCover(null);
     }

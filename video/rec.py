@@ -1,7 +1,7 @@
 """Records the scenes of the video. Serve docs/ on port 8765 first, run tts.py, then: WORK=<folder> python video/rec.py [scene ids]
 
 Each scene of script.json is filmed by stepping through the app and taking JPEG frames (1920x1080: a 1280x720 page at device scale 1.5).
-Nothing is drawn into the page. Beside the frames, frames/<id>/meta.json keeps the time of every frame and what the pointer did:
+Only the page is filmed: no browser window, no address bar. Nothing is drawn into the page. Beside the frames, frames/<id>/meta.json keeps the time of every frame and what the pointer did:
 where it moved, where it clicked, and which part of the page to zoom onto. compose.py draws the pointer, the zoom and the captions from it.
 The sentence times come from timing.json (written by tts.py), so each action happens while its sentence is spoken.
 CHROME names the browser binary (default /usr/bin/google-chrome)."""
@@ -12,13 +12,9 @@ from playwright.async_api import async_playwright
 HERE = Path(__file__).resolve().parent
 WORK = Path(os.environ.get('WORK', '.'))
 APP = 'http://localhost:8765/'
-FIX = HERE.parent / 'tests' / 'fixtures'
-PHOTOS = [str(FIX / n) for n in ('cat_tail.jpg', 'cat_close_resaved.jpg', 'cat_other.jpg')]   # the weaker crop first: it stands for the current cover
 S = json.load(open(HERE / 'script.json')); T = json.load(open(WORK / 'timing.json')); only = sys.argv[1:]
 W, H = 1280, 720
 STYLE = 'html{scroll-behavior:smooth}'   # a recording aid: scrolling glides instead of jumping
-REWRITE = ('Coco is a calm, friendly dog of two years who loves short walks and naps in the sun. She is healthy, vaccinated and medium sized. '
-           'She would suit a quiet home with a small garden and patient people.')
 
 
 class Scene:
@@ -72,14 +68,17 @@ class Scene:
         await self.move(sel, fx, fy, dur); await asyncio.sleep(0.12); self.clicks.append([round(self.now(), 3), *self.pos])
         if real: await self.pg.mouse.click(*self.pos)
 
-    async def zoom(self, sel=None, scale=1.0, dur=0.9, dy=0, side=None):
+    async def zoom(self, sel=None, scale=1.0, dur=0.9, dy=0, side=None, left=None, topy=None):
         """Zooms onto an element (compose.py does the zoom). No element: back to the whole page.
-        side 'left' or 'right' keeps that edge of the element in the picture when the element is wider than the zoomed view."""
+        side 'left' or 'right' keeps that edge of the element in the picture when the element is wider than the zoomed view.
+        left and topy (page pixels) place the left and upper edge of the view instead, so that the cut falls between two columns and not through text."""
         if sel is None: cx, cy = W / 2, H / 2
         else:
             b = await self.box(sel); cx, cy = b['x'] + b['width'] / 2, b['y'] + b['height'] / 2 + dy
             if side == 'left': cx = b['x'] - 36 + W / scale / 2
             if side == 'right': cx = b['x'] + b['width'] + 36 - W / scale / 2
+        if left is not None: cx = left + W / scale / 2
+        if topy is not None: cy = topy + H / scale / 2
         self.zooms.append([round(self.now(), 3), cx, cy, scale, dur])
 
     async def top(self, sel, gap=115, smooth=True, wait=0.8):
@@ -108,118 +107,115 @@ async def open_app(pg, tab):
     await pg.wait_for_timeout(500)
 
 
-async def fill_listing(pg):
-    """The listing typed in the doctor scene, for the scene that follows it."""
-    await pg.select_option('[name=Type]', '2'); await pg.fill('[name=name]', 'Luna'); await pg.fill('[name=Age]', '36')
-    await pg.fill('[name=photos]', '1'); await pg.fill('[name=rescuer_listings]', '8'); await pg.check('[name=vacc_yes]')
-    await pg.fill('[name=desc]', 'Luna is a quiet cat, found near a market.'); await pg.wait_for_selector('#doc-out .risk')
+async def open_(c):
+    """Brownie and her waiting figure from the first frame, then the share of all listed pets."""
+    pg = c.pg; await open_app(pg, 'home'); await pg.wait_for_selector('#home-meet h3'); c.pos = (1100.0, 300.0)
+    card = dict(left=660, topy=146)                                              # the preview card alone: the view starts in the gap beside the headline
+    await c.start(); await c.zoom('#home-meet', 2.05, 0.01, **card)
+    await c.at(c.s(0) + 0.3); await c.move('#home-meet h3', 0.75, 0.6, dur=1.0)
+    await c.at(c.s(0) + 2.6); await c.move('#home-meet svg', 0.72, 0.6, dur=1.0)
+    await c.at(c.s(1) - 0.3); await c.move('#home-meet p b', 0.5, 1.5, dur=1.0)
+    await c.at(c.s(1) + 1.6); await c.move('#home-meet p', 0.75, 0.3, dur=1.0)
+    await c.at(c.s(1) + 3.4); await c.move('#home-meet p', 0.3, 0.62, dur=1.0)
+    await c.at(c.s(2) - 0.5); await c.move('#home-meet svg', 0.3, 0.7, dur=0.9)
+    await c.at(c.s(2) + 1.2); await c.zoom(None, 1.0, 0.8); await c.move('#k-base', 0.6, 1.5, dur=0.9)
+    await c.at(c.s(2) + 2.5); await c.zoom('.hero p', 1.9, 0.9, left=52)
+    await c.at(c.s(2) + 3.9); await c.move('.hero p', 0.6, 0.75, dur=0.9)
+    await c.at(c.t['dur'] - 1.5); await c.zoom(None, 1.0, 0.7); await c.move('nav button[data-tab=sponsor]', 0.5, 0.6, dur=0.8)
 
 
-async def home(c):
-    pg = c.pg; await open_app(pg, 'home'); await c.start()
-    await c.at(c.s(0) + 0.4); await c.move('#k-base', 0.6, 1.5, dur=0.9); await c.zoom('.hero p', 1.5, dy=-10, side='left')
-    await c.at(c.s(1) - 0.5); await c.zoom('.hero .preview', 1.45, 1.1, dy=-10); await c.move('#home-meet', 0.75, 0.25, dur=1.0)
-    await c.at(c.s(2) - 0.3); await c.zoom(); await c.wait(1.2)
-    await c.move('.hero [data-go=doctor]', 0.5, 0.7, dur=1.0)
-    await c.at(c.t['dur'] - 0.75); await c.click('.hero [data-go=doctor]', 0.5, 0.7, dur=0.1)
+async def why(c):
+    """The ranking on the Sponsor tab, and the line that says what raises Brownie's estimate."""
+    pg = c.pg; await open_app(pg, 'sponsor'); await pg.wait_for_selector('#sp-list .pet'); c.pos = (420.0, 77.0); await c.start()
+    lead = '#sp-list article.lead'
+    await c.at(c.s(0)); await c.top(lead, 108, wait=0.7); await c.move(lead + ' .pet-head b', 0.8, 0.6, dur=0.9)
+    body = await c.box(lead + ' .pet-body')
+    await c.at(c.s(0) + 2.4); await c.zoom(lead, 1.7, 1.0, left=body['x'] - 8, topy=102); await c.move(lead + ' .wait small', 0.5, 0.9, dur=0.9)
+    await c.at(c.s(0) + 4.6); await c.move(lead + ' .eyebrow', 0.6, 0.8, dur=0.9)
+    await c.at(c.s(1) - 0.4); await c.move(lead + ' .story li', 0.5, 0.95, dur=1.0)
+    await c.at(c.s(1) + 2.3); await c.move(lead + ' .story li', 0.2, 0.9, dur=0.9)
 
 
 async def doctor(c):
-    pg = c.pg; await open_app(pg, 'doctor'); await c.start()
+    """A listing like Brownie's typed into Profile Doctor, the stamps on two edits, and one edit applied."""
+    pg = c.pg; await open_app(pg, 'doctor')
+    # Brownie's colour, sex and state sit under "More details"; they are set before filming so that the portrait and the estimate are hers.
+    await pg.evaluate("() => { const f = document.querySelector('#pf'); f.Color1.value = '2'; f.Gender.value = '2'; f.State.value = '41401'; }")
+    await pg.evaluate('scrollTo({top: 128, behavior: "instant"})'); c.pos = (250.0, 30.0); await c.start()
     await c.zoom('#pf', 1.12, 0.8, dy=-70, side='left')
-    await c.at(c.s(0)); await c.click('[name=Type]', dur=0.6, real=False); await pg.select_option('[name=Type]', '2')
-    await c.type('[name=name]', 'Luna', 80); await c.type('[name=Age]', '36', 110)
-    await c.type('[name=photos]', '1'); await c.type('[name=rescuer_listings]', '8')
-    await c.click('label:has([name=vacc_yes])', 0.2, dur=0.5)
-    await c.at(c.s(1) - 0.9); await c.click('[name=desc]', 0.3, 0.3, dur=0.5)
-    await c.zoom('#doc-out', 1.5, dy=-60, side='right')
-    await pg.keyboard.type('Luna is a quiet cat, found near a market.', delay=75)
-    await c.at(c.s(2) - 0.5); await c.move('#doc-out', 0.06, 0.5, dur=0.7)
-    await pg.evaluate("scrollTo({top: 165, behavior: 'smooth'})"); await c.wait(0.7)
-    inner = "t => { const b = document.querySelector('#doc-body'), e = [...b.querySelectorAll('h3, h4, summary, b, strong')].find(x => x.textContent.trim().startsWith(t)); b.scrollTo({top: e.getBoundingClientRect().top - b.getBoundingClientRect().top + b.scrollTop - 12, behavior: 'smooth'}); }"
-    await c.zoom('#doc-out', 1.4, dy=0, side='right'); await pg.evaluate(inner, 'What moves this estimate')
-    await c.at(c.s(2) + 2.4); await pg.evaluate(inner, 'Edits to try')
-    await c.at(c.s(3) - 0.2); await pg.evaluate(inner, 'Copy improved description'); await c.wait(1.0)
-    await c.click('#copy-btn', 0.6, 0.7, dur=0.8)
-
-
-async def photo(c):
-    pg = c.pg; await open_app(pg, 'doctor'); await fill_listing(pg); await pg.wait_for_timeout(700)
-    await c.top('#photo-tool', 112, False, 0.5); await c.start()   # the page is short until the photos are in, so the picker sits low
-    await c.at(c.s(0) + 1.2); await c.click('label.drop', 0.5, 0.75, dur=0.9, real=False)
-    await pg.set_input_files('#ph-in', PHOTOS); await pg.wait_for_selector('#ph-out .ph', timeout=120000)
-    await c.at(c.s(0) + 4.3); await c.top('#ph-out', 125)
-    await c.at(c.s(1) - 0.2); await c.move('#ph-out .ph:has(.badge.best)', 0.9, 0.5, dur=0.8); await c.zoom('#ph-out .ph:has(.badge.best)', 1.3, dy=10, side='left')
-    await c.at(c.s(1) + 2.3); await c.zoom(None, 1.0, 0.5); await c.centre('#ph-out .swap-advice', 0.9)
-    await c.move('#ph-out .swap-advice b', 0.5, 1.6, dur=0.6); await c.zoom('#ph-out .swap-advice', 1.3, dy=10, side='left')
-    await c.at(c.s(2) - 0.5); await c.zoom(None, 1.0, 0.5); await c.click('nav button[data-tab=about]', dur=0.6)
-    await c.top('#how-cover', 118, False, 0.3)
-    cell = lambda r: f'#cover tr:nth-child({r}) td:nth-child(2)'
-    await c.move(cell(2), 0.8, 0.75, dur=0.9); await c.zoom('#cover', 1.3, dy=10, side='left')
-    await c.at(c.s(2) + 3.6); await c.move(cell(3), 0.8, 0.75, dur=0.7)
-    await c.at(c.s(2) + 5.4); await c.move(cell(5), 0.8, 0.75, dur=0.7); await c.zoom('#cover tr:nth-child(5)', 1.6, dy=-50, side='left')
-    await c.at(c.s(3) + 0.3); await c.zoom('#cover', 1.3, dy=10, side='left')
+    await c.at(c.s(0) + 0.6); await c.click('[name=Type]', dur=0.8, real=False); await pg.select_option('[name=Type]', '2')
+    await c.at(c.s(0) + 2.4); await c.type('[name=name]', 'Brownie', 90)
+    await c.at(c.s(1) - 1.2); await c.type('[name=Age]', '2', 90)
+    await c.at(c.s(1) + 0.1); await c.type('[name=photos]', '0', 90)
+    await c.at(c.s(1) + 1.2); await c.type('[name=Fee]', '150', 100)
+    await c.click('label:has([name=deworm_yes])', 0.2, dur=0.4); await c.click('label:has([name=steril_yes])', 0.2, dur=0.4)
+    await c.click('[name=desc]', 0.3, 0.3, dur=0.4); await pg.keyboard.type('Energetic, learns quickly for a treat.', delay=28)
+    await pg.wait_for_selector('#doc-out .risk')
+    out = await c.box('#doc-out'); col = dict(left=out['x'] - 14)                # the result column alone: the view starts in the gap beside the form
+    await c.at(c.s(2) - 0.5); await c.zoom('#doc-out .risk-row', 2.05, 1.0, topy=out['y'] - 12, **col); await c.move('#doc-out .risk', 0.8, 0.9, dur=0.9)
+    await c.at(c.s(2) + 2.5); await c.move('#edits-title', 0.7, 0.6, dur=0.9)
+    await c.at(c.s(2) + 4.4); await c.move('#stamp-cover', 0.6, 0.8, dur=0.9)
+    row = lambda k: f'#doc-out li:has([data-apply={k}])'
+    await c.at(c.s(3) - 0.4); await c.zoom(row('photos'), 2.05, 0.9, dy=-40, **col); await c.move(row('photos') + ' b', 0.7, 0.7, dur=0.9)
+    await c.at(c.s(3) + 2.3); await c.move('#stamp-photos', 0.6, 0.85, dur=0.9)
+    await c.at(c.s(4) - 0.4); await c.move(row('free') + ' b', 0.7, 0.7, dur=0.9)
+    await c.at(c.s(4) + 2.0); await c.move('#stamp-free', 0.6, 0.85, dur=0.9)
+    await c.at(c.s(4) + 4.6); await c.move(row('free') + ' .note', 0.5, 0.85, dur=1.0)
+    await c.at(c.s(5) - 0.5); await c.click('[data-apply=free]', 0.5, 0.6, dur=0.8)
+    await pg.wait_for_selector('#doc-moved')
+    await c.at(c.s(5) + 1.6); await c.zoom('#doc-out .risk-row', 2.05, 0.9, topy=out['y'] - 12, **col); await c.move('#doc-moved b', 0.5, 1.3, dur=0.9)
+    await c.at(c.s(5) + 3.4); await c.move('#doc-out .risk', 0.9, 0.8, dur=1.0)
+    await c.at(c.s(5) + 5.2); await c.move('#doc-moved span', 0.9, 0.9, dur=1.0)
+    await c.at(c.s(5) + 7.0); await c.move('#undo-edit', 0.5, 0.6, dur=1.0)
 
 
 async def sponsor(c):
-    pg = c.pg; await open_app(pg, 'sponsor'); await pg.wait_for_selector('#sp-list .pet'); await c.start()
-    card = pg.locator('#sp-list article', has=pg.locator('[data-fee]')).first
-    name = await card.locator('.pet-head b').inner_text()
-    await c.at(c.s(0)); await c.move('#sp-stats', 0.3, 0.9, dur=0.8); await c.top('#sp-list', 118, wait=0.9); await c.move('#sp-list article >> nth=0', 0.5, 0.75, dur=0.8)
-    await c.at(c.s(1) - 0.3); await c.centre(card.locator('[data-fee]'), 0.8); await c.click(card.locator('[data-fee]'), 0.5, 0.7, dur=0.8)
-    await c.at(c.s(1) + 2.6); await c.zoom('#pay-terms', 1.35, dy=-20); await c.click('.amt[data-amount="50"]', 0.5, 0.75, dur=0.7)
-    await c.at(c.s(2) - 0.2); await c.move('#pay-terms', 0.1, 1.05, dur=0.7)
-    await c.at(c.s(3) - 1.9); await c.click('#pay-go', 0.5, 0.7, dur=0.7)
-    await c.at(c.s(3) + 0.2); await c.click('#pay-x', 0.5, 0.7, dur=0.6); await c.zoom(None, 1.0, 0.6)
-    await c.centre('#sp-staff-on', 0.75); await c.click('label:has(#sp-staff-on)', 0.02, 0.5, dur=0.6)
-    home = pg.locator('#sp-list article', has=pg.locator('.pet-head b', has_text=name)).locator('[data-home]')
-    await c.centre(home, 0.8); await c.click(home, 0.5, 0.7, dur=0.6); await c.zoom('#pay-title', 1.2, 0.6, dy=200)
-    await c.click('label:has([name=outcome][value=adopted])', 0.05, 0.3, dur=0.6); await c.wait(0.5)
-    await c.click('#pay-go', 0.5, 0.7, dur=0.6); await c.wait(1.0); await c.click('#pay-go', 0.5, 0.7, dur=0.5); await c.wait(0.5)
-    await c.zoom(None, 1.0, 0.5); await c.top('#sp-ledger', 250, wait=0.9); await c.move('#sp-ledger tr:nth-child(2) td:last-child', 0.3, 1.0, dur=0.6); await c.zoom('#sp-ledger', 1.12, dy=30)
-
-
-async def quest(c):
-    pg = c.pg; await open_app(pg, 'quest'); await pg.wait_for_selector('#q-strip .stat')
-    await pg.fill('#q-rewrite-text', REWRITE); await pg.evaluate('scrollTo({top: 0, behavior: "instant"})'); await pg.wait_for_timeout(3300); await c.start()
-    await c.at(c.s(0) + 0.3); await c.top('#quests', 112, wait=0.9)
-    await c.move('[data-mission=share]', 0.5, 0.8, dur=0.7)
-    await c.at(c.s(0) + 3.0); await c.move('#q-rewrite-text', 0.9, 0.9, dur=0.9)
-    await c.at(c.s(0) + 4.6); await c.click('[data-mission=rewrite]', 0.4, 0.7, dur=0.7)
-    await c.at(c.s(0) + 6.2); await c.centre('[data-mission=foster]', 0.9); await c.move('[data-mission=foster]', 0.4, 0.7, dur=0.6)
-    await c.at(c.s(0) + 7.8); await c.centre('[data-mission=photoday]', 0.8); await c.move('[data-mission=photoday]', 0.4, 0.7, dur=0.6)
-    await c.at(c.s(1) - 0.3); await c.centre('#q-verify', 0.8); await c.zoom('#q-verify', 1.25, dy=-40, side='left')
-    await c.at(c.s(1) + 1.3); await c.click('#q-verify', 0.5, 0.7, dur=0.7)
-    await c.at(c.s(2) - 0.9); await c.zoom(None, 1.0, 0.5); await c.click('#q-judges summary', 0.1, 0.7, dur=0.6)
-    await c.centre('#q-bot', 0.55); await c.click('#q-bot', 0.5, 0.7, dur=0.5)
-    await pg.wait_for_function("document.querySelector('#q-bot-out').textContent.includes('Paused at the script')")
-    await c.centre('#q-bot-out', 0.6); await c.move('#q-bot-out', 0.3, 1.1, dur=0.5); await c.zoom('#q-bot-out', 1.14)
-
-
-async def evidence(c):
-    pg = c.pg; await open_app(pg, 'home'); await c.top('#home-kpi', 150, False, 0.4); await c.start()
-    tile = lambda i: f'#home-kpi .stat >> nth={i}'
-    await c.at(c.s(0) + 0.5); await c.move(tile(0), 0.9, 0.93, dur=1.0)
-    await c.at(c.s(1) - 0.4); await c.zoom(tile(0), 1.8, 1.0, dy=10)
-    await c.at(c.s(2) - 0.5); await c.zoom(tile(1), 1.8, 1.1, dy=10); await c.move(tile(1), 0.9, 0.93, dur=1.0)
-    await c.at(c.s(3) - 0.6); await c.zoom(None, 1.0, 0.5); await c.click('nav button[data-tab=impact]', 0.5, 0.7, dur=0.6)
-    await c.top('#alloc', 190, False, 0.3); await c.move('#alloc', 0.6, 0.12, dur=0.8); await c.zoom('#alloc', 1.12, dy=40)
-    await c.at(c.s(3) + 4.6); await c.move('#alloc', 0.93, 0.17, dur=0.9)
-    await c.at(c.s(3) + 8.6); await c.move('#alloc', 0.93, 1.02, dur=0.9)
-
-
-async def cost(c):
-    pg = c.pg; await open_app(pg, 'home'); await c.top('#home-kpi', 150, False, 0.4); c.pos = (560.0, 330.0); await c.start()
-    await c.at(c.s(0)); await c.move('#home-kpi .stat >> nth=3', 0.9, 0.93, dur=0.9); await c.zoom('#home-kpi .stat >> nth=3', 1.8, 1.0, dy=10)
+    """A simulated gift, a pledge toward the adoption fee, and "See it happen" until the ledger shows Brownie adopted and the pledges charged."""
+    pg = c.pg; await open_app(pg, 'sponsor'); await pg.wait_for_selector('#sp-list .pet'); c.pos = (700.0, 150.0)
+    lead = '#sp-list article.lead'; dialog = '[role=dialog]'
+    await c.top(lead, 108, False, 0.4); body = await c.box(lead + ' .pet-body')
+    await c.start(); await c.zoom(lead, 1.7, 0.9, left=body['x'] - 8, topy=102)
+    await c.at(c.s(0) + 0.2); await c.move(lead + ' .fee', 0.4, 0.5, dur=1.0)
+    await c.at(c.s(0) + 2.2); await c.zoom(None, 1.0, 0.6); await c.click(lead + ' [data-pet]', 0.5, 0.6, dur=0.8)
+    await pg.wait_for_selector(dialog); await c.zoom(dialog, 1.3, 0.7, dy=-40)
+    await c.at(c.s(1) + 0.2); await c.click('.amt[data-amount="20"]', 0.5, 0.7, dur=0.7)
+    await c.at(c.s(1) + 1.7); await c.click('label:has([name=moved][value=fund])', 0.06, 0.5, dur=0.7)
+    await c.at(c.s(1) + 3.0); await c.click('#pay-go', 0.5, 0.6, dur=0.6); await c.wait(0.3); await c.move(dialog + ' h3', 0.6, 2.2, dur=0.6)
+    await c.at(c.s(2) - 0.5); await c.zoom(None, 1.0, 0.5); await c.click('#pay-x', 0.5, 0.6, dur=0.5)
+    await c.click(lead + ' [data-fee]', 0.5, 0.6, dur=0.6); await pg.wait_for_selector(dialog); await c.zoom(dialog, 1.3, 0.7)
+    await c.at(c.s(2) + 2.3); await c.click(dialog + ' button:has-text("RM 50")', 0.5, 0.6, dur=0.6)
+    terms = dialog + ' p:has-text("No adoption, no charge")'
+    await c.at(c.s(2) + 3.8); await c.move(terms, 0.2, 0.3, dur=0.8); await c.zoom(terms, 1.7, 0.9)
+    await c.at(c.s(3) + 0.8); await c.move(terms, 0.75, 0.45, dur=1.5)
+    await c.at(c.s(3) + 3.0); await c.move(terms, 0.3, 0.9, dur=1.0)
+    await c.at(c.s(3) + 4.3); await c.zoom(dialog, 1.3, 0.6); await c.click('#pay-go', 0.5, 0.6, dur=0.6)
+    await c.at(c.s(4) - 0.6); await c.zoom(None, 1.0, 0.5)
+    if await pg.locator('#pay-x').count(): await c.click('#pay-x', 0.5, 0.6, dur=0.5)
+    await c.at(c.s(4) + 0.5); await c.top('#sp-demo', 112, wait=0.7); await c.move('#sp-play', 0.5, 0.6, dur=0.8)
+    await c.at(c.s(4) + 2.6); await c.zoom('#sp-demo', 1.15, 0.8, left=64, topy=101); await c.move('#sp-demo', 0.3, 0.5, dur=0.9)
+    await c.at(c.s(5) - 0.9); await c.click('#sp-play', 0.5, 0.6, dur=0.6)     # three steps, 1.4 s apart, as the app plays them
+    await c.at(c.s(5) + 0.6); out = await c.box('#sp-demo-out'); await c.zoom('#sp-demo-out', 1.52, 0.8, left=70, topy=out['y'] - 8); await c.move('#sp-demo-out li >> nth=0', 0.5, 0.8, dur=0.8)
+    await c.at(c.s(5) + 2.4); await c.move('#sp-demo-out li >> nth=1', 0.5, 0.8, dur=0.8)
+    await c.at(c.s(5) + 4.2); await c.move('#sp-demo-out li >> nth=2', 0.5, 0.8, dur=0.8)
+    for _ in range(20):                                                         # the site's CSP forbids wait_for_function with a string
+        if await pg.evaluate("document.querySelector('#sp-demo-out').textContent.includes('The shelter received')"): break
+        await c.wait(0.1)
+    await c.at(c.s(5) + 5.8); await c.move('#sp-demo-out > p', 0.4, 0.6, dur=0.9)
+    await c.at(c.s(6) - 0.9); await c.zoom(None, 1.0, 0.6); await c.move(lead + ' .pet-head b', 0.8, 0.6, dur=0.8)
+    await c.at(c.s(6) + 1.3); await c.top('#sp-ledger', 330, wait=0.9); await c.zoom('#sp-ledger', 1.12, 0.8, dy=-40); await c.move('#sp-ledger tbody tr >> nth=1', 0.9, 0.7, dur=0.8)
+    await c.at(c.s(6) + 4.3); await c.move('#sp-ledger tbody tr >> nth=2', 0.9, 0.7, dur=0.8)
 
 
 async def card(c):
-    await c.pg.goto((HERE / 'slides.html').as_uri() + '#' + c.id); await c.pg.wait_for_timeout(400)
-    await c.pg.screenshot(path=str(c.dir / '00000.png'))
-    json.dump({'frames': [0], 'moves': [], 'zooms': [], 'clicks': [], 'dur': c.t['dur'], 'card': True}, open(c.dir / 'meta.json', 'w')); print(c.id, 'card')
+    """A card of slides.html: one still per sentence, each showing one more part of the card."""
+    times = []
+    for i, s in enumerate(c.t['sents']):
+        await c.pg.goto((HERE / 'slides.html').as_uri() + f'#{c.id},{i + 1}'); await c.pg.reload(); await c.pg.wait_for_timeout(300)
+        await c.pg.screenshot(path=str(c.dir / f'{i:05d}.png')); times.append(0 if i == 0 else round(s['start'] - 0.25, 3))
+    json.dump({'frames': times, 'moves': [], 'zooms': [], 'clicks': [], 'dur': c.t['dur'], 'card': True}, open(c.dir / 'meta.json', 'w')); print(c.id, 'card', len(times))
 
 
-KINDS = {'card': card, 'home': home, 'doctor': doctor, 'photo': photo, 'sponsor': sponsor, 'quest': quest, 'evidence': evidence, 'cost': cost}
+KINDS = {'card': card, 'open': open_, 'why': why, 'doctor': doctor, 'sponsor': sponsor}
 
 
 async def main():

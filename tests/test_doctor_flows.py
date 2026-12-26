@@ -91,8 +91,14 @@ def phone(browser):
     desc = page.input_value('[name=desc]')
     copy = page.input_value('#copy-text')
     tips = page.locator('#doc-out .edits li b').all_text_contents()
-    check('the copy block starts with her own text and adds the litter prompt in brackets',
-          copy.startswith(desc) and '[Litter trained? Say so here.]' in copy and any('litter' in t.lower() for t in tips), copy)
+    check('the copy block starts with her own text and adds the training prompt in brackets, in the words for a dog: house-trained, not litter trained',
+          copy.startswith(desc) and '[House-trained? Say so here.]' in copy and 'Litter trained' not in copy and any('litter' in t.lower() for t in tips), copy)
+    page.select_option('[name=Type]', '2')
+    page.wait_for_timeout(500)   # the form is read again after a short pause
+    as_cat = page.input_value('#copy-text')
+    page.select_option('[name=Type]', '1')
+    page.wait_for_timeout(500)
+    check('the same listing as a cat is asked "Litter trained?"', '[Litter trained? Say so here.]' in as_cat and 'House-trained' not in as_cat, as_cat)
     added = [line for line in copy[len(desc):].splitlines() if line.strip()]
     check('every added line is a bracketed prompt or a fact the form holds, one per description edit shown',
           added and all(re.fullmatch(r'\[.+\]', line) for line in added) and len(added) == sum(any(k in t.lower() for k in ('words', 'litter', 'vaccination', 'children')) for t in tips), f'{added} {tips}')
@@ -293,8 +299,8 @@ def guided_path(browser):
     check('a second Apply sets the photos to 5 and the line still starts from the first estimate', page.input_value('[name=photos]') == '5' and second is not None and int(second[1]) == before
           and int(second[2]) == int(page.inner_text('#doc-out .risk').rstrip('%')), page.inner_text('#doc-moved'))
     page.click('[data-apply=train]')
-    check('Apply on a description edit adds its bracketed prompt to the description', page.input_value('[name=desc]').endswith('\n[Litter trained? Say so here.]')
-          and '[Litter trained? Say so here.]' not in page.input_value('#copy-text')[len(page.input_value('[name=desc]')):])
+    check('Apply on a description edit adds its bracketed prompt to the description', page.input_value('[name=desc]').endswith('\n[House-trained? Say so here.]')
+          and '[House-trained? Say so here.]' not in page.input_value('#copy-text')[len(page.input_value('[name=desc]')):])
     page.click('#undo-edit'); page.click('#undo-edit')
     check('Undo takes back one edit at a time and returns the focus to its Apply button', page.input_value('[name=photos]') == '1' and '[Litter' not in page.input_value('[name=desc]')
           and page.input_value('[name=Fee]') == '0' and page.evaluate("document.activeElement.dataset.apply") == 'photos' and re.search(MOVED, page.inner_text('#doc-moved'))[2] == str(after))

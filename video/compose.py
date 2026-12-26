@@ -1,8 +1,8 @@
-"""Builds the video from the recorded scenes: WORK=<folder> python video/compose.py out.mp4   (or: compose.py --stills 3,12.5,40 folder)
+"""Builds the video from the recorded scenes: WORK=<folder> python video/compose.py out.mp4   (or: compose.py --stills 3,12.5,40 folder; compose.py --check 3 lists stretches where the picture stands still)
 
 For every output frame (1920x1080, 30 a second) it takes the page frame of that moment from frames/<id>/, zooms onto the part
 rec.py marked, draws the pointer and its clicks, and sets the page in a window with the caption of the sentence being spoken
-(timing.json, from tts.py) on a dark band under it, so a caption never covers the app. The two cards fill the frame.
+(timing.json, from tts.py) on a dark band under it, so a caption never covers the app. The cards fill the frame, one still per sentence.
 The scenes' narration (<id>.wav) is joined, brought to -16 LUFS and muxed in as AAC."""
 import bisect, json, os, subprocess, sys
 from pathlib import Path
@@ -83,7 +83,7 @@ class Clip:
         self.card = self.m.get('card'); self.dur = self.t['dur']; self.caps = captions(self.t, self.card); self.cache = (None, None)
 
     def src(self, t):
-        i = 0 if self.card else max(0, bisect.bisect_right(self.m['frames'], t) - 1)
+        i = max(0, bisect.bisect_right(self.m['frames'], t) - 1)
         if self.cache[0] != i: self.cache = (i, Image.open(self.dir / (f'{i:05d}.png' if self.card else f'{i:05d}.jpg')).convert('RGB'))
         return i, self.cache[1]
 
@@ -127,7 +127,7 @@ class Clip:
         im.paste(c, ((OW - c.width) // 2, OH - 150 - c.height // 2 if self.card else (VY + VH + OH - c.height) // 2), c)
 
 
-def run(out=None, stills=None, folder=None):
+def run(out=None, stills=None, folder=None, check=None):
     clips = [Clip(s) for s in S]; starts = [0]
     for c in clips: starts.append(starts[-1] + round(c.dur * FPS) / FPS)
     total = starts[-1]; print('total %.2f s' % total, [(c.id, round(a, 2)) for c, a in zip(clips, starts)])
@@ -141,6 +141,16 @@ def run(out=None, stills=None, folder=None):
             if cap: c.put(mix, cap[2])
             im = mix
         return (k, key), im
+    if check:
+        # One frame a second, compared with the one before: a run of equal pictures longer than `check` seconds is a still stretch.
+        from PIL import ImageChops, ImageStat
+        prev, run_, bad = None, 0, []
+        for g in range(int(total)):
+            im = at(float(g))[1].resize((480, 270), Image.BILINEAR)
+            same = prev is not None and max(ImageStat.Stat(ImageChops.difference(prev, im)).mean) < 0.02
+            run_ = run_ + 1 if same else 0; prev = im
+            if run_ >= check: bad.append(g)
+        print('still stretches over %.0f s end at second:' % check, bad or 'none'); return
     if stills:
         Path(folder).mkdir(exist_ok=True)
         for g in stills: at(g)[1].save(Path(folder) / f'still_{g:06.1f}.jpg', quality=80)
@@ -160,5 +170,6 @@ def run(out=None, stills=None, folder=None):
 
 
 if __name__ == '__main__':
-    if sys.argv[1] == '--stills': run(stills=[float(x) for x in sys.argv[2].split(',')], folder=sys.argv[3])
+    if sys.argv[1] == '--check': run(check=float(sys.argv[2]) if len(sys.argv) > 2 else 3.0)
+    elif sys.argv[1] == '--stills': run(stills=[float(x) for x in sys.argv[2].split(',')], folder=sys.argv[3])
     else: run(out=sys.argv[1])

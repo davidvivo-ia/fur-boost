@@ -74,7 +74,10 @@ function renderImpact() {
   const longStayers = animals * impact.within_base_rate, boosts = Math.round(animals * boosted);
   const withModel = longStayers * reach, atRandom = longStayers * boosted, spent = boosts * boostCost;
   const compareRow = (name, hit, cls) => `<div class="row"><span>${name}</span><div class="meter ${cls}"><i style="width:${hit / longStayers * 100}%"></i></div><span class="val">${hit.toFixed(1)}</span></div>`;
-  const tableRow = (name, hit) => `<tr><td>${name}</td><td class="num">${hit.toFixed(1)}</td><td class="num">${(hit * success).toFixed(1)}</td><td class="num">${fmt(hit * success * daysSaved)}</td><td class="num">RM ${fmt(hit * success * daysSaved * dayCost)}</td></tr>`;
+  // On a phone the table is stacked (table.cards in style.css): the first cell heads its row, every other cell follows its column's name.
+  const columns = ['Who gets the boosts', 'Long-stayers reached', 'Extra adoptions', 'Shelter days saved', 'Care cost saved'];
+  const tableRow = (name, hit) => `<tr>${[name, hit.toFixed(1), (hit * success).toFixed(1), fmt(hit * success * daysSaved), `RM ${fmt(hit * success * daysSaved * dayCost)}`]
+    .map((cell, i) => `<td data-label="${columns[i]}"${i ? ' class="num"' : ''}>${cell}</td>`).join('')}</tr>`;
 
   $('#imp-lead').innerHTML = `<p class="lead-say">In a shelter of ${fmt(animals)} animals, ${plural(boosts, 'boost')} chosen by the ranking reach this many of the ${longStayers.toFixed(0)} who will wait 100+ days:</p>
     <div class="hero-num">${withModel.toFixed(1)} <small>against ${atRandom.toFixed(1)} picked at random</small></div>
@@ -89,7 +92,7 @@ function renderImpact() {
       <div class="stat"><b>${fmt(withModel * success * daysSaved)}</b><span>shelter days saved</span><small>${fmt(atRandom * success * daysSaved)} when picked at random</small></div>
     </div>
     <p class="note" id="imp-ev">${evidence.note ?? 'The test on rescuers set aside could not be loaded. This is the cross-validated figure of the shipped model, with linked accounts kept together.'}</p>
-    <details><summary>See the numbers as a table</summary><div class="scroll" tabindex="0" role="region" aria-label="Random choice against the Fur Boost ranking, table"><table><caption class="sr">Random choice against the Fur Boost ranking</caption><tr><th scope="col">Who gets the boosts</th><th scope="col" class="num">Long-stayers reached</th><th scope="col" class="num">Extra adoptions</th><th scope="col" class="num">Shelter days saved</th><th scope="col" class="num">Care cost saved</th></tr>${tableRow('Random choice', atRandom)}${tableRow('Fur Boost ranking', withModel)}</table></div></details>`;
+    <details><summary>See the numbers as a table</summary><div class="scroll" tabindex="0" role="region" aria-label="Random choice against the Fur Boost ranking, table"><table class="cards" id="imp-table"><caption class="sr">Random choice against the Fur Boost ranking</caption><tr>${columns.map((name, i) => `<th scope="col"${i ? ' class="num"' : ''}>${name}</th>`).join('')}</tr>${tableRow('Random choice', atRandom)}${tableRow('Fur Boost ranking', withModel)}</table></div></details>`;
   renderGainChart(budget);
   return `${plural(boosts, 'boost')}: ${withModel.toFixed(1)} long-stayers reached with the ranking, ${atRandom.toFixed(1)} at random.`;
 }

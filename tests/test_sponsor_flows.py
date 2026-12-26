@@ -189,7 +189,8 @@ def pledges(browser):
     tab.page.click('#pay-rules summary')   # the fine print beyond three sentences is folded under "The full rules"
     rules = tab.text('#pay-rules')
     check('pledge: the full rules are honest about charging later', 'card authorisation or an e-mandate' in rules and 'FPX and DuitNow QR are pay-now' in rules
-          and tab.page.locator('#pay-m option').all_inner_texts() == ['Card saved now, charged later (the charge can fail)', 'Bank e-mandate (direct debit)'], rules[-400:])
+          and tab.page.locator('#pay-m option').all_inner_texts() == ['Card (charge can fail)', 'Bank e-mandate']
+          and tab.page.locator('#pay-m option').evaluate_all('options => options.map(o => o.value)') == ['Card saved now, charged later (the charge can fail)', 'Bank e-mandate (direct debit)'], rules[-400:])
     check('pledge: the screening sentence is kept in the full rules', 'The shelter meets and screens the adopter exactly as before. Only who pays the fee changes.' in rules
           and 'only on the day the return window closes' in rules and 'not an experiment' in rules, rules)
     tab.page.click('.amt[data-amount="20"]')
@@ -324,7 +325,7 @@ def checkout(browser):
     dialog = tab.text('#modal')
     check('checkout: the dialog starts with "Demo: no real money moves." and says it once', dialog.strip().lower().startswith('demo: no real money moves.') and dialog.lower().count('no real') == 1, dialog[:60])
     check('checkout: the chance reads "chance of waiting 100+ days"', re.search(r'has a \d+% chance of waiting 100\+ days\.', dialog), dialog[:200])
-    check('checkout: the QR option names Touch \'n Go eWallet', tab.page.locator('#pay-m option').all_inner_texts()[0] == "Touch 'n Go eWallet (DuitNow QR)")
+    check('checkout: the QR option names Touch \'n Go eWallet', tab.page.locator('#pay-m option').all_inner_texts()[0] == "Touch 'n Go eWallet" and tab.page.locator('#pay-m option').first.get_attribute('value') == "Touch 'n Go eWallet (DuitNow QR)")
     check('checkout: the vet-care sentence is out of the pay step', 'vet care does not go with a shorter wait' not in dialog and 'What a care gift does and does not do' in dialog
           and not tab.page.evaluate("document.querySelector('.does').open"))
     box = tab.page.evaluate("""() => { const note = document.querySelector('.dialog .note.last').getBoundingClientRect(), foot = document.querySelector('.dialog .foot').getBoundingClientRect(),
@@ -385,6 +386,55 @@ def copy_and_look(browser):
     tab.close()
 
 
+# Each option of the dialog's method field: its label, the width of the label in the field's font, and the room the field has for it (less the arrow).
+OPTIONS_FIT = """(() => { const field = document.querySelector('#pay-m'), style = getComputedStyle(field), pen = document.createElement('canvas').getContext('2d');
+    pen.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    const room = field.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - 24;
+    return [...field.options].map(o => [o.text, pen.measureText(o.text).width, room]); })()"""
+
+
+def jump_links(browser):
+    """The sections below the eight cards can be reached: a "Jump to" line under the intro, and a button on the receipt of a gift."""
+    tab = Tab(browser)
+    active = "(el => [el.tagName, el.id, el.textContent.trim().slice(0, 20), Math.round(el.getBoundingClientRect().top)])(document.activeElement)"
+    jumps = lambda: tab.page.evaluate("[...document.querySelectorAll('#sp-jump [data-jump]')].filter(b => !b.hidden).map(b => b.textContent)")
+    check('jump: before any gift the line under the intro links to the staff view only, as "Your gifts" and the ledger are empty',
+          tab.text('#sp-jump').startswith('Jump to:') and jumps() == ['Staff view'], tab.text('#sp-jump'))
+    stats = tab.text('#sp-stats')
+    flagged, shown = int(re.search(r'(\d+)\s*flagged for a boost', stats).group(1)), len(tab.names())
+    check('stats: when more animals are flagged than have a card, the figure says how many are shown', flagged <= shown or f'the {shown} most likely to wait are shown above' in stats, stats)
+    pet = tab.names()[0]
+    tab.card(pet).locator('[data-pet]').click()
+    tab.page.check('[name=moved][value=next]')
+    tab.page.click('#pay-go')
+    check('jump: the receipt of a gift has a button to "Your gifts"', tab.page.locator('#pay-mine').inner_text() == 'See “Your gifts”' and tab.page.locator('#pay-mine').bounding_box()['height'] >= 44)
+    tab.page.focus('#pay-mine')
+    tab.page.keyboard.press('Enter')
+    tab.page.wait_for_timeout(700)   # the scroll settles
+    at = tab.page.evaluate(active)
+    check('jump: the button closes the receipt, scrolls to "Your gifts" and moves the focus to its heading',
+          at[0] == 'H3' and at[2] == 'Your gifts' and 0 <= at[3] < 768 and not tab.page.is_visible('.dialog') and pet in tab.text('#sp-mine'), str(at))
+    check('jump: after a gift the line links to Your gifts, Ledger and Staff view', jumps() == ['Your gifts', 'Ledger', 'Staff view'], str(jumps()))
+    tab.page.evaluate('scrollTo(0, 0)')
+    tab.page.focus('#sp-jump [data-jump=ledger]')
+    tab.page.keyboard.press('Enter')
+    tab.page.wait_for_timeout(700)
+    ledger = tab.page.evaluate(active)
+    tab.page.evaluate('scrollTo(0, 0)')
+    tab.page.focus('#sp-jump [data-jump=view]')
+    tab.page.keyboard.press('Enter')
+    tab.page.wait_for_timeout(700)
+    view = tab.page.evaluate(active)
+    check('jump: from the keyboard, "Ledger" moves the focus to the heading of the ledger and "Staff view" to the switch that heads the staff view, both on screen',
+          ledger[0] == 'H3' and ledger[2] == 'Ledger' and 0 <= ledger[3] < 768 and view[1] == 'sp-staff-on' and 0 <= view[3] < 768, f'{ledger} {view}')
+    check('jump: no page errors', not tab.errors, '; '.join(tab.errors)[:200])
+    tab.close()
+    phone = Tab(browser, 360, 740)
+    sizes = phone.page.evaluate("[...document.querySelectorAll('#sp-jump [data-jump]')].filter(b => !b.hidden).map(b => { const box = b.getBoundingClientRect(); return [box.width, box.height]; })")
+    check('jump: on a phone each link of the line is a 44 px target and the tab has no sideways scroll', sizes and all(w >= 44 and h >= 44 for w, h in sizes) and phone.overflow() <= 0, str(sizes))
+    phone.close()
+
+
 def narrow(browser):
     tab = Tab(browser, 360, 740)
     pet = tab.fee_pet()
@@ -393,8 +443,12 @@ def narrow(browser):
     check('360px: the tab with a gift, a pledge and the ledger has no sideways scroll', tab.overflow() <= 0, f'{tab.overflow()}px')
     tab.card(pet).locator('[data-pet]').click()
     check('360px: the checkout has no sideways scroll', tab.overflow('.dialog') <= 0 and tab.overflow() <= 0, f'{tab.overflow(".dialog")}px')
+    fits = tab.page.evaluate(OPTIONS_FIT)
+    check('360px: every "Pay with" option fits its field with 15% to spare', all(1.15 * text <= room for _, text, room in fits), str(fits))
     tab.page.keyboard.press('Escape')
     tab.card(pet).locator('[data-fee]').click()
+    fits = tab.page.evaluate(OPTIONS_FIT)
+    check('360px: every "Charge later with" option of the pledge dialog fits its field with 15% to spare, so no label is cut', len(fits) == 2 and all(1.15 * text <= room for _, text, room in fits), str(fits))
     check('360px: the pledge dialog has no sideways scroll', tab.overflow('.dialog') <= 0 and tab.overflow() <= 0, f'{tab.overflow(".dialog")}px')
     tab.page.keyboard.press('Escape')
     tab.staff()
@@ -420,7 +474,8 @@ def story_demo_and_whatsapp(browser):
     name = names[0]
     check('story: at 1366x768 the first screen shows one animal with its portrait, why it may wait, what RM 20 buys and one primary button',
           lead['leads'] == 1 and lead['first'] and lead['name'] == name and lead['scrolled'] == 0 and all(lead['seen']) and lead['primary'] == [f'Sponsor {name}'] and lead['wide'] > 0.99
-          and len(lead['story']) == 2 and re.fullmatch(rf"Why {name} may wait The model's estimate is raised most by {name}'s [a-z, ]+( and [a-z, ]+)?\.", lead['story'][0])
+          and len(lead['story']) == 2 and re.fullmatch(rf"Why {name} may wait The model's estimate is raised most by [A-Za-z0-9', ()]+( and by [A-Za-z0-9', ()]+)?\.", lead['story'][0])
+          and not re.search(r'photos and videos|and state\b', lead['story'][0])
           and lead['story'][1] == f'What RM 20 buys A week of food for {name}.', json.dumps(lead))
     check('story: the rest of the list follows the lead card, and the shelter\'s figures come after the list', len(names) == 8 and lead['belowList']
           and tab.page.locator('#sp-list .pet:not(.lead) .story').count() == 0, str(names))
@@ -502,7 +557,7 @@ def story_demo_and_whatsapp(browser):
 def main():
     with sync_playwright() as p:
         browser = launch(p)
-        for scenario in [story_demo_and_whatsapp, sponsor_cards, staff_outcome_and_rollover, pledges, returned_cancelled_lapsed, ledger_rows, checkout, copy_and_look, narrow]:
+        for scenario in [story_demo_and_whatsapp, sponsor_cards, staff_outcome_and_rollover, pledges, returned_cancelled_lapsed, ledger_rows, checkout, copy_and_look, jump_links, narrow]:
             try:
                 scenario(browser)
             except Exception as e:   # a broken step fails its scenario and the others still run

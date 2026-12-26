@@ -11,7 +11,7 @@
  *   runtime's two scripts are kept here from the first time photos are scored, on a message from js/photo.js.
  * - Every address is relative to this file, so the site works under a path such as /fur-boost/ on GitHub Pages.
  */
-const VERSION = '5e73e7fd5165';
+const VERSION = '33ea12b66362';
 const SHELL = ['./', 'favicon.ico', 'style.css', 'extra-sponsor.css', 'extra-doctor.css', 'extra-photo.css', 'extra-quest.css',
   ...['theme', 'main', 'dom', 'icons', 'portrait', 'tabs', 'reset', 'model', 'doctor', 'photo', 'photo-worker', 'shelter', 'sponsor', 'quest', 'second', 'home', 'impact', 'charts', 'about'].map(name => `js/${name}.js`),
   ...['model_meta', 'longstay_trees', 'text_model', 'home_week_trees', 'home_month_trees', 'botfilter', 'impact', 'funnel', 'cover_swap', 'headline', 'ladder', 'leakage', 'audit', 'twins', 'tried',

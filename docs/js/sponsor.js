@@ -26,6 +26,8 @@ const MINE_SHORT = 3;       // rows of "Your gifts" shown before the rest is unf
 const UNDO_DEPTH = 10;      // recorded outcomes that can be undone, newest first
 const CARE_FUND = 'Shelter care fund';   // where unspent money goes when its sponsor chose so, or when no other goal has room
 const WHY_PARTS = 2;        // parts of the record named on the lead card as raising the estimate most
+const FEW_PHOTOS = 2;       // a listing with this many photos or fewer is said to have "few photos"
+const SHORT_WORDS = 30;     // a description under this many words is called short
 const WHY_ABOVE = 0.01;     // a part is named only when it raises the estimate by more than one point
 const DEMO_STEP_MS = 1400;  // pause between the three steps of "See it happen"; none when the visitor asked for reduced motion
 const DEMO_METHOD = 'Card saved now, charged later (the charge can fail)';
@@ -141,6 +143,29 @@ function seededRandom(seed) {
   return () => (s = (s * 1664525 + 1013904223) % 4294967296) / 4294967296;
 }
 
+/**
+ * One part of the record the model's estimate leans on, in plain words that fit after "is raised most by". It names what the
+ * record says (no photos, the age), never a cause: the model compares listings, it does not know why an animal waits.
+ * @param {string} label a label of model.explain()
+ */
+function whyPhrase(pet, label) {
+  const name = pet.name, its = `${name}'s`;
+  const phrases = {
+    'Age': `${its} age (${ageText(pet.Age)})`,
+    'Breed': `${its} breed`,
+    'Colour, size and fur': `${its} colour, size and fur`,
+    'Gender and group size': pet.Quantity > 1 ? 'the number of animals in the listing' : `${name} being ${pet.Gender === 1 ? 'male' : 'female'}`,
+    'Health and care': `${its} health and care record`,
+    'Fee': pet.Fee > 0 ? `the adoption fee of RM ${pet.Fee}` : 'a listing with no adoption fee',
+    'State': `where ${name} is listed`,
+    'Photos and videos': pet.photos === 0 ? 'a listing with no photos' : pet.photos <= FEW_PHOTOS ? `a listing with few photos (${pet.photos})` : 'the number of photos and videos',
+    'Description': pet.desc_words < SHORT_WORDS ? 'a short description' : 'the description',
+    'Name': 'the name in the listing',
+    'Cover photo': 'the cover photo',
+  };
+  return phrases[label] || label.toLowerCase();
+}
+
 function makeShelter(model) {
   const r = seededRandom(7), pick = list => list[Math.floor(r() * list.length)];
   const made = NAMES.map(name => {
@@ -156,7 +181,7 @@ function makeShelter(model) {
   });
   for (const pet of made) {
     pet.risk = model.risk(pet); pet.need = model.needRisk(pet); pet.days = model.curve(pet).days;
-    pet.why = model.explain(pet).parts.filter(part => part.delta > WHY_ABOVE).slice(0, WHY_PARTS).map(part => part.label.toLowerCase());
+    pet.why = model.explain(pet).parts.filter(part => part.delta > WHY_ABOVE).slice(0, WHY_PARTS).map(part => whyPhrase(pet, part.label));
   }
   return made.sort((a, b) => b.risk - a.risk);
 }
@@ -480,9 +505,10 @@ function renderStats(waiting, {ledger, gone, outcomes}) {
   const left = pets.filter(p => gone.includes(p.name)).map(p => outcomes[p.name]?.outcome);
   const count = (words, match) => { const n = left.filter(match).length; return n ? [`${n} ${words}`] : []; };
   const away = [...count('adopted', o => o !== 'transferred' && o !== 'died'), ...count('transferred', o => o === 'transferred'), ...count('died', o => o === 'died')];
+  const flagged = waiting.filter(p => p.risk > FLAG_ABOVE).length, shown = Math.min(SHOWN, waiting.length);
   const gloss = waiting.length ? `about ${Math.round(expected)} of these ${waiting.length} animals are expected to still be waiting after 100 days` : '';
   $('#sp-stats').innerHTML = stat(waiting.length, 'animals in the shelter', away.join(', ')) + stat(expected.toFixed(1), 'expected to wait 100+ days', gloss) +
-    stat(waiting.filter(p => p.risk > FLAG_ABOVE).length, 'flagged for a boost') + stat(`RM ${fmt(raisedIn(ledger))}`, 'raised so far');
+    stat(flagged, 'flagged for a boost', flagged > shown ? `the ${shown} most likely to wait are shown above` : '') + stat(`RM ${fmt(raisedIn(ledger))}`, 'raised so far');
 }
 
 /** The adoption fee on a card: what is pledged of it and who pays the rest, and "sponsored" only once the whole fee is pledged. */
@@ -524,7 +550,7 @@ function petCard(pet, {funded, pledges, outcomes, ledger}, lead) {
       <div class="pet-head"><div><b>${name}</b><small>${pet.Type === 1 ? 'Dog' : 'Cat'} · ${ageText(pet.Age)} · about ${Math.round(pet.days)} days expected</small></div></div>
       <p class="wait">${chip(pet.risk, WAIT_LABEL[riskClass(pet.risk)])} <small title="The model's estimate that ${name} is still waiting after 100 days">${percent}% chance</small></p>
       ${back && BACK_LINE[back.outcome] ? `<p class="fee">${icon('alert')} ${esc(BACK_LINE[back.outcome](back.t))}</p>` : ''}
-      ${lead ? `<ul class="story">${pet.why.length ? `<li><span>Why ${name} may wait</span> The model's estimate is raised most by ${name}'s ${pet.why.join(' and ')}.</li>` : ''}
+      ${lead ? `<ul class="story">${pet.why.length ? `<li><span>Why ${name} may wait</span> The model's estimate is raised most by ${esc(pet.why.join(' and by '))}.</li>` : ''}
         <li><span>What RM ${unitPrice} buys</span> ${unit} for ${name}.</li></ul>` : ''}
       <div class="tags" aria-label="The goal covers extra care and">${boostsFor(goal).map(b => `<span>${b}</span>`).join('')}<span>extra care</span></div>
       <div><div class="goal"><span><b>RM ${fmt(got)}</b> raised</span><span>goal RM ${fmt(goal)}</span></div>
@@ -571,7 +597,7 @@ function renderMine(state) {
     <small>${esc(row.pledge ? pledgeText(row, state.ledger) : giftOutcome(row, state))}</small>
     ${row.pledge || !row.lots.length ? '' : `<small class="where">${esc(whereNow(row))}</small>`}
     ${petOf(row) ? `<span class="share"><button class="link" data-share="${esc(row.id)}" aria-label="Share that you ${row.pledge ? 'pledged for' : 'sponsored'} ${esc(row.pet)}">Share</button><small class="shared"></small></span>` : ''}</li>`;
-  $('#sp-mine').innerHTML = !mine.length ? '' : `<h3>Your gifts</h3><p class="note">Kept in this browser only, so only this device sees the list. Sharing names the animal, never the amount.</p>
+  $('#sp-mine').innerHTML = !mine.length ? '' : `<h3 tabindex="-1">Your gifts</h3><p class="note">Kept in this browser only, so only this device sees the list. Sharing names the animal, never the amount.</p>
     <ul class="mine">${mine.slice(0, MINE_SHORT).map(item).join('')}</ul>
     ${mine.length > MINE_SHORT ? `<details><summary>Show ${mine.length - MINE_SHORT} earlier</summary><ul class="mine">${mine.slice(MINE_SHORT).map(item).join('')}</ul></details>` : ''}`;
 }
@@ -693,7 +719,7 @@ function renderLedger(ledger) {
   /** What staff wrote for a refund, a correction or spending follows the method; a pledge's `why` is part of its status. */
   const method = row => (row.why && !row.pledge ? `${row.method}: ${row.why}` : row.method);
   const cells = row => [esc(dateText(row.t)), receipt(row.id), esc(row.pet), `${row.refund ? '−' : ''}RM ${fmt(row.amount)}`, esc(method(row)), esc(status(row))];
-  $('#sp-ledger').innerHTML = !rows.length ? '' : `<h3>Ledger</h3><table class="cards">
+  $('#sp-ledger').innerHTML = !rows.length ? '' : `<h3 tabindex="-1">Ledger</h3><table class="cards">
     <tr>${columns.map(name => `<th scope="col"${name === 'Amount' ? ' class="num"' : ''}>${name}</th>`).join('')}</tr>
     ${(showAll ? rows : rows.slice(0, LEDGER_SHORT)).map(row => `<tr${row.reversed ? ' class="reversed"' : ''}>${cells(row).map((cell, i) => `<td data-label="${columns[i]}"${columns[i] === 'Amount' ? ' class="num"' : ''}>${cell}</td>`).join('')}</tr>`).join('')}</table>
     ${rows.length > LEDGER_SHORT ? `<button class="link" id="sp-all" aria-expanded="${showAll}">${showAll ? `Show the last ${LEDGER_SHORT}` : `Show all ${rows.length}`}</button>` : ''}`;
@@ -708,8 +734,25 @@ function render() {
   renderStaff(state, news);
   renderLedger(state.ledger);
   renderDemo(state);
+  renderJumps();
   if (news.length) announce(news.join(' '));
   listeners.forEach(fn => fn(waiting));
+}
+
+/** The sections below the cards that the "Jump to" line and a receipt link to. A section with nothing in it yet has no link. */
+const JUMPS = {mine: ['#sp-mine', 'Your gifts'], ledger: ['#sp-ledger', 'Ledger'], view: ['#sp-view', 'Staff view']};
+
+/** Scrolls to a section below the cards and moves keyboard focus to its heading (for the staff view, to the switch that heads it). */
+function jumpTo(key) {
+  const section = $(JUMPS[key][0]), heading = $('h3', section) || $('#sp-staff-on', section);   // the staff view is headed by its switch
+  if (!heading) return;
+  section.scrollIntoView({block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});
+  heading.focus({preventScroll: true});
+}
+
+/** The "Jump to" line under the intro: one link for every section that has something to show. */
+function renderJumps() {
+  for (const button of $$('#sp-jump [data-jump]')) button.hidden = !$(JUMPS[button.dataset.jump][0]).firstElementChild;
 }
 
 /** Moves keyboard focus to an animal's Sponsor button, to its card when the button is disabled, or to the list's first card. */
@@ -923,7 +966,7 @@ function openPledge(pet) {
     <div class="amounts" role="group" aria-label="Amount to pledge">${[...PLEDGE_CHIPS.filter(a => a < left), left].map(a => amountChip(a, a === left ? `The rest: RM ${a}` : `RM ${a}`, a === left)).join('')}</div>
     <p id="pay-rest" class="rest"></p>
     <p id="pay-terms">No adoption, no charge. Charged ${RETURN_DAYS} days after adoption, if the pet is not returned. Cancel any time before adoption.</p>
-    <label>Charge later with <select id="pay-m"><option>${DEMO_METHOD}</option><option>Bank e-mandate (direct debit)</option></select></label>
+    <label>Charge later with <select id="pay-m"><option value="${DEMO_METHOD}">Card (charge can fail)</option><option value="Bank e-mandate (direct debit)">Bank e-mandate</option></select></label>
     <details class="other does" id="pay-rules"><summary>The full rules</summary><ul class="pledge">${rules.map(rule => `<li>${rule}</li>`).join('')}</ul></details>
     <div class="foot"><p id="pay-err" role="alert"></p>
       <div class="actions"><button class="act" id="pay-go"></button><button class="ghost" id="pay-x">Cancel</button></div></div>`, index);
@@ -945,8 +988,9 @@ function openPledge(pet) {
     $('.dialog', modal).innerHTML = `${DEMO_LINE}<h3 id="pay-title">Thank you!</h3><p>Pledge <b>${receipt(made.id)}</b>: RM ${amount} toward ${name}'s adoption fee, made on ${esc(dateText(made.t))}.</p>
       <p>${total >= pet.Fee ? `The whole fee is now pledged, so ${name} is listed as “Fee sponsored (RM ${pet.Fee})”. Interview and home check still apply.` : partLine(total, pet.Fee)}</p>
       <p>You are charged ${RETURN_DAYS} days after adoption, if the pet is not returned. Until the adoption you can cancel the pledge on ${name}'s card.</p>
-      <div class="actions"><button class="act" id="pay-x">Done</button></div>`;
+      <div class="actions"><button class="act" id="pay-x">Done</button><button class="ghost" id="pay-mine">See “Your gifts”</button></div>`;
     $('#pay-x').onclick = close;
+    $('#pay-mine').onclick = () => { close(); jumpTo('mine'); };
     $('#pay-x').focus();
     render();
     announce(`Pledge made: RM ${amount} toward ${pet.name}'s adoption fee. Nothing is charged yet.`);
@@ -988,7 +1032,7 @@ function openCheckout(pet) {
     <details class="other"><summary>Give another amount</summary><input id="amt-custom" type="number" min="1" max="${MAX_GIFT}" placeholder="RM" aria-label="Other amount in RM"></details>
     <fieldset class="sp-outcomes" id="pay-moved" role="radiogroup" aria-labelledby="pay-moved-l" aria-required="true"><legend id="pay-moved-l">If ${name} is adopted before this is spent (your choice, required)</legend>
       ${Object.entries(CONSENT).map(([key, text]) => `<label><input type="radio" name="moved" value="${key}"><span><b>${text[0].toUpperCase()}${text.slice(1)}</b></span></label>`).join('')}</fieldset>
-    <label>Pay with <select id="pay-m"><option>${esc("Touch 'n Go eWallet (DuitNow QR)")}</option><option>FPX online banking</option><option>Card</option></select></label>
+    <label>Pay with <select id="pay-m"><option value="${esc("Touch 'n Go eWallet (DuitNow QR)")}">Touch 'n Go eWallet</option><option>FPX online banking</option><option>Card</option></select></label>
     <details class="other does"><summary>What a care gift does and does not do</summary>
       <p class="note">It pays for care while ${name} waits. The prices are examples: each shelter sets what a unit costs.</p>
       <p class="note">It does not shorten the wait by itself: in the listings, vet care does not go with a shorter wait, and a better cover and a waived fee do.</p>
@@ -1037,8 +1081,9 @@ function openCheckout(pet) {
       <p>${state.funded[pet.name] >= goal ? `${name} is now fully funded.` : `RM ${goal - state.funded[pet.name]} to go for ${name}.`}</p>
       <p class="note">This demo issues no tax receipt. In Malaysia a cash gift is deductible, up to 10% of your aggregate income, only when the shelter that receives it is approved by LHDN under subsection 44(6) and issues an official receipt.</p>
       <p class="note">“Your gifts” on this tab shows where the money is and has a Share button; the shared message names ${name}, never the amount.</p>
-      <div class="actions"><button class="act" id="pay-x">Done</button></div>`;
+      <div class="actions"><button class="act" id="pay-x">Done</button><button class="ghost" id="pay-mine">See “Your gifts”</button></div>`;
     $('#pay-x').onclick = close;
+    $('#pay-mine').onclick = () => { close(); jumpTo('mine'); };
     $('#pay-x').focus();
     render();
     announce(`Gift made: RM ${paid} for ${pet.name}, receipt ${id}.`);
@@ -1085,6 +1130,9 @@ export function initSponsor(model) {
   $('#sp-stats').insertAdjacentHTML('beforebegin', '<div id="sp-mine" class="card"></div>');
   $('#sp-list').insertAdjacentHTML('beforebegin', `<div id="sp-demo" class="demo"><button type="button" class="ghost" id="sp-play">${icon('heart')} See it happen</button>
     <span class="say">A pledge, an adoption and the charge ${RETURN_DAYS} days later, played on one made-up animal in a few seconds.</span><div id="sp-demo-out"></div></div>`);
+  $('#sponsor .lede').insertAdjacentHTML('beforeend', `<p class="jump" id="sp-jump"><span>Jump to:</span> ${Object.entries(JUMPS).map(([key, [, label]]) =>
+    `<button type="button" class="link" data-jump="${key}">${label}</button>`).join(' ')}</p>`);
+  $('#sp-jump').addEventListener('click', e => { const button = e.target.closest('[data-jump]'); if (button) jumpTo(button.dataset.jump); });
   $('#sp-play').addEventListener('click', playDemo);
   $('#sp-list').insertAdjacentHTML('afterend', `<p class="note" id="sp-rules">A pledge for an adoption fee is charged ${RETURN_DAYS} days after adoption, if the pet is not returned. A care gift pays for care while its animal waits; after 12 months unspent money moves as you chose.</p>`);
   $('#sp-ledger').insertAdjacentHTML('afterend', `<div id="sp-view" class="card"><label class="switch"><input type="checkbox" role="switch" id="sp-staff-on" ${staff ? 'checked' : ''}> <span>Shelter staff view (demo)</span></label>
