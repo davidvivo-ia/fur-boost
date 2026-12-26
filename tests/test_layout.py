@@ -6,8 +6,10 @@ Layout, copy and loading checks for Fur Boost on phones, tablets and with enlarg
 The pages are opened with bypass_csp (Playwright's string predicates are evaluated as scripts); the policy itself is tested in tests/test_shell.py.
 Prints "ok name" or "FAIL name" for every check and exits non-zero when one fails.
 """
+import json
 import re
 import sys
+import urllib.request
 
 from playwright.sync_api import sync_playwright
 
@@ -17,6 +19,8 @@ URL = sys.argv[1] if len(sys.argv) > 1 else 'http://localhost:8765/'
 TABS = ['home', 'doctor', 'sponsor', 'quest', 'impact', 'about']
 STACKED = ['within', 'cover-check', 'levers']
 results = []
+with urllib.request.urlopen(URL + 'model/funnel.json') as response:
+    funnel = json.load(response)
 
 
 def check(name, ok, detail=''):
@@ -111,11 +115,11 @@ def copy_checks(browser):
     check('hero says it is a demo and names the hackathon', 'Demo with made-up animals. No real money moves.' in hero
           and 'BUILT FOR THE PETFINDER.MY AI FUR GOOD HACKATHON' in hero.upper() and 'For PetFinder.my shelters' not in hero, hero[:200])
     static = page.evaluate("['home', 'sponsor', 'quest', 'impact', 'about'].map(id => document.getElementById(id).textContent).join(' ')")
-    gone = [old for old in ('A/B', 'sandboxed', 'public ledger', 'so a worse listing cannot ask for more', 'Hosting cost: $0', '0.4 MB', '0.6 MB', 'kept by your browser') if old in static]
+    gone = [old for old in ('A/B', 'sandboxed', 'public ledger', 'so a worse listing cannot ask for more', 'Hosting cost: $0', 'Hosting cost: RM 0', '0.4 MB', '0.6 MB', 'kept by your browser') if old in static]
     gone += [old for old in ('23 MB',) if old in page.evaluate("document.getElementById('about').textContent")]
     kept = ['Save each animal and record whether it was adopted, so you can see what happened.', 'Demo with made-up animals. No real money moves.',
             'not from how the listing is written', 'A boost starts with a cover photo check. A sponsor can also pay the adoption fee, charged 14 days after adoption, if the pet is not returned.',
-            'Hosting cost: RM 0', 'See every gift in the ledger (kept on this device in the demo)', '0.3 MB', '0.8 MB', 'about 26 MB', "kept in the browser's cache"]
+            f"Hosting costs RM 0 up to about {funnel['hosting']['ceiling_users_rounded']:,} monthly users; payments would run at a payment provider, not on this page.", 'See every gift in the ledger (kept on this device in the demo)', '0.3 MB', '0.8 MB', 'about 26 MB', "kept in the browser's cache"]
     check('claims that no longer hold are gone and their replacements are in', not gone and all(new in static for new in kept), f'still there: {gone}; missing: {[new for new in kept if new not in static]}')
     demo = page.evaluate("document.querySelector('#sponsor .lede').textContent.split('Demo with made-up animals. No real money moves.').length - 1")
     check('Sponsor: the intro says once that it is a demo, in the words of the Overview', demo == 1 and 'synthetic' not in page.text_content('#sponsor .lede'), str(demo))
@@ -140,7 +144,7 @@ def about_checks(browser):
     ids = page.evaluate("[...document.querySelectorAll('#about h3')].map(h => h.id)")
     links = page.evaluate("[...document.querySelectorAll('#how-contents a')].map(a => a.getAttribute('href').slice(1))")
     sections = page.evaluate("[...document.querySelectorAll('#about h3.section')].map(h => h.id)")
-    check('every h3 of How it works has an id and every section has a chip in the contents list', len(ids) == 18 and all(ids) and len(set(ids)) == 18 and sections == ids[6:]
+    check('every h3 of How it works has an id and every section has a chip in the contents list', len(ids) == 19 and all(ids) and len(set(ids)) == 19 and sections == ids[6:]
           and set(ids[6:]) <= set(links) and all(link in ids for link in links), f'{ids} {links}')
     folds = page.evaluate("[...document.querySelectorAll('#about details.fold')].map(d => d.open)")
     check('the long sections are folded on a phone', len(folds) >= 5 and not any(folds), str(folds))
@@ -155,7 +159,7 @@ def about_checks(browser):
     page.wait_for_timeout(900)
     check('"Back to contents" returns to the contents list', page.evaluate(IN_VIEW, '#how-contents') and page.evaluate('document.activeElement.id') == 'how-contents')
     backs = page.evaluate("document.querySelectorAll('#about .back a').length")
-    check('every section has a "Back to contents" link', backs == 12 == len(sections), str(backs))
+    check('every section has a "Back to contents" link', backs == 13 == len(sections), str(backs))
 
     page.evaluate("document.querySelectorAll('#about details.fold').forEach(d => { d.open = true; })")
     stacked = page.evaluate("""ids => ids.map(id => { const table = document.getElementById(id), cell = table.querySelector('td:nth-child(2)');
@@ -216,7 +220,7 @@ def control_checks(browser):
         const apart = boxes.every((a, i) => boxes.every((b, j) => i >= j || a.bottom <= b.top || b.bottom <= a.top || a.right <= b.left || b.right <= a.left));
         return {count: boxes.length, apart, inside: boxes.every(b => b.left >= card.left && b.right <= card.right), onBar: document.querySelectorAll('#fun-out .range span').length,
                 text: document.querySelector('#fun-out .range-key').textContent}; })()""")
-    check('the range figures of the funds calculator do not collide', key['count'] == 3 and key['apart'] and key['inside'] and key['onBar'] == 0 and 'Median: RM 485' in key['text'], str(key))
+    check('the range figures of the funds calculator do not collide', key['count'] == 3 and key['apart'] and key['inside'] and key['onBar'] == 0 and f"Expected: RM {round(funnel['net_to_shelters_rm'][1])}" in key['text'], str(key))
     page.close()
 
     page = open_page(browser, 320, 568)
@@ -282,7 +286,7 @@ def polish_checks(browser):
         for tab in ('home', 'sponsor', 'impact'):
             show(page, tab)
             # On a phone the Sponsor tab draws its four figures as one list (extra-sponsor.css), not as tiles.
-            grids += page.evaluate("""tab => [...document.querySelectorAll(`#${tab} .stats`)].filter(g => g.checkVisibility() && getComputedStyle(g.firstElementChild).borderTopLeftRadius !== '0px').map(g => {
+            grids += page.evaluate("""tab => [...document.querySelectorAll(`#${tab} .stats`)].filter(g => g.checkVisibility() && getComputedStyle(g.firstElementChild).display !== 'grid').map(g => {
                 const tiles = [...g.children].map(t => t.getBoundingClientRect()), rows = {}, box = g.getBoundingClientRect();
                 for (const t of tiles) (rows[Math.round(t.top)] ||= []).push(t);
                 const lines = Object.values(rows);
@@ -314,9 +318,9 @@ def polish_checks(browser):
         return {scheme: root.colorScheme, empty: box.backgroundColor === style('[name=Age]').backgroundColor && box.appearance === 'none', tick: style('#pf [type=checkbox]:checked', '::before').content !== 'none' && style('#pf [type=checkbox]:not(:checked)', '::before').content === 'none',
                 checked: document.querySelectorAll('#pf [type=checkbox]:checked').length > 0, filled: on.backgroundColor !== box.backgroundColor,
                 list: getComputedStyle(document.querySelector('#sl-out table')).display, tag: getComputedStyle(document.querySelector('#shelter-list .pill')).whiteSpace,
-                art: getComputedStyle(document.querySelector('.risk-pet .portrait')).filter}; })()""")
-    check('dark theme: the root says dark, an unchecked box is as empty as a field, a checked one is filled and ticked, portraits are toned down',
-          controls['scheme'] == 'dark' and controls['empty'] and controls['checked'] and controls['tick'] and controls['filled'] and controls['art'].startswith('brightness('), str(controls))
+                art: +getComputedStyle(document.querySelector('.risk-pet .portrait .bd')).opacity, animal: getComputedStyle(document.querySelector('.risk-pet .portrait')).filter}; })()""")
+    check('dark theme: the root says dark, an unchecked box is as empty as a field, a checked one is filled and ticked, the pastel backdrop of a portrait is dimmed and the animal keeps its colours',
+          controls['scheme'] == 'dark' and controls['empty'] and controls['checked'] and controls['tick'] and controls['filled'] and 0 < controls['art'] <= 0.3 and controls['animal'] == 'none', str(controls))
     check('768: the shelter list is stacked, one block per animal, and no label wraps', controls['list'] == 'block' and controls['tag'] == 'nowrap', str(controls))
     show(page, 'impact')
     sliders = page.evaluate("""[...document.querySelectorAll('#impact input[type=range]')].map(r => { const c = getComputedStyle(r), track = getComputedStyle(r, '::-webkit-slider-runnable-track');

@@ -506,8 +506,10 @@ def exploit_checks(browser):
     feed, card = page.evaluate(FEED), page.inner_text('#qmsg')
     check('motivation: a confirmed action says what the animal gained', f"{name}'s listing has a fuller description" in feed
           and 'in a home instead of a kennel' in feed and 'What it changed' in card, f'{feed} | {card}')
+    pets = page.evaluate("[...document.querySelectorAll('#q-share-pet option')].map(o => o.value)")
+    words = re.sub('|'.join(map(re.escape, pets)), '', feed + card)   # without the animals' names: one of them is called Lucky
     check('motivation: nothing is claimed before confirmation, and no number of friends is invented', 'fuller description' not in waiting and 'opened your link' not in waiting
-          and not re.search(r'\d+ friends|streak|jackpot|lucky|bonus|prize draw', feed + card, re.I), waiting)
+          and len(pets) == 4 and not re.search(r'\d+ friends|streak|jackpot|lucky|bonus|prize draw', words, re.I), waiting)
     check('motivation: the paws and the matching money are still exact', '140 paws confirmed' in card and 'RM 12' in page.inner_text('#q-strip') and page.evaluate(FOCUS) == 'q-verify', card)
 
     # Touch targets, at the size of a phone.
@@ -612,14 +614,14 @@ def stored_checks(browser):
     # Storage from an older version or damaged by hand: the tab still starts, and nothing counts twice.
     page = open_quest(browser, bypass_csp=bool(AXE))   # the scan is a script from outside the site
     page.evaluate("""(() => { localStorage.fb_quest_done = JSON.stringify([null, 7, {id: 'x'}, {id: 1, key: 'photoday:2020-01-04', day: '2020-01-01', until: '2020-01-04'},
-        {id: 2, key: 'foster:a:b', day: '2026-12-24'}, {id: 3, key: 'rewrite:Coco', day: '2026-12-24', sign: 'short'}, {id: 4, key: 'share:Coco', day: '2026-12-20', at: 5}]);
-      localStorage.fb_quest_feed = JSON.stringify([{id: 4, mission: 'share', who: 'Coco', what: 'shared', key: 'share:Coco', paws: 10, status: 'waiting'}]); })()""")
+        {id: 2, key: 'foster:a:b', day: '2026-12-24'}, {id: 3, key: 'rewrite:Brownie', day: '2026-12-24', sign: 'short'}, {id: 4, key: 'share:Brownie', day: '2026-12-20', at: 5}]);
+      localStorage.fb_quest_feed = JSON.stringify([{id: 4, mission: 'share', who: 'Brownie', what: 'shared', key: 'share:Brownie', paws: 10, status: 'waiting'}]); })()""")
     page.reload()
     page.wait_for_selector('#home-kpi .stat', state='attached')
     page.click('nav button[data-tab=quest]')
     page.wait_for_selector('#q-days input')
     shared = page.evaluate("[...document.querySelectorAll('#q-share-pet option')].filter(o => o.textContent.includes('already shared')).map(o => o.value)")
-    check('storage: damaged or outdated records are dropped and valid ones kept', shared == ['Coco'] and 'Coco: shared' in page.evaluate(FEED)
+    check('storage: damaged or outdated records are dropped and valid ones kept', shared == ['Brownie'] and 'Brownie: shared' in page.evaluate(FEED)
           and page.evaluate("document.querySelectorAll('#q-days input:disabled').length") == 0 and not page.errors, f'{shared} {page.errors}')
     if AXE:
         page.add_script_tag(path=AXE)

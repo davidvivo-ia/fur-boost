@@ -4,7 +4,7 @@
  * what became of it. The list lives in this browser's storage and is never sent anywhere.
  */
 import {$, MAX_AMOUNT, ageText, chip, esc, icon, isRecord, isText, plural, riskLevel, store} from './dom.js';
-import {BREEDS, NUMERIC_FIELDS, fillForm, onListingChange, readForm} from './doctor.js';
+import {BREEDS, NUMERIC_FIELDS, RETIRED_FIELD, fillForm, onListingChange, readForm} from './doctor.js';
 import {NO_PHOTO} from './model.js';
 
 const KEY = 'fb_shelter';
@@ -56,8 +56,12 @@ const isListing = value => isRecord(value) && [value.id, value.name, value.desc]
 
 const savedListings = () => store.list(KEY, isListing);
 
-/** What a listing says, without its record fields and whatever the order of its keys. */
-const content = listing => JSON.stringify(Object.keys(listing).filter(key => !RECORD_FIELDS.includes(key)).sort().map(key => [key, listing[key]]));
+/**
+ * What a listing says, without its record fields and whatever the order of its keys. A listing saved while the form still
+ * asked how many pets the rescuer had listed carries that count; the model no longer reads it, so it is not part of what
+ * the listing says, and the same animal saved before and after compares as equal.
+ */
+const content = listing => JSON.stringify(Object.keys(listing).filter(key => !RECORD_FIELDS.includes(key) && key !== RETIRED_FIELD).sort().map(key => [key, listing[key]]));
 
 /** Saved listings with their current risk, riskiest first. Risk is recomputed, so a retrained model applies at once. */
 function ranked() {
@@ -112,14 +116,14 @@ const row = ({listing, risk}, i, boosts) => {
       ${open ? '<span class="tag m">Open in the form</span>' : ''}${savedDate(listing) ? `<small class="saved-on">Saved ${savedDate(listing)}</small>` : ''}</span></td>
     <td data-label="Long-wait risk">${chip(risk, `${Math.round(risk * 100)}% · ${riskLevel(risk)} chance of a long wait`)}</td>${boosts ? `<td data-label="With a 20% budget">${i < boosts ? '<span class="tag m">Boost first</span>' : ''}</td>` : ''}
     <td data-label="Outcome">${outcomeControl(listing)}</td>
-    <td class="num"><button type="button" class="link" data-remove="${esc(listing.id)}" aria-label="Remove ${name} from the list">Remove</button></td></tr>`;
+    <td class="num"><button type="button" class="link danger" data-remove="${esc(listing.id)}" aria-label="Remove ${name} from the list">Remove</button></td></tr>`;
 };
 
 /** "Clear the list", or the question it asks first, inside the page. */
 const clearControl = (total, asking) => (asking
   ? `<span class="confirm" role="group" aria-label="Clear the list">Remove all ${plural(total, 'animal')} and their outcomes from this browser?
-      <button type="button" class="ghost small" id="sl-clear-yes">Yes, clear the list</button> <button type="button" class="ghost small" id="sl-clear-no">Keep the list</button></span>`
-  : '<button type="button" class="ghost small" id="sl-clear">Clear the list</button>');
+      <button type="button" class="ghost small danger" id="sl-clear-yes">Yes, clear the list</button> <button type="button" class="ghost small" id="sl-clear-no">Keep the list</button></span>`
+  : '<button type="button" class="ghost small danger" id="sl-clear">Clear the list</button>');
 
 /**
  * Draws the list. The keyboard focus stays on the control it was on (the same control of the same animal); when
@@ -141,7 +145,7 @@ function render(message = '', askClear = false) {
         ${clearControl(rows.length, askClear)}
         <span class="note">${plural(rows.length, 'animal')}${boosts ? `, ${boosts} to boost first` : `. Save ${MIN_TO_RANK} or more to see who to boost first`}. Tap a name to edit it.</span></div>`;
   } else {
-    out.innerHTML = `<p class="note">No animals yet. Fill in a listing above and press "Save to my shelter list".</p>${failure}`;
+    out.innerHTML = `<p class="empty">No animals yet. Fill in a listing above and press "Save to my shelter list".</p>${failure}`;
   }
   if (askClear) $('#sl-clear-no').focus();
   else if (held) ($(held, out) ?? $('#shelter-list h3')).focus();

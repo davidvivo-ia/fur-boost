@@ -10,7 +10,7 @@ from common import finish, launch
 
 URL = sys.argv[1] if len(sys.argv) > 1 else 'http://localhost:8765/'
 OWN_FILES = ('doctor.js', 'shelter.js', 'home.js', 'dom.js')
-ESSENTIALS = ['Type', 'name', 'Age', 'photos', 'Fee', 'rescuer_listings', 'vacc_yes', 'deworm_yes', 'steril_yes', 'desc']
+ESSENTIALS = ['Type', 'name', 'Age', 'photos', 'Fee', 'vacc_yes', 'deworm_yes', 'steril_yes', 'desc']
 results = []
 
 
@@ -48,17 +48,17 @@ def phone(browser):
     # First view: the essentials, the rest folded away, nothing wider than the screen.
     check('360: the doctor tab has no sideways scroll on first view', overflow(page) <= 0, f'{overflow(page)}px')
     shown = page.evaluate("[...document.querySelector('#pf').elements].filter(f => f.name && f.checkVisibility()).map(f => f.name)")
-    check('first view shows only the essentials: species, name, age, photos, fee, other listings, the three care boxes and the description', sorted(shown) == sorted(ESSENTIALS), str(shown))
+    check('first view shows only the essentials: species, name, age, photos, fee, the three care boxes and the description', sorted(shown) == sorted(ESSENTIALS), str(shown))
     check('first view is the empty state: no estimate, and no Save button until the form is touched',
           page.locator('#doc-out .risk').count() == 0 and page.locator('#doc-empty').count() == 1 and not page.is_visible('#save-listing'))
     more = page.evaluate("(() => { const d = document.querySelector('#more-details'); return {open: d.open, summary: d.querySelector('summary').textContent.trim()}; })()")
     check('the other fields sit in a closed "More details (optional)"', more == {'open': False, 'summary': 'More details (optional)'}, str(more))
     form = page.evaluate('furBoost.readForm()')
-    defaults = {'Breed1': 307, 'Gender': 1, 'Color1': 1, 'MaturitySize': 2, 'FurLength': 1, 'Health': 1, 'Quantity': 1, 'State': 41326, 'videos': 0, 'rescuer_listings': 1, 'vacc_yes': 0}
+    defaults = {'Breed1': 307, 'Gender': 1, 'Color1': 1, 'MaturitySize': 2, 'FurLength': 1, 'Health': 1, 'Quantity': 1, 'State': 41326, 'videos': 0, 'vacc_yes': 0}
     check('the folded fields and the optional essentials keep their defaults', all(form[k] == v for k, v in defaults.items()), str({k: form[k] for k in defaults}))
     words = page.evaluate("document.querySelector('#doctor').textContent")
-    check('"Listings by this shelter" reads "How many pets you have listed on the site, counting this one"',
-          'How many pets you have listed on the site, counting this one' in words and 'Listings by this shelter' not in words and 'Your other listings' not in words)
+    check('the form does not ask how many pets the rescuer has listed',
+          'listed on the site' not in words and 'Listings by this shelter' not in words and 'Your other listings' not in words and 'rescuer_listings' not in form)
     check('the pill says "Free in this demo", not "Premium for shelters"', 'Free in this demo' in page.inner_text('#doctor h2') and 'Premium for shelters' not in words)
     check('the A/B button is gone', page.locator('#ab').count() == 0 and 'A/B' not in page.inner_text('#doc-out'))
     check('the result card is not a live region; a one-line region stands beside it',
@@ -210,7 +210,7 @@ def laptop(browser):
     page.click('#examples button >> nth=0'); page.evaluate('window.scrollTo(0, 0)')
     check('1366: no sideways scroll beside the form', overflow(page) <= 0, f'{overflow(page)}px')
     page.click('#more-details summary')
-    check('1366: opening "More details" shows the other fields', page.is_visible('[name=Breed1]') and page.is_visible('[name=rescuer_listings]') and overflow(page) <= 0)
+    check('1366: opening "More details" shows the other fields', page.is_visible('[name=Breed1]') and page.is_visible('[name=videos]') and page.locator('[name=rescuer_listings]').count() == 0 and overflow(page) <= 0)
     page.screenshot(path='/tmp/r1_doctor_1366.png')
     page.context.close()
     return errors

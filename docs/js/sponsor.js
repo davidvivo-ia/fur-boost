@@ -150,7 +150,7 @@ function makeShelter(model) {
       name, Type, Age: pick([2, 3, 6, 12, 24, 36, 60, 96]), Breed1: breed, Gender: 1 + Math.floor(r() * 2), Color1: 1 + Math.floor(r() * 7),
       MaturitySize: 1 + Math.floor(r() * 3), FurLength: 1 + Math.floor(r() * 2), Health: r() < 0.9 ? 1 : 2, Quantity: 1, Fee: r() < 0.8 ? 0 : 150,
       State: r() < 0.6 ? 41326 : 41401, vacc_yes: +(r() < 0.5), deworm_yes: +(r() < 0.5), steril_yes: +(r() < 0.3), photos: Math.floor(r() * 6),
-      videos: 0, desc_words: Math.floor(r() * 120), has_name: 1, rescuer_listings: 12,
+      videos: 0, desc_words: Math.floor(r() * 120), has_name: 1,
       text_score: model.meta.text_score_mean,   // demo animals have no text or photo, so the text score is the average one
     };
   });

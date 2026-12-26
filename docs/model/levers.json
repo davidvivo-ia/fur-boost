@@ -80,14 +80,14 @@
   },
   "halves": {
    "lower-risk half": {
-    "points": -2.31,
-    "se": 1.58,
-    "listings": 5591
+    "points": -0.97,
+    "se": 1.38,
+    "listings": 5600
    },
    "higher-risk half": {
-    "points": -3.83,
+    "points": -5.15,
     "se": 3.05,
-    "listings": 4793
+    "listings": 4762
    }
   },
   "robustness": {

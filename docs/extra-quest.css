@@ -2,8 +2,8 @@
 /* One compact status strip at the top of the tab */
 .q-strip { display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; gap: .3rem 1.2rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: .6rem 1rem; box-shadow: var(--shadow); }
 .q-strip .stat { display: flex; align-items: baseline; gap: .4rem; background: none; border: 0; border-radius: 0; padding: 0; box-shadow: none; min-width: 0; }
-.q-strip .stat b { display: inline; font-size: 1.15rem; white-space: nowrap; }
-.q-strip .stat > span { font-size: .82rem; }
+.q-strip .stat b { display: inline; font-size: 1.2rem; white-space: nowrap; }
+.q-strip .stat > span { font-size: .85rem; }
 .q-paw { margin: .5rem 0 0; max-width: 52rem; }
 #q-log { margin-bottom: 1rem; }
 .q-cap { margin: 0; padding: .6rem .9rem; border-radius: 10px; background: var(--warn-bg); color: var(--warn-ink); font-weight: 600; }
@@ -15,12 +15,12 @@
 .quest .act { margin-top: .3rem; }
 .quest small { flex: none; }
 .quest textarea { resize: vertical; }
-.q-quote { margin: 0; padding: .5rem .7rem; border-left: 3px solid var(--line); background: var(--surface-2); border-radius: 0 8px 8px 0; font-size: .88rem; overflow-wrap: anywhere; }
+.q-quote { margin: 0; padding: .5rem .7rem; border-left: 3px solid var(--line); background: var(--surface-2); border-radius: 0 8px 8px 0; font-size: .85rem; overflow-wrap: anywhere; }
 .q-dates, .q-who { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); gap: .6rem; }
-.q-note { margin: 0; color: var(--crit-ink); font-weight: 600; font-size: .9rem; overflow-wrap: anywhere; }
+.q-note { margin: 0; color: var(--crit-ink); font-weight: 600; font-size: .85rem; overflow-wrap: anywhere; }
 .q-note:empty { display: none; }
 .q-field { display: flex; flex-direction: column; gap: .25rem; min-width: 0; }
-.q-facts { font-size: .88rem; }
+.q-facts { font-size: .85rem; }
 .q-facts li span { font-weight: 600; }
 .q-facts ul { margin: .2rem 0 0; padding-left: 1.1rem; display: grid; gap: .15rem; }
 .q-copy { position: fixed; top: 0; left: -999px; width: 1px; height: 1px; }
@@ -28,11 +28,10 @@
 /* What happened next, and the folded section for judges */
 #q-feed h3 { margin: 0 0 .5rem; }
 .q-feed { list-style: none; margin: 0; padding: 0; display: grid; gap: .4rem; }
-.q-feed li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .5rem; align-items: start; font-size: .95rem; overflow-wrap: anywhere; }
+.q-feed li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .5rem; align-items: start; font-size: 1rem; overflow-wrap: anywhere; }
 .q-feed .ic { margin-top: .2rem; color: var(--ink-2); }
 .q-feed .confirmed .ic { color: var(--good-ink); }
 .q-feed .none { display: block; color: var(--ink-2); }
-#q-judges > summary { font-size: 1rem; min-height: 44px; display: flex; align-items: center; }
 #q-judges #q-test { margin-top: 1rem; }
 #q-bot-out { font-weight: 600; }
 #q-bot-out:empty { display: none; }
@@ -44,17 +43,15 @@
 .q-days { display: grid; grid-template-columns: 1fr; gap: .3rem; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
 .q-days legend { padding: 0; margin-bottom: .2rem; font-size: .85rem; font-weight: 600; color: var(--ink-2); }
 .q-days[aria-invalid=true] .q-day { border-color: var(--crit-ink); }
-.q-day { flex-direction: row; align-items: center; gap: .6rem; min-height: 44px; padding: .3rem .7rem; border: 1px solid var(--field-line); border-radius: 9px; background: var(--field); color: var(--ink); font-size: .92rem; cursor: pointer; }
+.q-day { flex-direction: row; align-items: center; gap: .6rem; min-height: 44px; padding: .3rem .7rem; border: 1px solid var(--field-line); border-radius: 9px; background: var(--field); color: var(--ink); font-size: .85rem; cursor: pointer; }
 .q-day input { width: 1.2rem; height: 1.2rem; min-height: 0; padding: 0; flex: none; accent-color: var(--brand); }
 .q-day:has(input:checked) { border-color: var(--brand-ink); background: var(--brand-tint); }
 .q-day:has(input:disabled) { cursor: default; color: var(--ink-2); background: var(--surface-2); }
-.q-live { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-#qmsg:empty { display: none; }
 #q-missions:focus { outline: none; }
 #q-verify, #q-bot { min-height: 44px; }
 
 /* quest, round 6: one sentence on what the tab is for; each card says how long it takes, what the shelter gets and where it stands; the small print is folded */
-.purpose { max-width: 52rem; margin: .2rem 0 .6rem; font-size: 1.08rem; font-weight: 600; }
+.purpose { max-width: 52rem; margin: .2rem 0 .6rem; font-size: 1rem; font-weight: 600; }
 @media (min-width: 700px) { #q-missions { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .q-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: .2rem .7rem; align-items: center; }
 .q-head .t { display: block; }
@@ -62,7 +59,7 @@
 .q-state { align-self: start; font-size: .78rem; font-weight: 700; line-height: 1.5; border-radius: 1rem; padding: .1rem .6rem; white-space: nowrap; background: var(--surface-2); color: var(--ink-2); }
 .q-state[data-state=waiting] { background: var(--warn-bg); color: var(--warn-ink); }
 .q-state[data-state=counted] { background: var(--good-bg); color: var(--good-ink); }
-.q-gets { margin: 0; font-size: .92rem; }
+.q-gets { margin: 0; font-size: .85rem; }
 .q-gets span { font-weight: 700; }
 .q-how { margin-top: auto; }
 .q-how small { display: block; padding-bottom: .2rem; }
@@ -72,7 +69,7 @@
 
 /* impact, round 6: each calculator leads with one sentence and one number above its inputs */
 .calc-lead { margin: 1rem 0; border-left: 4px solid var(--brand); }
-.calc-lead .lead-say { margin: 0 0 .3rem; font-size: 1.05rem; max-width: 46rem; }
+.calc-lead .lead-say { margin: 0 0 .3rem; font-size: 1rem; max-width: 46rem; }
 .calc-lead .hero-num small { font-size: 1rem; font-weight: 600; letter-spacing: 0; color: var(--ink-2); }
 .calc-lead .note { margin: .5rem 0 0; }
 #fun-gifts { margin: .3rem 0 .8rem; }

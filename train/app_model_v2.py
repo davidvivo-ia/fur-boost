@@ -1,12 +1,20 @@
-"""Browser model, version 2: the 29 form inputs plus two scores the browser can compute itself.
+"""Browser model, version 2: 28 form inputs plus two scores the browser can compute itself.
+
+The model reads nothing about who posted the listing. train/listing.py still defines 29 form inputs for the offline model; the
+29th, rescuer_listings (how many listings the rescuer has on the site), is left out here: a new or one-time rescuer has no
+history, the count was taken over the whole table (so it included later listings), and a model that leans on who lists is less
+fair and less portable. train/headline.py reports what that input was worth.
 
   photo_score  logistic head on the DINO ViT-S/16 embedding of the cover photo (the backbone the photo picker already ships)
   text_score   logistic model on a 2,000-term TF-IDF of the pet's name and description. Two label-free filters keep it honest:
                words rescuers add once the outcome is known ("adopted", "rehomed"...) are removed, and a term must be used
                by at least 20 different rescuers, so no contact name or shelter signature gets into the vocabulary
 
-Both scores are produced out of fold (nested inside the rescuer-grouped folds), so the reported numbers never use a
-score that saw the pet's own rescuer. The photo score is hidden for a random copy of every training row, so the model
+Both scores are produced out of fold (nested inside the folds), so the reported numbers never use a score that saw the pet's
+own rescuer. The five evaluation folds are grouped by LINKED rescuer groups: accounts linked by a copied cover photo or a copied
+description (as train/audit.py and train/headline.py) stay in one fold. LightGBM gets a fixed random_state (SEED) and two
+threads, so a rerun on the same versions writes the same files, and the figures printed here are the cross-validated figures of
+train/headline.py. The photo score is hidden for a random copy of every training row, so the model
 also works when a shelter has not added a photo yet.
 
 Usage (from a folder holding data/ and the embeddings):  python train/app_model_v2.py emb docs/model tests/fixtures/text_scores.json
@@ -22,7 +30,10 @@ from sklearn.model_selection import GroupKFold
 from sklearn.preprocessing import StandardScaler
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from listing import KW, FORM, MONO, OUTCOME, MIN_RESCUERS, feats, tokens, text_of, texts, shared_terms, scorecard
+from listing import KW, FORM as FORM_OFFLINE, MONO, OUTCOME, MIN_RESCUERS, feats, tokens, text_of, texts, shared_terms, scorecard
+
+FORM = [c for c in FORM_OFFLINE if c != 'rescuer_listings']       # the app model reads nothing about the rescuer
+SEED = 0                                           # LightGBM random_state of every model below
 
 E, OUT, FIXTURE = sys.argv[1], sys.argv[2], sys.argv[3]
 d = pd.read_csv(os.environ.get('ADOPT_CSV', 'data/adopt_train.csv')); d['Description'] = d['Description'].fillna('')
@@ -38,7 +49,7 @@ vec = TfidfVectorizer(tokenizer=tokens, token_pattern=None, lowercase=False, ngr
 T = vec.fit_transform(txt)                        # vocabulary and idf are label-free, so fitting on all listings leaks nothing
 print(f'text vocabulary: {len(terms)} of {n_all} words and word pairs, each used by at least {MIN_RESCUERS} different rescuers')
 
-X = feats(d).values; y = (d.AdoptionSpeed.values == 4).astype(int); g = d.RescuerID.values
+X = feats(d)[FORM].values; y = (d.AdoptionSpeed.values == 4).astype(int); g = d.RescuerID.values
 ok = np.load(f'{E}/adopt_ok.npy').astype(bool); A = np.load(os.environ.get('PHOTO_FEATURES', f'{E}/adopt_dinos16.npy')).astype(np.float32)
 assert (pd.read_csv(f'{E}/adopt_ids.csv').PetID.values == d.PetID.values).all()
 C_PHOTO, C_TEXT = 0.001, 0.5
@@ -51,7 +62,7 @@ def level1(tr, te): return np.c_[photo_score(photo_fit(tr), te), text_fit(tr).pr
 
 
 P = dict(n_estimators=400, learning_rate=0.03, num_leaves=15, min_child_samples=40, subsample=0.8, subsample_freq=1, colsample_bytree=0.7,
-         monotone_constraints=[MONO.get(c, 0) for c in COLS], monotone_constraints_method='advanced', verbose=-1)
+         monotone_constraints=[MONO.get(c, 0) for c in COLS], monotone_constraints_method='advanced', verbose=-1, random_state=SEED, n_jobs=2)
 hide = lambda S: np.c_[np.full(len(S), NO_PHOTO), S[:, 1]]
 
 
@@ -66,7 +77,28 @@ def oof_scores(idx, n_splits):
     return S
 
 
-# ---- honest evaluation: rescuer-grouped folds, level-1 scores nested inside each training part
+# ---- honest evaluation: folds grouped by linked rescuer groups, level-1 scores nested inside each training part
+def linked_groups():
+    """Rescuers linked by a shared cover photo (cosine 0.95 or more, MobileNetV3-small) or a copied description of 10+ words are
+    one group: the same links as train/audit.py and train/headline.py."""
+    L = np.load(f'{E}/adopt_mobilenet_v3_small.npy').astype(np.float32); U = L[ok] / np.linalg.norm(L[ok], axis=1, keepdims=True); at = np.flatnonzero(ok); links = []
+    for s in range(0, len(U), 2000):
+        i, j = np.nonzero(U[s:s + 2000] @ U.T >= 0.95); links += [(a, b) for a, b in zip(at[i + s], at[j]) if a < b]
+    norm = d.Description.str.lower().str.replace(r'[^a-z0-9]+', ' ', regex=True).str.strip(); long_ = norm.str.split().str.len() >= 10
+    for _, idx in d[long_].groupby(norm[long_]).indices.items():
+        rows = d[long_].index.values[idx]; links += [(rows[0], k) for k in rows[1:]]
+    parent = {r: r for r in set(g)}
+
+    def find(x):
+        while parent[x] != x: parent[x] = parent[parent[x]]; x = parent[x]
+        return x
+    for a, b in links:
+        ra, rb = find(g[a]), find(g[b])
+        if ra != rb: parent[max(ra, rb)] = min(ra, rb)
+    return np.array([find(r) for r in g])
+
+
+
 # The waiting curve: two more models with the same inputs answer "home within a week?" and "home within a month?". With the long-stay
 # risk they give the chance of being home by day 7, 30 and 90, and from that the expected days of waiting (counted up to day 100).
 spd = d.AdoptionSpeed.values; SOON = {'week': (spd <= 1).astype(int), 'month': (spd <= 2).astype(int)}
@@ -83,7 +115,8 @@ def expected_days(week, month, long, first_week):
     return week * first_week + (month - week) * MID[2] + (by90 - month) * MID[3] + (1 - by90) * MID[4]
 
 
-folds = list(GroupKFold(5).split(X, y, g)); oof = np.zeros(len(y)); oof_hidden = np.zeros(len(y)); oof_form = np.zeros(len(y))
+grp = linked_groups(); print('%d rescuers in %d linked groups' % (len(set(g)), len(set(grp))))
+folds = list(GroupKFold(5).split(X, y, grp)); oof = np.zeros(len(y)); oof_hidden = np.zeros(len(y)); oof_form = np.zeros(len(y))
 oof_soon = {k: np.zeros(len(y)) for k in SOON}; oof_days = np.zeros(len(y)); oof_days_risk = np.zeros(len(y))
 for tr, va in folds:
     S_tr = oof_scores(tr, 4); m = fit_level2(X[tr], S_tr, y[tr]); Sva = level1(tr, va)
@@ -101,17 +134,8 @@ res = {}
 for name, p in [('form only (version 1)', oof_form), ('form + text, photo hidden', oof_hidden), ('form + text + cover photo', oof)]:
     wa, lift, _, _ = within(p); res[name] = dict(auc=float(roc_auc_score(y, p)), brier=float(brier_score_loss(y, p)), within_auc=float(wa), reach20=float(lift))
     print('%-28s AUC %.4f  Brier %.4f  within-shelter AUC %.4f  reach with 20%% budget %.2fx' % (name, res[name]['auc'], res[name]['brier'], wa, lift))
-# ---- the same model without the one input that describes the rescuer (how many listings it has posted). The count is taken over
-# the whole table, so for an early listing it includes animals posted later; the gap below is everything that input is worth.
-keep = [c != 'rescuer_listings' for c in FORM]; Xn = X[:, keep]; oof_nr = np.zeros(len(y))
-Pn = {**P, 'monotone_constraints': [MONO.get(c, 0) for c in COLS if c != 'rescuer_listings']}
-for tr, va in folds:
-    S = oof_scores(tr, 4); m = lgb.LGBMClassifier(**Pn).fit(np.r_[np.c_[Xn[tr], S], np.c_[Xn[tr], hide(S)]], np.r_[y[tr], y[tr]])
-    oof_nr[va] = m.predict_proba(np.c_[Xn[va], level1(tr, va)])[:, 1]
-wa, lift, _, _ = within(oof_nr); no_rescuer = dict(auc=float(roc_auc_score(y, oof_nr)), within_auc=float(wa), reach20=float(lift))
-print('%-28s AUC %.4f  within-shelter AUC %.4f  reach with 20%% budget %.2fx' % ('without the rescuer count', no_rescuer['auc'], wa, lift))
 if os.environ.get('OOF_OUT'):   # only the held-out scores, to compare two photo networks listing by listing
-    np.save(os.environ['OOF_OUT'], np.c_[oof, oof_nr]); sys.exit()
+    np.save(os.environ['OOF_OUT'], np.c_[oof, oof]); sys.exit()   # two equal columns: train/levers.py reads the second, the others the first
 
 # ---- where RM 1,000 of boosts lands: inside every shelter with 10+ listings, one animal in five gets a boost, picked by five rules
 def landed(score):
@@ -208,7 +232,7 @@ for k, (c, v) in {'vaccinate': ('vacc_yes', 1), 'deworm': ('deworm_yes', 1), 'st
 
 # The typical listing of each species (median of counts, most common value of codes). The app compares a listing with it
 # to show which parts of the listing move the estimate.
-COUNTS = ['Age', 'Quantity', 'Fee', 'photos', 'videos', 'desc_words', 'rescuer_listings']
+COUNTS = ['Age', 'Quantity', 'Fee', 'photos', 'videos', 'desc_words']
 F = pd.DataFrame(np.c_[X, S_all], columns=COLS); typical = {}
 for sp in (1, 2):
     Fs = F[F.Type == sp]; t = {c: float(Fs[c].median() if c in COUNTS else Fs[c].mode().iloc[0]) for c in FORM}
@@ -220,7 +244,8 @@ json.dump({'cols': COLS, 'kw': KW, 'levers': levers, 'typical': typical, 'auc': 
            # photo score of the best tenth of real covers, out of fold: what "a better cover" means on a sponsor card
            'photo_good': float(np.quantile(S_all[ok, 0], 0.1)),
            'calibration': {k: [round(float(v), 3) for v in cal[k]] for k in ('pred', 'obs')}, 'results': res,
-           'subgroups': subgroups, 'thirds': thirds, 'duplicates': duplicates, 'no_rescuer': no_rescuer, 'curve': curve}, open(f'{OUT}/model_meta.json', 'w'), indent=1)
+           'subgroups': subgroups, 'thirds': thirds, 'duplicates': duplicates, 'curve': curve,
+           'evaluation': {'folds': 'GroupKFold(5) on linked rescuer groups', 'seed': SEED, 'rescuer_inputs': 'none', 'form_inputs': len(FORM)}}, open(f'{OUT}/model_meta.json', 'w'), indent=1)
 json.dump(impact, open(f'{OUT}/impact.json', 'w'))
 
 # Fixture for the browser test: made-up texts (no competition data) with the score the Python model gives them

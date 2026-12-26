@@ -54,14 +54,21 @@ async def run(browser, width, height, mobile):
 
     # Overview: numbers are filled from the model files.
     # Expected values are worked out here from the same files, so a retrained model does not need a new test.
-    meta, impact, head = [await page.evaluate("f => fetch('model/' + f).then(r => r.json())", f) for f in ('model_meta.json', 'impact.json', 'headline.json')]
+    meta, impact, head, funnel = [await page.evaluate("f => fetch('model/' + f).then(r => r.json())", f) for f in ('model_meta.json', 'impact.json', 'headline.json', 'funnel.json')]
+    low, expected, high = (round(v) for v in funnel['net_to_shelters_rm'])
+
+    def to_shelters(gift, rail=None):
+        """What the funds calculator must show per 1,000 users in the expected case of funnel.json: the gifts less the fee of the rail (None: a partner pays it)."""
+        donors = 1000 * funnel['conversion_pct'][1] / 100
+        fee = funnel['rails'][rail]['flat_rm'] * donors + funnel['rails'][rail]['pct'] / 100 * donors * gift if rail else 0
+        return 'RM %s' % f'{int(donors * gift - fee + 0.5):,}'
     reach, frac = impact['within']['20']
-    # The Overview and the calculator lead with the cross-validated figures of headline.json; impact.json is the first published run.
+    # The Overview and the calculator lead with the cross-validated figures of headline.json; impact.json holds the same shipped model.
     cv, locked = head['cross_validated'], head['locked']
     kpi = await text('#home-kpi')
     check(f'{label}: overview shows AUC, reach, funds and cost', all(s in kpi for s in ['(AUC %.2f)' % cv['auc']['value'], '%.2f on rescuers it never saw' % locked['auc']['value'], '%.2f×' % cv['reach20_x']['value'],
-                                                                                    '%.2f× on rescuers it never saw' % locked['reach20_x']['value'], 'RM 485', 'RM 0'])
-          and '%.2f×' % impact['within_shelter_lift_20'] not in kpi, kpi)
+                                                                                    '%.2f× on rescuers it never saw' % locked['reach20_x']['value'], f'RM {expected}', f'RM {low} to {high} in the low and high case', 'RM 0'])
+          and abs(impact['within_shelter_lift_20'] - cv['reach20_x']['value']) < 1e-9, kpi)
     check(f'{label}: overview introduces the top animal and lists 3 more', await page.locator('#home-top .row').count() == 3 and 'Meet ' in await text('#home-meet'))
     check(f'{label}: every pet has a drawn portrait', await page.locator('#home-top svg.portrait').count() == 3)
 
@@ -164,7 +171,8 @@ async def run(browser, width, height, mobile):
             return out
         await page.click('#second [data-second="1"]')
         other = await page.inner_text('#second h3')
-        await page.click('#second [data-second="2"]')   # a cat: the fixtures are cat photos, and photos of the wrong species are refused
+        cats = await page.eval_on_selector_all('#second [data-second]', "buttons => buttons.filter(b => b.textContent.includes('· cat')).map(b => b.dataset.second)")
+        await page.click(f'#second [data-second="{cats[0]}"]')   # a cat: the fixtures are cat photos, and photos of the wrong species are refused
         check(f'{label}: Second Look is on a cat for the cat photos', '· cat' in await page.inner_text('#second [data-second].on'), await page.inner_text('#second [data-second].on'))
         check(f'{label}: Second Look lets the volunteer pick another animal', other != await page.inner_text('#second h3') and 'Second Look: choose' in other, other)
         pending = "JSON.parse(localStorage.fb_quest || '{}').pending || 0"
@@ -175,7 +183,7 @@ async def run(browser, width, height, mobile):
         out = await hand_in([TAIL, close], 'two different photos are counted and one is named as cover', 'Sent to the shelter')
         check(f'{label}: Second Look names the cover and stays within what was measured', 'Lead with cat_close.jpg' in out and 'not an experiment' in out and measured(out), out[:300])
         await hand_in([OTHER, close], 'the same animal again that day is not counted', 'was already handed in from this device today')
-        await page.click('#second [data-second="3"]')   # the other cat
+        await page.click(f'#second [data-second="{cats[1]}"]')   # the other cat
         await hand_in([TAIL, close], 'the same photos for another animal are not counted', 'almost the same picture as one handed in before')
         after = await page.evaluate(pending)
         check(f'{label}: Second Look adds its paws once, waiting for the shelter', after - before == 40, f'{before} -> {after}')
@@ -304,10 +312,10 @@ async def run(browser, width, height, mobile):
     # Impact and funds calculators.
     await page.click('nav button[data-tab=impact]')
     imp = await text('#imp-out')
-    # defaults: 100 animals, 20% budget, RM 60, 25%, evidence cross-validated (the first published reach rescaled to the cross-validated gain)
+    # defaults: 100 animals, 20% budget, RM 60, 25%, evidence cross-validated (impact.json holds that curve, so the scale is 1)
     long = 100 * impact['within_base_rate']; scaled = reach * cv['reach20_x']['value'] / impact['within_shelter_lift_20']
     per = round(round(100 * frac) * 60 / (long * scaled * 0.25))
-    check(f'{label}: impact shows the measured gain', '%.2f×' % cv['reach20_x']['value'] in imp.split('Three tests')[0] and f'RM {per:,}' in imp
+    check(f'{label}: impact shows the measured gain', '%.2f×' % cv['reach20_x']['value'] in imp.split('Two tests')[0] and f'RM {per:,}' in imp
           and await page.input_value('#imp [name=v]') == 'cv', imp[:200])
     chart = await page.evaluate("({lines: document.querySelectorAll('#imp-chart path.line').length, rows: document.querySelectorAll('#imp-chart table tr').length, label: document.querySelector('#imp-chart svg').getAttribute('aria-label')})")
     old20 = round(100 * impact['within_oldest_first']['20'][0])
@@ -319,13 +327,13 @@ async def run(browser, width, height, mobile):
         tip = await text('#imp-chart .tip')
         check('desktop: hovering the chart reads out every series', 'Animals boosted: 20%' in tip and 'Oldest first' in tip and f'{round(100 * reach)}%' in tip, tip)
     check(f'{label}: impact says what the ranking read', f"{impact['shelters']:,} shelters" in await text('#impact .lede') and '%.2f×' % impact['within_shelter_lift_20_no_photo'] in await text('#impact .lede'))
-    check(f'{label}: funds calculator shows the monthly total', 'RM 504' in await text('#fun-out'))
+    check(f'{label}: funds calculator shows the monthly total', to_shelters(20, 'fpx') == f'RM {expected}' and to_shelters(20, 'fpx') in await text('#fun-out'))
     await page.fill('#fun [name=g]', '40')
-    check(f'{label}: funds calculator reacts to inputs', 'RM 824' in await text('#fun-out'), (await text('#fun-out'))[:80])
+    check(f'{label}: funds calculator reacts to inputs', to_shelters(40, 'fpx') in await text('#fun-out'), (await text('#fun-out'))[:80])
     await page.select_option('#fun [name=r]', 'qr')
-    check(f'{label}: the QR rail loses half a percent of a gift', 'RM 837' in await text('#fun-out') and '0.5%' in await text('#fun-rail'), (await text('#fun-out'))[:80])
+    check(f'{label}: the QR rail loses half a percent of a gift', to_shelters(40, 'qr') in await text('#fun-out') and to_shelters(40, 'qr') != to_shelters(40, 'fpx') and '0.5%' in await text('#fun-rail'), (await text('#fun-out'))[:80])
     await page.select_option('#fun [name=r]', 'covered')
-    check(f'{label}: with a partner paying the fees every ringgit arrives', 'RM 840' in await text('#fun-out') and 'Every ringgit' in await text('#fun-rail'), (await text('#fun-out'))[:80])
+    check(f'{label}: with a partner paying the fees every ringgit arrives', to_shelters(40) in await text('#fun-out') and 'Every ringgit' in await text('#fun-rail'), (await text('#fun-out'))[:80])
 
     # How it works: the model ladder is filled from the results file of the full model.
     await page.click('nav button[data-tab=about]')
@@ -466,11 +474,11 @@ async def regressions(browser, width, height, mobile):
     await page.click('nav button[data-tab=about]')
     await unfold(page, '#headline')
     await unfold(page, '#ladder')
-    check(f'{label}: Overview, Impact and How it works show the same reach', lift in kpi and lift in imp.split('Three tests')[0] and lift in await page.inner_text('#headline tr.here')
-          and lift in await page.inner_text('#ladder-note'), f'{lift} | {kpi} | {imp[:200]}')
-    median = 'RM %d' % round(funnel['net_to_shelters_rm'][1])
-    check(f'{label}: the Overview and the funds calculator say which figure is the simulated median', median in kpi and 'typical month in our simulation' in kpi and 'RM 504' in fun
-          and median in await page.inner_text('#fun-point') and 'median' in await page.inner_text('#fun-point'), fun[:300])
+    check(f'{label}: Overview, Impact and How it works show the same reach', lift in kpi and lift in imp.split('Two tests')[0] and lift in await page.inner_text('#headline tr.here')
+          and lift in await page.inner_text('#ladder tr.here'), f'{lift} | {kpi} | {imp[:200]}')
+    middle = 'RM %d' % round(funnel['net_to_shelters_rm'][1])
+    check(f'{label}: the Overview and the funds calculator say which figure is the expected case', middle in kpi and f"expected case: {funnel['conversion_pct'][1]}% give RM {funnel['mean_gift_rm']:.0f}" in kpi and middle in fun
+          and middle in await page.inner_text('#fun-point') and 'the expected case' in await page.inner_text('#fun-point') and 'median' not in await page.inner_text('#fun-point'), fun[:300])
     rates = ['%d%%' % round(100 * impact[k]) for k in ('within_base_rate', 'base_rate')]
     await page.click('nav button[data-tab=impact]')
     rate = await page.inner_text('#imp-rate')

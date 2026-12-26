@@ -1,0 +1,225 @@
+{
+ "alpha_two_sided": 0.05,
+ "power": 0.8,
+ "arms": 2,
+ "effects_points": [
+  2,
+  5,
+  10
+ ],
+ "listings_in_table": 14993,
+ "rescuers_in_table": 5595,
+ "seed": 0,
+ "populations": {
+  "new_listings": {
+   "who": "every new listing",
+   "outcome": "long stay (not adopted after 100 days)",
+   "direction": "the rate falls by the effect",
+   "follow_up_days": 100,
+   "listings": 14993,
+   "rescuers": 5595,
+   "base_rate_pct": 27.99,
+   "icc_by_rescuer": {
+    "value": 0.487,
+    "ci95": [
+     0.436,
+     0.538
+    ]
+   },
+   "cluster_size": {
+    "mean": 2.68,
+    "seen_by_a_random_listing": 42.9,
+    "largest": 459,
+    "rescuers_with_one_listing_pct": 67.6
+   },
+   "design_effect": {
+    "formula": 21.43,
+    "ci95": [
+     9.02,
+     38.69
+    ],
+    "simulated": 11.93,
+    "simulations": 2000
+   },
+   "effects": {
+    "2": {
+     "from_pct": 27.99,
+     "to_pct": 25.99,
+     "listing_level": {
+      "per_arm": 7733,
+      "total": 15466,
+      "blocked_lower_bound_per_arm": 3965,
+      "listings_needed_as_share_of_this_table": 1.03,
+      "weeks": null
+     },
+     "rescuer_level": {
+      "per_arm": 165680,
+      "total": 331360,
+      "per_arm_simulated_design_effect": 92262,
+      "rescuers_per_arm": 61828,
+      "listings_needed_as_share_of_this_table": 22.1,
+      "weeks": null,
+      "times_the_listing_level_size": 21.43
+     }
+    },
+    "5": {
+     "from_pct": 27.99,
+     "to_pct": 22.99,
+     "listing_level": {
+      "per_arm": 1192,
+      "total": 2384,
+      "blocked_lower_bound_per_arm": 611,
+      "listings_needed_as_share_of_this_table": 0.16,
+      "weeks": null
+     },
+     "rescuer_level": {
+      "per_arm": 25529,
+      "total": 51058,
+      "per_arm_simulated_design_effect": 14217,
+      "rescuers_per_arm": 9527,
+      "listings_needed_as_share_of_this_table": 3.41,
+      "weeks": null,
+      "times_the_listing_level_size": 21.43
+     }
+    },
+    "10": {
+     "from_pct": 27.99,
+     "to_pct": 17.99,
+     "listing_level": {
+      "per_arm": 277,
+      "total": 554,
+      "blocked_lower_bound_per_arm": 142,
+      "listings_needed_as_share_of_this_table": 0.04,
+      "weeks": null
+     },
+     "rescuer_level": {
+      "per_arm": 5930,
+      "total": 11860,
+      "per_arm_simulated_design_effect": 3303,
+      "rescuers_per_arm": 2213,
+      "listings_needed_as_share_of_this_table": 0.79,
+      "weeks": null,
+      "times_the_listing_level_size": 21.43
+     }
+    }
+   }
+  },
+  "waiting_at_day_30": {
+   "who": "listings still open at day 30 (AdoptionSpeed 3 or 4)",
+   "outcome": "adopted by day 90",
+   "direction": "the rate rises by the effect",
+   "follow_up_days": 60,
+   "listings": 7456,
+   "rescuers": 3601,
+   "base_rate_pct": 43.71,
+   "icc_by_rescuer": {
+    "value": 0.426,
+    "ci95": [
+     0.35,
+     0.505
+    ]
+   },
+   "cluster_size": {
+    "mean": 2.07,
+    "seen_by_a_random_listing": 22.3,
+    "largest": 230,
+    "rescuers_with_one_listing_pct": 74.2
+   },
+   "design_effect": {
+    "formula": 10.08,
+    "ci95": [
+     4.31,
+     18.27
+    ],
+    "simulated": 13.93,
+    "simulations": 2000
+   },
+   "effects": {
+    "2": {
+     "from_pct": 43.71,
+     "to_pct": 45.71,
+     "listing_level": {
+      "per_arm": 9701,
+      "total": 19402,
+      "blocked_lower_bound_per_arm": 5564,
+      "listings_needed_as_share_of_this_table": 2.6,
+      "weeks": null
+     },
+     "rescuer_level": {
+      "per_arm": 97800,
+      "total": 195600,
+      "per_arm_simulated_design_effect": 135162,
+      "rescuers_per_arm": 47235,
+      "listings_needed_as_share_of_this_table": 26.23,
+      "weeks": null,
+      "times_the_listing_level_size": 10.08
+     }
+    },
+    "5": {
+     "from_pct": 43.71,
+     "to_pct": 48.71,
+     "listing_level": {
+      "per_arm": 1560,
+      "total": 3120,
+      "blocked_lower_bound_per_arm": 895,
+      "listings_needed_as_share_of_this_table": 0.42,
+      "weeks": null
+     },
+     "rescuer_level": {
+      "per_arm": 15725,
+      "total": 31450,
+      "per_arm_simulated_design_effect": 21732,
+      "rescuers_per_arm": 7595,
+      "listings_needed_as_share_of_this_table": 4.22,
+      "weeks": null,
+      "times_the_listing_level_size": 10.08
+     }
+    },
+    "10": {
+     "from_pct": 43.71,
+     "to_pct": 53.71,
+     "listing_level": {
+      "per_arm": 392,
+      "total": 784,
+      "blocked_lower_bound_per_arm": 225,
+      "listings_needed_as_share_of_this_table": 0.11,
+      "weeks": null
+     },
+     "rescuer_level": {
+      "per_arm": 3943,
+      "total": 7886,
+      "per_arm_simulated_design_effect": 5449,
+      "rescuers_per_arm": 1904,
+      "listings_needed_as_share_of_this_table": 1.06,
+      "weeks": null,
+      "times_the_listing_level_size": 10.08
+     }
+    }
+   }
+  }
+ },
+ "cover_test_check": {
+  "from_pct": 28.0,
+  "to_pct": 26.3,
+  "listing_level_per_arm": 10743,
+  "rescuer_level_per_arm": [
+   128154,
+   230205
+  ],
+  "note": "ANALYSIS.md quotes about 11,000 listings per half for a 1.7-point fall of the long-stay rate. That holds only when listings are randomised; with a random half of RESCUERS the size is multiplied by the design effect (the two figures: simulated and formula)."
+ },
+ "weeks": {
+  "value": null,
+  "why": "The table has no listing date, no adoption date and no statement of the period it covers, so listings per week cannot be derived. listings_needed_as_share_of_this_table says how many tables of this size (for that population) the test needs; weeks = total / (the platform's eligible listings per week) + follow_up_days / 7."
+ },
+ "note": "WHAT IT IS: arithmetic for a two-arm test at 80% power and two-sided 5%, with the base rates, the intraclass correlation by rescuer and the cluster sizes measured on 14,993 PetFinder.my listings. The effects (2, 5, 10 points) are inputs, not findings. Listing-level sizes assume no spill-over between listings of one rescuer; rescuer-level sizes use the design effect for unequal clusters, checked by re-randomising this table. WHAT IT IS NOT: not evidence that a boost works, not a number of weeks (no dates in the data), and the cluster sizes are those of this table: a test window shorter than the period the table covers would see smaller clusters and a smaller design effect, so the rescuer-level figures are an upper guide.",
+ "keys": {
+  "per_arm/total": "listings",
+  "blocked_lower_bound_per_arm": "listing-level size times (1 - ICC): the floor if every rescuer had listings in both arms and the analysis had a term per rescuer",
+  "design_effect.formula": "1 + (m - 1) * ICC, m = sum(size^2)/sum(size)",
+  "per_arm_simulated_design_effect": "listing-level size times the simulated design effect",
+  "design_effect.simulated": "variance ratio of the difference in means, rescuers split at random against listings split at random",
+  "rescuers_per_arm": "rescuer-level listings per arm divided by the mean cluster size",
+  "listings_needed_as_share_of_this_table": "total / listings of that population in the table"
+ }
+}

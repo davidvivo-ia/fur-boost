@@ -1,0 +1,397 @@
+{
+ "listings": 14993,
+ "rescuers": 5595,
+ "long_stayers": 4197,
+ "bootstrap_resamples": 1000,
+ "seed": 0,
+ "classes": {
+  "0": 410,
+  "1": 3090,
+  "2": 4037,
+  "3": 3259,
+  "4": 4197
+ },
+ "still_waiting_at_day_30": {
+  "definition": "AdoptionSpeed 3 or 4",
+  "listings": 7456,
+  "share_of_listings_pct": 49.73,
+  "of_them_long_stayers_pct": 56.29,
+  "of_them_adopted_day_31_to_90_pct": 43.71
+ },
+ "score": {
+  "what": "LightGBM on the form inputs without rescuer_listings, plus a nested text score; out of fold, 5 folds grouped by RescuerID",
+  "inputs": [
+   "Type",
+   "Age",
+   "Breed1",
+   "Breed2",
+   "Gender",
+   "Color1",
+   "Color2",
+   "Color3",
+   "MaturitySize",
+   "FurLength",
+   "Health",
+   "Quantity",
+   "Fee",
+   "State",
+   "vacc_yes",
+   "deworm_yes",
+   "steril_yes",
+   "photos",
+   "videos",
+   "desc_words",
+   "has_name",
+   "pure_breed",
+   "kw_vacc",
+   "kw_train",
+   "kw_play",
+   "kw_gentle",
+   "kw_urgent",
+   "kw_kids",
+   "text_score"
+  ],
+  "auc_all_listings": 0.7501,
+  "auc_among_still_waiting": 0.7091,
+  "auc_among_still_waiting_refit_on_waiting_stock": 0.6938
+ },
+ "budgets": {
+  "10": {
+   "reach_at_listing": {
+    "pct": 23.4,
+    "se": 0.86,
+    "ci95": [
+     21.62,
+     25.01
+    ]
+   },
+   "reach_at_day_30": {
+    "pct": 28.83,
+    "se": 1.07,
+    "ci95": [
+     26.84,
+     31.1
+    ]
+   },
+   "gap": {
+    "pct": 5.43,
+    "se": 0.5,
+    "ci95": [
+     4.54,
+     6.52
+    ]
+   },
+   "precision_at_listing": {
+    "pct": 65.51,
+    "se": 1.95,
+    "ci95": [
+     61.3,
+     68.98
+    ]
+   },
+   "precision_at_day_30": {
+    "pct": 80.72,
+    "se": 1.58,
+    "ci95": [
+     77.15,
+     83.47
+    ]
+   },
+   "boosts_at_listing_on_animals_home_within_30_days": {
+    "pct": 20.15,
+    "se": 1.36,
+    "ci95": [
+     17.74,
+     23.15
+    ]
+   },
+   "random_pick_at_listing": {
+    "pct": 10.0,
+    "se": 0.0,
+    "ci95": [
+     10.0,
+     10.0
+    ]
+   },
+   "random_pick_at_day_30": {
+    "pct": 20.1,
+    "se": 0.3,
+    "ci95": [
+     19.53,
+     20.73
+    ]
+   },
+   "share_of_listings_boosted_at_day_30": {
+    "pct": 10.0,
+    "se": 0.0,
+    "ci95": [
+     10.0,
+     10.0
+    ]
+   }
+  },
+  "20": {
+   "reach_at_listing": {
+    "pct": 41.43,
+    "se": 1.13,
+    "ci95": [
+     39.18,
+     43.51
+    ]
+   },
+   "reach_at_day_30": {
+    "pct": 52.78,
+    "se": 1.41,
+    "ci95": [
+     50.2,
+     55.63
+    ]
+   },
+   "gap": {
+    "pct": 11.34,
+    "se": 0.7,
+    "ci95": [
+     10.13,
+     12.84
+    ]
+   },
+   "precision_at_listing": {
+    "pct": 57.99,
+    "se": 1.87,
+    "ci95": [
+     54.29,
+     61.44
+    ]
+   },
+   "precision_at_day_30": {
+    "pct": 73.86,
+    "se": 1.9,
+    "ci95": [
+     70.11,
+     77.38
+    ]
+   },
+   "boosts_at_listing_on_animals_home_within_30_days": {
+    "pct": 25.31,
+    "se": 1.23,
+    "ci95": [
+     23.19,
+     27.87
+    ]
+   },
+   "random_pick_at_listing": {
+    "pct": 20.0,
+    "se": 0.0,
+    "ci95": [
+     20.0,
+     20.0
+    ]
+   },
+   "random_pick_at_day_30": {
+    "pct": 40.22,
+    "se": 0.61,
+    "ci95": [
+     39.06,
+     41.47
+    ]
+   },
+   "share_of_listings_boosted_at_day_30": {
+    "pct": 20.0,
+    "se": 0.0,
+    "ci95": [
+     20.0,
+     20.0
+    ]
+   }
+  },
+  "30": {
+   "reach_at_listing": {
+    "pct": 55.04,
+    "se": 1.11,
+    "ci95": [
+     52.81,
+     57.14
+    ]
+   },
+   "reach_at_day_30": {
+    "pct": 73.29,
+    "se": 1.52,
+    "ci95": [
+     70.16,
+     76.11
+    ]
+   },
+   "gap": {
+    "pct": 18.25,
+    "se": 1.0,
+    "ci95": [
+     16.14,
+     20.1
+    ]
+   },
+   "precision_at_listing": {
+    "pct": 51.36,
+    "se": 1.96,
+    "ci95": [
+     47.39,
+     55.03
+    ]
+   },
+   "precision_at_day_30": {
+    "pct": 68.39,
+    "se": 2.04,
+    "ci95": [
+     64.05,
+     71.97
+    ]
+   },
+   "boosts_at_listing_on_animals_home_within_30_days": {
+    "pct": 29.86,
+    "se": 1.25,
+    "ci95": [
+     27.4,
+     32.2
+    ]
+   },
+   "random_pick_at_listing": {
+    "pct": 30.0,
+    "se": 0.0,
+    "ci95": [
+     30.0,
+     30.0
+    ]
+   },
+   "random_pick_at_day_30": {
+    "pct": 60.33,
+    "se": 0.91,
+    "ci95": [
+     58.59,
+     62.22
+    ]
+   },
+   "share_of_listings_boosted_at_day_30": {
+    "pct": 30.0,
+    "se": 0.0,
+    "ci95": [
+     30.0,
+     30.0
+    ]
+   }
+  }
+ },
+ "decomposition_at_20": {
+  "gap_with_the_score_pct": 11.34,
+  "gap_with_a_random_pick_pct": 20.22,
+  "score_over_random_at_listing_pct": 21.43,
+  "score_over_random_at_day_30_pct": 12.56,
+  "note": "A random pick among the waiting needs no model: its reach is budget x (long-stay rate among the waiting) / (long-stay rate overall), so that gap is purely the first-month adoptions leaving the pool. It is LARGER than the gap with the score: the whole gain of waiting is mechanical, and the score adds less on top at day 30 than at listing, because part of what it knows (who goes fast) has by then been revealed."
+ },
+ "refit_on_waiting_stock_at_20": {
+  "reach_at_day_30": {
+   "pct": 52.11,
+   "se": 1.56,
+   "ci95": [
+    49.15,
+    55.18
+   ]
+  },
+  "gap": {
+   "pct": 10.67,
+   "se": 0.97,
+   "ci95": [
+    8.83,
+    12.56
+   ]
+  },
+  "precision_at_day_30": {
+   "pct": 72.92,
+   "se": 1.78,
+   "ci95": [
+    69.18,
+    75.92
+   ]
+  }
+ },
+ "inside_shelters_10_plus_at_20": {
+  "shelters": 200,
+  "listings": 5972,
+  "long_stayers": 1045,
+  "share_of_all_long_stayers_pct": 24.9,
+  "boosts_at_listing": 1193,
+  "boosts_at_day_30": 1141,
+  "reach_at_listing": {
+   "pct": 35.89,
+   "se": 2.19,
+   "ci95": [
+    31.94,
+    40.35
+   ]
+  },
+  "reach_at_day_30": {
+   "pct": 44.69,
+   "se": 2.74,
+   "ci95": [
+    39.77,
+    50.81
+   ]
+  },
+  "gap": {
+   "pct": 8.8,
+   "se": 1.23,
+   "ci95": [
+    6.62,
+    11.36
+   ]
+  },
+  "precision_at_listing": {
+   "pct": 31.43,
+   "se": 3.27,
+   "ci95": [
+    25.18,
+    38.03
+   ]
+  },
+  "precision_at_day_30": {
+   "pct": 40.93,
+   "se": 4.08,
+   "ci95": [
+    32.93,
+    48.86
+   ]
+  },
+  "random_pick_at_listing": {
+   "pct": 20.0,
+   "se": 0.1,
+   "ci95": [
+    19.8,
+    20.2
+   ]
+  },
+  "random_pick_at_day_30": {
+   "pct": 34.57,
+   "se": 1.48,
+   "ci95": [
+    32.05,
+    38.01
+   ]
+  }
+ },
+ "cost_of_waiting": {
+  "delay_days": 30,
+  "days_in_care_still_ahead_at_day_30_pct_of_first_100_days": {
+   "midpoint": 55.6,
+   "adopted_on_first_day_of_band": 53.42,
+   "adopted_on_last_day_of_band": 57.18
+  },
+  "long_stayers_days_already_spent_pct": 30.0,
+  "note": "Every boost starts 30 days later. A long-stayer has by then spent 30 of its first 100 days waiting; the share of all days in care (first 100 days, band midpoints, edges as bounds) that still lie ahead of the waiting stock is given. Animals adopted in days 1 to 30 get no boost under this rule; whether a boost at listing would have helped them sooner is not measurable here."
+ },
+ "note": "WHAT IT IS: a count, on 14,993 PetFinder.my listings, of the share of long-stayers (not adopted after 100 days) that the same number of boosts would land on, if spent at listing or at day 30 on animals still waiting (AdoptionSpeed 3 or 4, the only thing day 30 reveals). Same score in both arms, without any rescuer input, out of fold; intervals resample whole rescuers. WHAT IT IS NOT: not an effect of a boost (no boost was ever given in these data), not a statement that later help works as well as earlier help, and not real days (the data hold classes, no dates). Part of the gain is mechanical, see decomposition_at_20: animals adopted in the first month have left the pool. Observational, one platform, one period.",
+ "keys": {
+  "budgets": "per budget (boosts as % of all listings): reach = long-stayers boosted / all long-stayers; precision = long-stayers among the boosted; random_pick = expected reach with no model",
+  "gap": "reach_at_day_30 minus reach_at_listing, paired within each resample",
+  "pct/se/ci95": "point estimate in percent (gap: points), rescuer-bootstrap standard error and 95% percentile interval",
+  "refit_on_waiting_stock_at_20": "day-30 arm ranked by a model fitted only on waiting animals (out of fold); the listing arm is unchanged",
+  "inside_shelters_10_plus_at_20": "each shelter with 10+ listings gets boosts for 20% of its listings (at least one) and ranks inside itself; shelters resampled"
+ }
+}

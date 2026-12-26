@@ -5,7 +5,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Fur Boost: find the pets who will wait longest, and fund the help they need</title>
 <meta name="description" content="A free in-browser tool for PetFinder.my shelters, sponsors and volunteers. It ranks which pets are likely to wait longest and turns that ranking into targeted funding.">
-<meta name="theme-color" content="#c2410c">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#faf6f1"><meta name="theme-color" media="(prefers-color-scheme: dark)" content="#16120f">
 <meta property="og:title" content="Fur Boost">
 <meta property="og:description" content="Find the pets who will wait longest, and fund the help they need.">
 <meta property="og:image" content="https://davidvivo-ia.github.io/fur-boost/media/card.png">
@@ -110,7 +110,6 @@
     <label>State <select name="State"><option value="41326">Selangor</option><option value="41401">Kuala Lumpur</option><option value="41327">Penang</option><option value="41336">Johor</option><option value="41330">Perak</option><option value="41332">Negeri Sembilan</option><option value="41324">Melaka</option><option value="41325">Kedah</option><option value="41335">Pahang</option><option value="41361">Terengganu</option><option value="41345">Sabah</option><option value="41367">Kelantan</option><option value="41342">Sarawak</option><option value="41415">Labuan</option></select></label>
     <label>Photos <input name="photos" type="number" inputmode="numeric" min="0" max="30" value="1"></label>
     <label>Videos <input name="videos" type="number" inputmode="numeric" min="0" max="8" value="0"></label>
-    <label>Listings by this shelter <input name="rescuer_listings" type="number" inputmode="numeric" min="1" value="1"></label>
     <label class="wide">Description <textarea name="desc" rows="4" placeholder="Tell adopters about personality, habits, health..."></textarea></label>
     </fieldset>
   </form>
@@ -178,7 +177,7 @@
   <div class="card split">
     <div id="imp-chart"></div>
     <div><h3>Reached at every budget</h3>
-    <p>The curve behind the calculator, measured on the same held-out data, inside the same shelter. It is the curve of the first published run.</p>
+    <p>The curve behind the calculator, measured on the same held-out data, inside the same shelter. It is the cross-validated curve of the shipped model.</p>
     <p class="note">Boosting the oldest animals first is the rule of thumb a shelter could use without a model. It beats random choice, and the ranking beats it at every budget.</p></div>
   </div>
   <h3 class="section">Where RM 1,000 of boosts lands</h3>
@@ -186,10 +185,10 @@
   <p class="note" id="alloc-note"></p></div>
   <h3 class="section">Funds raised per 1,000 monthly users</h3>
   <form id="fun" class="inputs">
-    <label><span>Visitors who sponsor: <b id="fun-c">1.6%</b></span> <input name="c" type="range" min="0.4" max="4" step="0.2" value="1.6"></label>
+    <label><span>Visitors who sponsor: <b id="fun-c">1.3%</b></span> <input name="c" type="range" min="0.3" max="4" step="0.1" value="1.3"></label>
     <label>Average gift (RM) <input name="g" type="number" min="5" max="200" value="20"></label>
-    <label><span>Users with one verified Paw Quest action: <b id="fun-v">10%</b></span> <input name="v" type="range" min="0" max="30" step="1" value="10"></label>
-    <label>Sponsor match per verified action (RM) <input name="m" type="number" min="0" max="20" value="2"></label>
+    <label><span>Hypothetical sponsor pool: users with one verified Paw Quest action, <b id="fun-v">10%</b></span> <input name="v" type="range" min="0" max="30" step="1" value="10"></label>
+    <label>Hypothetical sponsor pool: match per verified action (RM) <input name="m" type="number" min="0" max="20" value="2"></label>
     <label>Payment fee <select name="r"><option value="fpx">FPX online banking, RM 1 per gift</option><option value="qr">QR payment, 0.5% of the gift</option><option value="covered">A partner brand pays the fees</option></select></label>
   </form>
   <p id="fun-status" class="sr" role="status"></p>
@@ -199,13 +198,13 @@
 
 <section id="about" class="tab" role="tabpanel">
   <h2>How it works</h2>
-  <div id="how-contents" class="contents" role="navigation" aria-label="How it works, contents"><ul><li><a href="#how-data">The basics</a></li><li><a href="#how-calibration">Does 40% mean 40%?</a></li><li><a href="#how-headline">The headline, checked</a></li><li><a href="#how-ladder">What each source adds</a></li><li><a href="#how-within">Do a few shelters carry it?</a></li><li><a href="#how-subgroups">Where it is weaker</a></li><li><a href="#how-checks">Is the score flattering?</a></li><li><a href="#how-audit">Attacks on our number</a></li><li><a href="#how-traffic">Views or the picture?</a></li><li><a href="#how-cover">A different cover</a></li><li><a href="#how-levers">What a boost can buy</a></li><li><a href="#how-outside">Other studies</a></li><li><a href="#how-tried">Tried and not kept</a></li></ul></div>
+  <div id="how-contents" class="contents" role="navigation" aria-label="How it works, contents"><ul><li><a href="#how-data">The basics</a></li><li><a href="#how-calibration">Does 40% mean 40%?</a></li><li><a href="#how-headline">The headline, checked</a></li><li><a href="#how-ladder">What each source adds</a></li><li><a href="#how-within">Do a few shelters carry it?</a></li><li><a href="#how-subgroups">Where it is weaker</a></li><li><a href="#how-checks">Is the score flattering?</a></li><li><a href="#how-audit">Attacks on our number</a></li><li><a href="#how-traffic">Views or the picture?</a></li><li><a href="#how-cover">A different cover</a></li><li><a href="#how-levers">What a boost can buy</a></li><li><a href="#how-timing">When to help, and whom</a></li><li><a href="#how-outside">Other studies</a></li><li><a href="#how-tried">Tried and not kept</a></li></ul></div>
   <div class="grid three">
     <div class="card"><h3 id="how-data"><span data-icon="database"></span>Data</h3><p>PetFinder.my adoption records (14,993 listings), used under the competition's non-commercial terms. No data ships with this site, only the trained models.</p></div>
-    <div class="card"><h3 id="how-model"><span data-icon="model"></span>Model</h3><p>LightGBM with 29 inputs a shelter can type in, plus two scores worked out on your device: one from the words of the description and one from the cover photo. AUC <b id="auc"></b> with a cover photo and <b id="auc-np"></b> without one.</p></div>
+    <div class="card"><h3 id="how-model"><span data-icon="model"></span>Model</h3><p>LightGBM with <span id="form-inputs">28</span> inputs a shelter can type in and nothing about who lists, plus two scores worked out on your device: one from the words of the description and one from the cover photo. AUC <b id="auc"></b> with a cover photo and <b id="auc-np"></b> without one.</p></div>
     <div class="card"><h3 id="how-validation"><span data-icon="check"></span>Validation</h3><p>5-fold cross-validation grouped by rescuer, with accounts that share a cover photo or a copied description kept in one fold. So no shelter is in both train and test, and the two scores are built inside each fold. Words added once the outcome is known, such as "adopted", are never read.</p></div>
     <div class="card"><h3 id="how-browser"><span data-icon="laptop"></span>Runs in your browser</h3><p>The risk model (400 trees, 238 KB) and the description model (2,000 words and word pairs, 53 KB) are scored by plain JavaScript, so the page is usable after about 0.3 MB of compressed downloads (0.8 MB uncompressed). The photo model, a small vision transformer, runs with ONNX Runtime Web. Model and runtime are about 26 MB, fetched only when you add photos and kept in the browser's cache.</p></div>
-    <div class="card"><h3 id="how-private"><span data-icon="lock"></span>Private and free to run</h3><p>Nothing you type or upload is sent anywhere. Saved listings, demo gifts and Paw Quest activity stay in this browser until you press Reset demo; Copy and Share hand text to your clipboard or the app you choose. No account, no cookies, no tracking. No app server: static files only. Hosting cost: RM 0 on GitHub Pages.</p></div>
+    <div class="card"><h3 id="how-private"><span data-icon="lock"></span>Private and free to run</h3><p>Nothing you type or upload is sent anywhere. Saved listings, demo gifts and Paw Quest activity stay in this browser until you press Reset demo; Copy and Share hand text to your clipboard or the app you choose. No account, no cookies, no tracking. No app server: static files only. Hosting costs RM 0 up to about <span id="host-users">33,000</span> monthly users; payments would run at a payment provider, not on this page.</p></div>
     <div class="card"><h3 id="how-suggestions"><span data-icon="search"></span>Suggestions</h3><p>Listings with more photos wait less, but comparing pets from the <i>same</i> shelter the gap almost vanishes (−9.2 pp raw, +0.1 pp within shelter). So Profile Doctor labels its tips as hypotheses, not promises.</p></div>
   </div>
   <h3 class="section" id="how-calibration">Does 40% mean 40%?</h3>
@@ -218,7 +217,9 @@
   <h3 class="section" id="how-headline">The headline number, checked</h3>
   <div class="card"><details class="fold" open><summary>The headline number: table and notes</summary>
   <div class="scroll" tabindex="0" role="region" aria-label="The app model tested two ways and against simpler models, table"><table id="headline" class="cards"></table></div>
-  <p class="note" id="headline-note"></p></details>
+  <p class="note" id="headline-note"></p>
+  <div class="scroll" tabindex="0" role="region" aria-label="What more download would buy, table"><table id="more-download" class="cards"></table></div>
+  <p class="note" id="more-download-note"></p></details>
   <details class="fold" open><summary>Who the ranking reaches: table and notes</summary>
   <div class="scroll" tabindex="0" role="region" aria-label="Share of true long-stayers reached with a 20% budget, by group, table"><table id="fair" class="cards"></table></div>
   <p class="note" id="fair-note"></p></details></div>
@@ -267,6 +268,15 @@
   <p class="note" id="levers-note"></p>
   <div class="scroll" tabindex="0" role="region" aria-label="Checks on the fee result, table"><table id="fee-check"></table></div>
   <p class="note" id="fee-check-note"></p>
+  <p class="back"><a href="#how-contents">Back to contents</a></p></details></div>
+  <h3 class="section" id="how-timing">When to help, and whom the list misses</h3>
+  <div class="card"><details class="fold" open><summary>When to help, and whom the list misses: tables and notes</summary>
+  <div class="scroll" tabindex="0" role="region" aria-label="The same number of boosts at listing and at day 30, table"><table id="timing" class="cards"></table></div>
+  <p class="note" id="timing-note"></p>
+  <div class="scroll" tabindex="0" role="region" aria-label="Accounts with a single listing against accounts with more, table"><table id="onetime" class="cards"></table></div>
+  <p class="note" id="onetime-note"></p>
+  <div class="scroll" tabindex="0" role="region" aria-label="Listings a test would need, table"><table id="pilot" class="cards"></table></div>
+  <p class="note" id="pilot-note"></p>
   <p class="back"><a href="#how-contents">Back to contents</a></p></details></div>
   <h3 class="section" id="how-outside">What other studies found, checked here</h3>
   <div class="card"><details class="fold" open><summary>Other studies: table and notes</summary>

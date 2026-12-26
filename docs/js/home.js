@@ -5,18 +5,20 @@ import {resetControl} from './reset.js';
 
 let headline;
 /**
- * model/headline.json, the stricter evaluation, fetched once for the Overview tiles and the Impact calculator.
- * Resolves to null when the file cannot be read: both then fall back to the first published run and say so.
+ * model/headline.json, the evaluation with intervals and the test on rescuers set aside, fetched once for the Overview
+ * tiles and the Impact calculator. Resolves to null when the file cannot be read: the tiles then show the cross-validated
+ * figures of model_meta.json and impact.json alone and say that the second test could not be loaded.
  */
 export const loadHeadline = () => headline ??= fetch('model/headline.json')
   .then(response => response.ok ? response.json() : null).catch(() => null);
 
 /**
- * The two model tiles lead with the cross-validated figures of headline.json (linked accounts kept together) and give the
- * figure on the locked rescuers in the small line. meta and impact hold the first published run, used only as a labelled fallback.
+ * The two model tiles lead with the cross-validated figures of the shipped model (linked accounts kept together) and give
+ * the figure on the rescuers set aside in the small line. model_meta.json and impact.json hold the same cross-validated
+ * figures (train/app_model_v2.py and train/headline.py use the same folds and seed), so the fallback shows the same numbers.
  */
 export function renderHomeNumbers({meta}, impact, funnel) {
-  const [low, median, high] = funnel.net_to_shelters_rm;
+  const [low, expected, high] = funnel.net_to_shelters_rm;   // gifts only, by FPX: the low, expected and high case
   $('#k-base').textContent = `${Math.round(impact.base_rate * 100)}%`;
   loadHeadline().then(h => {
     const cv = h?.cross_validated, lock = h?.locked;
@@ -25,11 +27,11 @@ export function renderHomeNumbers({meta}, impact, funnel) {
     $('#home-kpi').innerHTML =
       stat(`${timesIn100} in 100`, `The model ranks a true long-stayer above another animal ${timesIn100} times in 100`,
         cv ? `50 is a coin toss. Cross-checked with linked accounts kept together (AUC ${aucValue.toFixed(2)}). ${lock.auc.value.toFixed(2)} on rescuers it never saw`
-          : `50 is a coin toss. First published run, validated by rescuer (AUC ${aucValue.toFixed(2)})`) +
+          : `50 is a coin toss. Cross-checked with linked accounts kept together (AUC ${aucValue.toFixed(2)}). The test on rescuers set aside could not be loaded`) +
       stat(`${reach.toFixed(2)}×`, 'more long-stayers reached',
-        cv ? `same budget, inside the same shelter. ${lock.reach20_x.value.toFixed(2)}× on rescuers it never saw` : 'same budget, inside the same shelter (first published run)') +
-      stat(`RM ${fmt(median)}`, 'to shelters per 1,000 monthly users', `typical month in our simulation, range RM ${fmt(low)} to ${fmt(high)}`) +
-      stat('RM 0', 'hosting and AI running cost', 'everything runs in the browser');
+        cv ? `same budget, inside the same shelter. ${lock.reach20_x.value.toFixed(2)}× on rescuers it never saw` : 'same budget, inside the same shelter (cross-checked; the test on rescuers set aside could not be loaded)') +
+      stat(`RM ${fmt(expected)}`, 'to shelters per 1,000 monthly users', `expected case: ${funnel.conversion_pct[1]}% give RM ${fmt(funnel.mean_gift_rm)}; RM ${fmt(low)} to ${fmt(high)} in the low and high case`) +
+      stat('RM 0', 'hosting and AI running cost', `everything runs in the browser, up to about ${fmt(funnel.hosting.ceiling_users_rounded)} monthly users`);
   });
 }
 

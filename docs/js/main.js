@@ -18,9 +18,9 @@ const getJson = async name => {
   return response.json();
 };
 
-// Files behind the evidence: "How it works" reads them, and Profile Doctor the last two for the stamp on each edit.
+// Files behind the evidence: "How it works" reads them, and Profile Doctor levers and cover_slot for the stamp on each edit.
 // When one fails, its table or stamp says so and the rest of the app still starts.
-const OPTIONAL = ['headline', 'ladder', 'leakage', 'audit', 'twins', 'tried', 'traffic', 'outside', 'within', 'cover_check', 'levers', 'cover_slot'];
+const OPTIONAL = ['headline', 'ladder', 'leakage', 'audit', 'twins', 'tried', 'traffic', 'outside', 'within', 'cover_check', 'levers', 'cover_slot', 'timing', 'onetime', 'pilot'];
 const getOptional = name => getJson(name).catch(error => {
   console.warn(error);
   return null;

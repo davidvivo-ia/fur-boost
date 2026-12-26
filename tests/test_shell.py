@@ -76,6 +76,9 @@ def rows_of(page, table):
 
 with urllib.request.urlopen(URL + 'model/headline.json') as response:
     head = json.load(response)
+with urllib.request.urlopen(URL + 'model/model_meta.json') as response:
+    meta = json.load(response)
+FORM_INPUTS = len(meta['cols']) - 2   # the model's columns, less the description score and the photo score
 with urllib.request.urlopen(URL) as response:
     html = response.read().decode()
 
@@ -107,7 +110,7 @@ with sync_playwright() as p:
           rows[-1][0] == 'On the rescuers set aside' and 'Clear of zero: AUC' in rows[-1][5] and 'Interval includes zero' in rows[-1][5], rows[-1])
     names = ' | '.join(row[0] for row in rows[5:5 + len(expected)])
     check('headline: base rate, age alone, rescuer count alone, logistic regression and LightGBM on the form are all there',
-          all(word in names for word in ('Base rate', 'Age alone', 'Rescuer listing count alone', 'Logistic regression', 'LightGBM on the 29 form inputs')), names)
+          all(word in names for word in ('Base rate', 'Age alone', 'Rescuer listing count alone', 'Logistic regression', f'LightGBM on the {FORM_INPUTS} form inputs')) and FORM_INPUTS == meta['evaluation']['form_inputs'], names)
     check('headline: sits in its own section before the ladder',
           page.evaluate("document.querySelector('#headline').compareDocumentPosition(document.querySelector('#ladder')) & Node.DOCUMENT_POSITION_FOLLOWING") != 0
           and page.is_visible('#how-headline') and page.locator('#how-contents a[href="#how-headline"]').count() == 1)
@@ -118,14 +121,14 @@ with sync_playwright() as p:
     check('note: says why the same-shelter figure is uncertain',
           f"uncertain because only {lock['shelters_10plus']} shelters of 10+ listings" in note and lock['shelters_10plus'] == 37, note)
     check('note: a plain logistic regression gets most of the way, with the gap and its interval',
-          f"A plain logistic regression on the 29 form inputs gets most of the way: AUC {auc(logistic['auc'])}, so the app model adds {between(logistic['app_minus_this_auc'], auc)}" in note, note)
+          f"A plain logistic regression on the {FORM_INPUTS} form inputs gets most of the way: AUC {auc(logistic['auc'])}, so the app model adds {between(logistic['app_minus_this_auc'], auc)}" in note, note)
     first = head['published_check']['model_meta_json']
     old, hidden = head['cv_rescuer_folds_as_first_published'], next(b for b in head['baselines'] if 'photo hidden' in b['model'])
     check('note: the first published figures are named as such, with why they were replaced, and the lock is a check, not a pre-registration',
           f"The first published run gave AUC {auc(first['auc'])}, same-shelter AUC {auc(first['same_shelter_auc'])} and a reach of {times(first['reach20_x'])}. Its folds were grouped by rescuer only, "
           f"so {count(old['listings_in_linked_groups_that_straddle_folds'])} listings sat in {old['linked_groups_that_straddle_folds']} groups of linked accounts that fell on both sides of a fold, and it set no seed." in note
           and auc(first['auc']) == '0.784' and 'not a pre-registration' in note
-          and page.text_content('#auc') == auc(cv['auc']['value']) == '0.779' and page.text_content('#auc-np') == auc(hidden['auc']), note)
+          and page.text_content('#auc') == auc(cv['auc']['value']) == auc(meta['auc']) != auc(first['auc']) and page.text_content('#auc-np') == auc(hidden['auc']), note)
 
     # The fairness table and its note.
     rows, note, fair = rows_of(page, 'fair'), page.text_content('#fair-note'), head['fairness']
@@ -351,7 +354,7 @@ with sync_playwright() as p:
             digest.update(response.read())
     version = re.search(r"const VERSION = '([0-9a-f]{12})';", worker)
     check(f"service worker: VERSION is the hash of every file it keeps, so a deploy that changes one installs a new worker (set VERSION = '{digest.hexdigest()[:12]}' in docs/sw.js)",
-          version and version.group(1) == digest.hexdigest()[:12] and len(shell) == 50 and shell[0] == './' and runtime == ['vendor/ort.min.js', 'vendor/ort-wasm-simd-threaded.mjs'], version and version.group(1))
+          version and version.group(1) == digest.hexdigest()[:12] and len(shell) == 53 and shell[0] == './' and runtime == ['vendor/ort.min.js', 'vendor/ort-wasm-simd-threaded.mjs'], version and version.group(1))
     check('service worker: every address in it and its registration are relative, so the site works under a path such as /fur-boost/',
           not any(path.startswith(('/', 'http')) for path in shell + runtime) and not re.search(r"""['"`](/\w|https?:)""", worker)
           and "register('sw.js')" in urllib.request.urlopen(URL + 'js/main.js').read().decode())
@@ -450,8 +453,9 @@ with sync_playwright() as p:
           'could not be loaded' in page.text_content('#headline-note') and page.locator('#headline tr').count() == 0 and page.locator('#fair tr').count() == 0)
     check('headline.json missing: the app starts and every other part fills',
           page.is_hidden('#load-error') and page.locator('.screen-error').count() == 0 and not page.errors and page.locator('#ladder tr').count() == 5
-          and page.locator('#levers tr').count() > 1 and page.locator('#home-kpi .stat').count() == 4 and page.text_content('#auc') == '0.784 (first published run)'
-          and page.text_content('#home-kpi').lower().count('first published run') == 2, page.errors)
+          and page.locator('#levers tr').count() > 1 and page.locator('#home-kpi .stat').count() == 4 and page.text_content('#auc') == auc(meta['auc'])
+          and page.text_content('#home-kpi').count('the test on rescuers set aside could not be loaded') + page.text_content('#home-kpi').count('The test on rescuers set aside could not be loaded') == 2
+          and 'first published' not in page.text_content('#home-kpi'), page.errors)
     page.context.close()
     browser.close()
 

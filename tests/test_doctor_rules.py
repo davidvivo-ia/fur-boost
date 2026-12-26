@@ -10,7 +10,7 @@ from common import finish, launch
 
 URL = sys.argv[1] if len(sys.argv) > 1 else 'http://localhost:8765/'
 OWN_FILES = ('doctor.js', 'shelter.js', 'home.js', 'dom.js')
-ESSENTIALS = ['Type', 'name', 'Age', 'photos', 'Fee', 'rescuer_listings', 'vacc_yes', 'deworm_yes', 'steril_yes', 'desc']
+ESSENTIALS = ['Type', 'name', 'Age', 'photos', 'Fee', 'vacc_yes', 'deworm_yes', 'steril_yes', 'desc']
 OUTCOMES = ['waiting', 'adopted', 'returned', 'transferred', 'died']
 CSV_WORDS = ['still waiting', 'adopted', 'returned after adoption', 'transferred', 'died']
 TYPED = 'Calm and gentle dog who loves long walks and naps a lot.'   # 57 keystrokes with the final Tab
@@ -62,14 +62,14 @@ def phone(browser, problems):
 
     # The essentials: the four fields that were hidden defaults are on first view, the rest stays folded.
     shown = page.evaluate("[...document.querySelector('#pf').elements].filter(f => f.name && f.checkVisibility()).map(f => f.name)")
-    check('first view shows the essentials, with listings and the three care boxes', shown == ESSENTIALS, str(shown))
+    check('first view shows the essentials, with the three care boxes', shown == ESSENTIALS, str(shown))
     folded = page.evaluate("[...document.querySelectorAll('#more-details [name]')].map(f => f.name)")
     check('the other fields stay in a closed "More details"', not page.evaluate("document.querySelector('#more-details').open")
           and sorted(folded) == sorted(['Breed1', 'Gender', 'Color1', 'MaturitySize', 'FurLength', 'Health', 'Quantity', 'State', 'videos']), str(folded))
-    hint = page.inner_text('#listings-hint')
-    check('the listings field is explained in one plain line tied to the field', page.is_visible('#listings-hint') and hint.count('.') <= 2 and hint == 'Count every pet you have ever listed there, adopted or not. A first listing is 1.'
-          and page.inner_text('label:has([name=rescuer_listings])').strip() == 'How many pets you have listed on the site, counting this one'
-          and page.get_attribute('[name=rescuer_listings]', 'aria-describedby') == 'listings-hint', hint)
+    words = page.evaluate("document.querySelector('#doctor').textContent")
+    check('the form no longer asks how many pets the rescuer has listed: the model reads nothing about who lists',
+          page.locator('[name=rescuer_listings]').count() == 0 and page.locator('#listings-hint').count() == 0 and 'listed on the site' not in words and 'Listings by this shelter' not in words
+          and 'rescuer_listings' not in page.evaluate('furBoost.readForm()') and 'rescuer_listings' not in page.evaluate('furBoost.model.meta.cols'))
     check('the form has an accessible name', page.get_attribute('#pf', 'aria-label') == 'Listing to check')
     colours = page.evaluate("[...document.querySelectorAll('[name=Color1] option')].map(o => +o.value)")
     check('the colour list offers every colour code of the model (1 to 7) and no other', colours == list(range(1, 8)), str(colours))
@@ -181,7 +181,8 @@ def phone(browser, problems):
     tiles = page.evaluate("[...document.querySelectorAll('#home-kpi .stat')].map(s => ({label: s.querySelector('span').textContent, small: s.querySelector('small')?.textContent || ''}))")
     check('the first tile says how often the ranking is right, from the model file, with AUC kept small',
           f'ranks a true long-stayer above another animal {round(auc * 100)} times in 100' in tiles[0]['label'] and 'AUC' not in tiles[0]['label'] and f'(AUC {auc:.2f})' in tiles[0]['small'], str(tiles[0]))
-    check('the funds tile says "typical month in our simulation"', 'typical month in our simulation' in tiles[2]['small'] and 'median' not in page.inner_text('#home-kpi'), str(tiles[2]))
+    check('the funds tile says it is the expected case, with the low and high case', tiles[2]['small'].startswith('expected case: ') and 'in the low and high case' in tiles[2]['small']
+          and 'median' not in page.inner_text('#home-kpi') and 'simulation' not in page.inner_text('#home-kpi'), str(tiles[2]))
     hostile = {'name': '<img src=x onerror="window.pwned = 1"><i>Mia</i>', 'Type': 2, 'Age': 14, 'Color1': 1, 'risk': 0.5}
     page.evaluate("pet => import('./js/home.js').then(m => m.renderHomePreview([pet, pet], () => 100))", hostile)
     page.wait_for_timeout(200)
@@ -215,10 +216,24 @@ def planted_list(browser, problems):
     names, shown = page.locator('#sl-out [data-edit]').all_inner_texts(), page.inner_text('#sl-out')
     check('planted: animals whose age, count, fee or photos are outside what the form takes are left out of the list', sorted(names) == sorted(['=1+1', '小白 Ñandú', 'Akan'])
           and not re.search(r'e\+\d|Infinity|NaN|Invalid|-1', shown), shown[:300])
+    # These entries were saved while the form still asked for the rescuer's listing count (rescuer_listings: 3). They are read without it.
+    old = stored(page)[0]
+    risk_now = page.evaluate("l => furBoost.model.risk(l)", old)
+    check('old saved entry: a listing that still carries the retired listing count is kept, ranked and scored as if the count were not there',
+          old['rescuer_listings'] == 3 and abs(risk_now - page.evaluate("l => furBoost.model.risk(l)", {k: v for k, v in old.items() if k != 'rescuer_listings'})) < 1e-12
+          and abs(risk_now - page.evaluate("l => furBoost.model.risk(l)", dict(old, rescuer_listings=400))) < 1e-12)
     check('planted: a saved date that is no date, or lies in the future, is not shown; a real one is', page.locator('#sl-out .saved-on').all_inner_texts() == ['Saved 23 Dec 2025'], shown[:300])
     file, raw = csv_of(page), page.get_attribute('#sl-csv', 'href')
     check('planted: the CSV starts with a byte-order mark, keeps names outside ASCII and still guards a formula', raw.startswith('data:text/csv;charset=utf-8,%EF%BB%BFrank%2Cname')
           and file.startswith('data:text/csv;charset=utf-8,\ufeffrank,name,') and '"小白 Ñandú"' in file and '"\'=1+1"' in file and file.count('"2025-12-23"') == 1 and 'Invalid' not in file, file[:300])
+    # Reopening an old entry and saving it again updates it in place: one entry, and the retired field is gone from it.
+    before = len(names)   # the animals the list shows; the planted ones it left out are dropped from the store at the next save
+    page.locator('#sl-out [data-edit]').first.click()
+    page.wait_for_selector('#save-listing')
+    page.click('#save-listing')
+    after = stored(page)
+    check('old saved entry: reopened and saved again it is still one entry, now without the retired field, and the CSV still lists every animal',
+          len(after) == before and sum('rescuer_listings' not in l for l in after) == 1 and csv_of(page).count('\n') == before, f'{before} -> {len(after)}')
     page.context.close()
 
 

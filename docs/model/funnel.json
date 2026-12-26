@@ -1,122 +1,617 @@
 {
+ "generated_by": "train/funnel.py",
+ "seed": 11,
+ "months_simulated": 20000,
  "users": 1000,
+ "sources_read": "24 Dec 2026",
+ "note": "Nothing here is measured on Fur Boost. The headline is gifts only, by FPX: low, expected and high case. Lists of three are always [low, expected, high].",
+ "mean_gift_rm": 20.0,
+ "gift_buttons_rm": [
+  10,
+  20,
+  50
+ ],
+ "gift_mix": [
+  0.45,
+  0.4,
+  0.15
+ ],
  "conversion_pct": [
-  0.6673967402702123,
-  1.5053058210449537,
-  2.8385771121883847
+  0.3,
+  1.3,
+  1.6
+ ],
+ "cases": [
+  {
+   "name": "Low",
+   "share_pct": 0.3,
+   "kind": "assumption",
+   "source": "Our own low case: no pilot has measured giving on a pet-listing site",
+   "url": null,
+   "read": null,
+   "donors": 3.0,
+   "gifts_rm": 60.0,
+   "fees_rm": 3.0,
+   "net_to_shelters_rm": 57.0,
+   "share_reaching_shelters_pct": 95.0,
+   "boosts_funded": 0.95,
+   "simulated_month_rm": {
+    "mean": 56.86,
+    "p5": 9.0,
+    "p50": 49.0,
+    "p95": 134.0
+   }
+  },
+  {
+   "name": "Expected",
+   "share_pct": 1.3,
+   "kind": "source",
+   "source": "M+R Benchmarks 2026, share of website visitors who donate, Wildlife/Animal Welfare",
+   "url": "https://mrbenchmarks.com/website-performance/",
+   "read": "24 Dec 2026",
+   "donors": 13.0,
+   "gifts_rm": 260.0,
+   "fees_rm": 13.0,
+   "net_to_shelters_rm": 247.0,
+   "share_reaching_shelters_pct": 95.0,
+   "boosts_funded": 4.12,
+   "simulated_month_rm": {
+    "mean": 247.44,
+    "p5": 122.0,
+    "p50": 240.0,
+    "p95": 394.0
+   }
+  },
+  {
+   "name": "High",
+   "share_pct": 1.6,
+   "kind": "source",
+   "source": "M+R Benchmarks 2026, share of website visitors who donate, all sectors",
+   "url": "https://mrbenchmarks.com/website-performance/",
+   "read": "24 Dec 2026",
+   "donors": 16.0,
+   "gifts_rm": 320.0,
+   "fees_rm": 16.0,
+   "net_to_shelters_rm": 304.0,
+   "share_reaching_shelters_pct": 95.0,
+   "boosts_funded": 5.07,
+   "simulated_month_rm": {
+    "mean": 304.44,
+    "p5": 161.0,
+    "p50": 297.0,
+    "p95": 468.0
+   }
+  }
  ],
  "donors": [
-  5.0,
-  15.0,
-  30.0
+  3.0,
+  13.0,
+  16.0
  ],
  "gifts_rm": [
-  90.0,
-  300.0,
-  630.0
+  60.0,
+  260.0,
+  320.0
  ],
  "fees_rm": [
-  5.0,
-  15.0,
-  30.0
- ],
- "match_rm": [
-  108.0,
-  200.0,
-  298.0
+  3.0,
+  13.0,
+  16.0
  ],
  "net_to_shelters_rm": [
-  261.0,
-  485.0,
-  809.0
+  57.0,
+  247.0,
+  304.0
  ],
  "fee_share_pct": [
-  3.75,
   5.0,
-  7.112698412698389
+  5.0,
+  5.0
+ ],
+ "share_reaching_shelters_pct": [
+  95.0,
+  95.0,
+  95.0
  ],
  "boosts_funded": [
-  4.35,
-  8.083333333333334,
-  13.483333333333333
+  0.95,
+  4.12,
+  5.07
  ],
- "lift_vs_random_at_20pct": 1.9257021621339796,
- "running_cost_rm": 0,
  "rails": {
   "fpx": {
+   "label": "FPX online banking, RM 1 per gift",
+   "flat_rm": 1.0,
+   "pct": 0.0,
+   "pay_now": true,
+   "charge_later": false,
+   "kind": "source",
+   "source": "toyyibPay pricing: RM 1.00 per transaction (B2C)",
+   "url": "https://www.toyyibpay.com/pricing-plans/",
+   "read": "24 Dec 2026",
    "fees_rm": [
-    5.0,
-    15.0,
-    30.0
+    3.0,
+    13.0,
+    16.0
    ],
    "net_to_shelters_rm": [
-    261.0,
-    485.0,
-    809.0
+    57.0,
+    247.0,
+    304.0
    ],
    "fee_share_pct": [
-    3.75,
     5.0,
-    7.112698412698389
+    5.0,
+    5.0
+   ],
+   "share_reaching_shelters_pct": [
+    95.0,
+    95.0,
+    95.0
    ]
   },
   "qr": {
+   "label": "DuitNow QR / Touch 'n Go, 0.5% of the gift",
+   "flat_rm": 0.0,
+   "pct": 0.5,
+   "pay_now": true,
+   "charge_later": false,
+   "kind": "source",
+   "source": "Touch 'n Go eWallet merchant rate for QR payments from 1 Jan 2027: 0.5%, rebated in full for a merchant taking RM 4,000 or less a month",
+   "url": "https://www.lowyat.net/2026/411374/tng-ewallet-mdr-qr-payments-jan-2027/",
+   "read": "24 Dec 2026",
+   "rebate_under_rm_per_month": 4000,
+   "also": "toyyibPay lists DuitNow QR through its gateway at 1.00% or RM 1.00 (https://www.toyyibpay.com/pricing-plans/): dearer than the direct rate used here",
    "fees_rm": [
-    0.45,
-    1.5,
-    3.15
+    0.3,
+    1.3,
+    1.6
    ],
    "net_to_shelters_rm": [
-    267.2475,
-    498.775,
-    834.8049999999998
+    59.7,
+    258.7,
+    318.4
    ],
    "fee_share_pct": [
     0.5,
     0.5,
-    0.5000000000000001
+    0.5
+   ],
+   "share_reaching_shelters_pct": [
+    99.5,
+    99.5,
+    99.5
+   ],
+   "net_with_rebate_rm": [
+    60.0,
+    260.0,
+    320.0
+   ],
+   "share_reaching_shelters_with_rebate_pct": [
+    100.0,
+    100.0,
+    100.0
    ]
   },
   "covered": {
+   "label": "A partner brand pays the fees",
+   "flat_rm": 0.0,
+   "pct": 0.0,
+   "pay_now": true,
+   "charge_later": false,
+   "kind": "assumption",
+   "source": "Hypothetical: no partner has agreed to pay fees",
+   "url": null,
+   "read": null,
    "fees_rm": [
     0.0,
     0.0,
     0.0
    ],
    "net_to_shelters_rm": [
-    268.0,
-    500.0,
-    838.0
+    60.0,
+    260.0,
+    320.0
    ],
    "fee_share_pct": [
     0.0,
     0.0,
     0.0
+   ],
+   "share_reaching_shelters_pct": [
+    100.0,
+    100.0,
+    100.0
    ]
   }
  },
+ "pledge": {
+  "label": "Card, 3% + RM 1 per gift",
+  "flat_rm": 1.0,
+  "pct": 3.0,
+  "pay_now": true,
+  "charge_later": true,
+  "kind": "source",
+  "source": "Stripe Malaysia pricing: 3% + MYR 1.00 per successful card charge",
+  "url": "https://stripe.com/en-my/pricing",
+  "read": "24 Dec 2026",
+  "fees_rm": [
+   4.8,
+   20.8,
+   25.6
+  ],
+  "net_to_shelters_rm": [
+   55.2,
+   239.2,
+   294.4
+  ],
+  "fee_share_pct": [
+   8.0,
+   8.0,
+   8.0
+  ],
+  "share_reaching_shelters_pct": [
+   92.0,
+   92.0,
+   92.0
+  ],
+  "rule": {
+   "kind": "source",
+   "source": "FPX needs the payer to authorise each payment at their bank, so a charge made later needs a card on file or an FPX e-mandate",
+   "url": "https://www.xendit.co/en-my/blog/top-payment-gateways-for-subscription-businesses-in-malaysia/",
+   "read": "24 Dec 2026"
+  },
+  "rails_that_can_charge_later": [
+   "a card on file (priced here)",
+   "an FPX e-mandate (not priced: no public price read)"
+  ],
+  "alternative": "a reminder link the pledger pays then, by FPX or QR at the rates above",
+  "failed_charge_pct": 10.0,
+  "pledge_rm": 20.0,
+  "fee_rm": 1.6,
+  "expected_to_arrive_rm": 16.56,
+  "share_of_pledge_arriving_pct": 82.8
+ },
  "partner_cost_to_cover_fees_rm": {
   "fpx": [
-   5.0,
-   15.0,
-   30.0
+   3.0,
+   13.0,
+   16.0
   ],
   "qr": [
-   0.45,
-   1.5,
-   3.15
+   0.3,
+   1.3,
+   1.6
   ]
  },
+ "leakage": {
+  "refund_pct": 1.0,
+  "refunds_rm": [
+   0.6,
+   2.6,
+   3.2
+  ],
+  "net_after_refunds_rm": [
+   56.4,
+   244.4,
+   300.8
+  ],
+  "share_reaching_shelters_after_refunds_pct": [
+   94.0,
+   94.0,
+   94.0
+  ],
+  "failed_later_charge_pct": 10.0,
+  "kind": "assumption"
+ },
+ "labour": {
+  "kind": "assumption",
+  "verified_users_pct": 10.0,
+  "actions_to_confirm": 100.0,
+  "minutes_per_confirmation": 1.0,
+  "moderation_hours": 1.67,
+  "support_queries_per_gift": 0.05,
+  "minutes_per_query": 5.0,
+  "support_hours": 0.05,
+  "hours": 1.72,
+  "rm_per_hour_if_paid": 15.0,
+  "cost_if_paid_rm": 25.81,
+  "sampled_one_in": 5,
+  "hours_if_sampled": 0.39,
+  "cost_if_sampled_and_paid_rm": 5.81,
+  "paid_today": false,
+  "note": "Today this is unpaid shelter time. It is priced so that nobody reads it as free."
+ },
+ "hosting": {
+  "read": "24 Dec 2026",
+  "shell_mb": 0.36,
+  "photo_mb": 26.3,
+  "photo_share": 0.1,
+  "mb_per_user": 2.99,
+  "sizes_kind": "measured",
+  "sizes_source": "Performance review: sizes measured on a local copy of this site with the text files compressed",
+  "assumed": "Every monthly user is a first visit (the worst case: the service worker serves repeat visits from the device) and one in ten opens the photo picker",
+  "pages_soft_limit_gb": 100.0,
+  "pages_source": "GitHub Pages limits: soft bandwidth limit of 100 GB a month; not intended for sites facilitating commercial transactions, and not for sensitive transactions such as card numbers",
+  "pages_url": "https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits",
+  "ceiling_users": 33444,
+  "ceiling_users_rounded": 33000,
+  "ceiling_users_no_photos": 277777,
+  "ceiling_users_all_photos": 3750,
+  "cost_rm_up_to_ceiling": 0,
+  "payments": "GitHub Pages is not meant for sites handling transactions. A real gift is paid at the payment provider and recorded by the platform (PetFinder.my), never on this page; the page is a demo and takes no money.",
+  "cloudflare_source": "Cloudflare Pages limits: files up to 25 MiB on the Free plan (the photo model is 22.14 MiB)",
+  "cloudflare_url": "https://developers.cloudflare.com/pages/platform/limits/",
+  "cloudflare_bandwidth": "That Cloudflare Pages does not meter bandwidth comes from a third-party summary (https://temps.sh/blog/cloudflare-pages-free-tier-limits-2026), not from Cloudflare's own page",
+  "cdn_rm_per_gb_assumed": 0.4,
+  "scales": [
+   {
+    "users": 1000,
+    "gb_per_month": 2.99,
+    "share_of_pages_soft_limit_pct": 2.99,
+    "within_github_pages": true,
+    "github_pages_rm": 0,
+    "cloudflare_pages_free_rm": 0,
+    "paid_cdn_assumed_rm": 1.2,
+    "gifts_expected_rm": 260.0,
+    "net_expected_rm": 247.0,
+    "pool_per_1000_users_rm": 200.0,
+    "labour_hours": 1.72
+   },
+   {
+    "users": 100000,
+    "gb_per_month": 299.0,
+    "share_of_pages_soft_limit_pct": 299.0,
+    "within_github_pages": false,
+    "github_pages_rm": null,
+    "cloudflare_pages_free_rm": 0,
+    "paid_cdn_assumed_rm": 119.6,
+    "gifts_expected_rm": 26000.0,
+    "net_expected_rm": 24700.0,
+    "pool_per_1000_users_rm": 3.0,
+    "labour_hours": 172.08
+   },
+   {
+    "users": 1000000,
+    "gb_per_month": 2990.0,
+    "share_of_pages_soft_limit_pct": 2990.0,
+    "within_github_pages": false,
+    "github_pages_rm": null,
+    "cloudflare_pages_free_rm": 0,
+    "paid_cdn_assumed_rm": 1196.0,
+    "gifts_expected_rm": 260000.0,
+    "net_expected_rm": 247000.0,
+    "pool_per_1000_users_rm": 0.3,
+    "labour_hours": 1720.83
+   }
+  ]
+ },
+ "running_cost_rm": 0,
+ "matching_pool_hypothetical": {
+  "kind": "assumption",
+  "hypothetical": true,
+  "in_headline": false,
+  "rm_per_verified_action": 2.0,
+  "cap_rm_per_month": 300.0,
+  "verified_users_pct": [
+   5.0,
+   10.0,
+   15.0
+  ],
+  "pool_rm": [
+   100.0,
+   200.0,
+   300.0
+  ],
+  "payer": "a corporate sponsor; none has signed",
+  "cap_note": "The cap is for the whole site, not per 1,000 users",
+  "per_1000_users_at_100k_rm": 3.0,
+  "per_1000_users_at_1m_rm": 0.3,
+  "sponsor_cost_uncapped_rm": {
+   "100000": 20000.0,
+   "1000000": 200000.0
+  }
+ },
+ "match_rm": [
+  100.0,
+  200.0,
+  300.0
+ ],
+ "unit_economics": {
+  "boost_price_rm": 60.0,
+  "boosts_per_1000_users": [
+   0.95,
+   4.12,
+   5.07
+  ],
+  "gifts_needed_per_boost_rm": 63.16,
+  "cost_per_boost_rm": {
+   "payment_fee": 3.16,
+   "hosting": 0,
+   "labour_if_paid": 6.27,
+   "total_labour_unpaid": 3.16,
+   "total_labour_paid": 9.43
+  },
+  "break_even": {
+   "kind": "assumption",
+   "upkeep_rm_per_month": 1200.0,
+   "meaning": "the audience at which shelters receive more than the upkeep costs",
+   "users": [
+    21053,
+    4859,
+    3948
+   ],
+   "users_if_labour_paid_expected": 5426
+  }
+ },
+ "lift_vs_random_at_20pct": 1.8825894271608306,
+ "lift_is": "the shipped model, cross-validated (impact.json: all long-stayers reached over all animals boosted, so it differs slightly from the mean over shelters in headline.json); not the test on the rescuers set aside",
  "long_stayers_reached": {
   "random": [
-   0.7611771600803751,
-   1.414447979459701,
-   2.3593575574905112
+   0.17,
+   0.72,
+   0.89
   ],
   "fur_boost": [
-   1.4658005029337806,
-   2.7238055322715846,
-   4.543419949706623
+   0.31,
+   1.36,
+   1.67
   ]
- }
+ },
+ "assumptions": [
+  {
+   "what": "Share who give, low case",
+   "value": "0.3%",
+   "kind": "assumption",
+   "source": "Our own low case: no pilot has measured giving on a pet-listing site",
+   "read": null
+  },
+  {
+   "what": "Share who give, expected case",
+   "value": "1.3%",
+   "kind": "source",
+   "source": "M+R Benchmarks 2026, share of website visitors who donate, Wildlife/Animal Welfare (mrbenchmarks.com). Those are visitors of US charity sites; that it transfers to a pet-listing site in Malaysia is an assumption",
+   "read": "24 Dec 2026"
+  },
+  {
+   "what": "Share who give, high case",
+   "value": "1.6%",
+   "kind": "source",
+   "source": "M+R Benchmarks 2026, share of website visitors who donate, all sectors (mrbenchmarks.com)",
+   "read": "24 Dec 2026"
+  },
+  {
+   "what": "Mean gift",
+   "value": "RM 20",
+   "kind": "assumption",
+   "source": "The three buttons RM 10 / 20 / 50, pressed 45 / 40 / 15% of the time",
+   "read": null
+  },
+  {
+   "what": "Fee, FPX",
+   "value": "RM 1 per gift",
+   "kind": "source",
+   "source": "toyyibPay pricing: RM 1.00 per transaction (B2C) (toyyibpay.com)",
+   "read": "24 Dec 2026"
+  },
+  {
+   "what": "Fee, DuitNow QR / Touch 'n Go",
+   "value": "0.5% of the gift",
+   "kind": "source",
+   "source": "Touch 'n Go eWallet merchant rate for QR payments from 1 Jan 2027: 0.5%, rebated in full for a merchant taking RM 4,000 or less a month (lowyat.net). toyyibPay lists DuitNow QR through its gateway at 1.00% or RM 1.00 (toyyibpay.com)",
+   "read": "24 Dec 2026"
+  },
+  {
+   "what": "Fee, card",
+   "value": "3% + RM 1 per gift",
+   "kind": "source",
+   "source": "Stripe Malaysia pricing: 3% + MYR 1.00 per successful card charge (stripe.com/en-my/pricing)",
+   "read": "24 Dec 2026"
+  },
+  {
+   "what": "A pledge charged later cannot run on FPX",
+   "value": "card on file or e-mandate",
+   "kind": "source",
+   "source": "FPX needs the payer to authorise each payment at their bank, so a charge made later needs a card on file or an FPX e-mandate (xendit.co)",
+   "read": "24 Dec 2026"
+  },
+  {
+   "what": "Later charges that fail",
+   "value": "10%",
+   "kind": "assumption",
+   "source": "No source",
+   "read": null
+  },
+  {
+   "what": "Gifts refunded",
+   "value": "1%, fee not returned",
+   "kind": "assumption",
+   "source": "No source",
+   "read": null
+  },
+  {
+   "what": "Users with one verified Paw Quest action a month",
+   "value": "10%",
+   "kind": "assumption",
+   "source": "No source",
+   "read": null
+  },
+  {
+   "what": "Shelter time to confirm one action",
+   "value": "1 minute",
+   "kind": "assumption",
+   "source": "No source",
+   "read": null
+  },
+  {
+   "what": "Donor questions",
+   "value": "1 for every 20 gifts, 5 minutes each",
+   "kind": "assumption",
+   "source": "No source",
+   "read": null
+  },
+  {
+   "what": "An hour of labour, if it were paid",
+   "value": "RM 15",
+   "kind": "assumption",
+   "source": "No source",
+   "read": null
+  },
+  {
+   "what": "Price of one boost",
+   "value": "RM 60",
+   "kind": "assumption",
+   "source": "The default of the calculator above; no shelter has set it",
+   "read": null
+  },
+  {
+   "what": "Fixed upkeep a month, for the break-even example",
+   "value": "RM 1,200",
+   "kind": "assumption",
+   "source": "No source",
+   "read": null
+  },
+  {
+   "what": "Sponsor matching pool",
+   "value": "RM 2 per verified action, capped at RM 300 a month",
+   "kind": "assumption",
+   "source": "Hypothetical: no sponsor has signed. In no total",
+   "read": null
+  },
+  {
+   "what": "Data served per user",
+   "value": "0.36 MB, plus 26.3 MB with photos",
+   "kind": "measured",
+   "source": "Measured on a local copy of this site, text files compressed",
+   "read": "24 Dec 2026"
+  },
+  {
+   "what": "Users who open the photo picker",
+   "value": "10%",
+   "kind": "assumption",
+   "source": "No source",
+   "read": null
+  },
+  {
+   "what": "GitHub Pages limit",
+   "value": "100 GB a month (soft); not for sites handling transactions",
+   "kind": "source",
+   "source": "GitHub Pages limits (docs.github.com)",
+   "read": "24 Dec 2026"
+  },
+  {
+   "what": "Cloudflare Pages, free plan",
+   "value": "files up to 25 MiB",
+   "kind": "source",
+   "source": "Cloudflare Pages limits (developers.cloudflare.com). Unmetered bandwidth: a third-party summary only (temps.sh)",
+   "read": "24 Dec 2026"
+  },
+  {
+   "what": "A paid CDN past the free limits",
+   "value": "RM 0.40 per GB",
+   "kind": "assumption",
+   "source": "No source: not a quote",
+   "read": null
+  }
+ ]
 }

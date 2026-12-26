@@ -3,7 +3,8 @@
  *
  * This file has no DOM code, so the browser and the Node tests (tests/model.test.mjs) run the very same functions.
  * Three pieces, all exported by train/app_model_v2.py:
- *   - 400 gradient-boosted trees (model/longstay_trees.json) that read 29 form inputs and two scores;
+ *   - 400 gradient-boosted trees (model/longstay_trees.json) that read 28 form inputs and two scores, and nothing
+ *     about who posted the listing;
  *   - a text score: logistic model on a 2,000-term TF-IDF of the name and description (model/text_model.json);
  *   - a photo score, computed by the photo picker (photo.js) and passed in as `photo_score`.
  */
@@ -34,7 +35,6 @@ const GROUPS = [
   ['Description', ['desc_words', 'kw_vacc', 'kw_train', 'kw_play', 'kw_gentle', 'kw_urgent', 'kw_kids', 'text_score']],
   ['Name', ['has_name']],
   ['Cover photo', ['photo_score']],
-  ['Listings by this shelter', ['rescuer_listings']],
 ];
 
 /**
@@ -42,7 +42,7 @@ const GROUPS = [
  * not depend on these: otherwise deleting the photos or the description would raise the money a listing can ask for.
  */
 const LISTING_EFFORT = ['photos', 'videos', 'desc_words', 'kw_vacc', 'kw_train', 'kw_play', 'kw_gentle', 'kw_urgent', 'kw_kids',
-  'text_score', 'has_name', 'photo_score', 'rescuer_listings'];
+  'text_score', 'has_name', 'photo_score'];
 
 const sigmoid = z => 1 / (1 + Math.exp(-z));
 const wordCount = text => (text.trim() ? text.trim().split(/\s+/).length : 0);

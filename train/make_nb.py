@@ -133,9 +133,9 @@ md(f"""
 
 **What is seeded.**
 - *Splits.* The five folds grouped by rescuer (`GroupKFold`) involve no random draw. The random folds of the careless test in section 3 and the Pawpularity folds of section 8 use seed 0; the two extra splits of the full model use seeds 1 and 2.
-- *Models.* The LightGBM models of this notebook and of the scripts it runs set no `random_state`. LightGBM then uses its built-in default seeds, so a rerun on the same version repeats the figures: `train/headline.py` reran the app model that way and the largest gap to the published figures was {H['published_check']['largest_gap_to_model_meta']:.0e}. CatBoost in the full model uses seed 0, the text components (SVD) seed 0.
-- *Stored intervals.* `train/headline.py` sets LightGBM's `random_state` to {H['settings']['seed']} and resamples rescuers with seed {H['settings']['seed']}. Its folds also keep rescuer accounts that share a cover photo or a copied description together, which is the main reason its AUC ({HCV['auc']['value']:.4f}) is lower than the shipped model's ({R_APP['auc']:.4f}): on folds grouped by rescuer only, the seeded run reads {H['cv_rescuer_folds_as_first_published']['auc']['value']:.4f}.
-- *Other random draws.* Tie-breaks in the budget replays (seeds 0 and 1), the permutation test of section 11 (seed 0, {LVJ['fee']['robustness']['permutations']:,} shuffles), the bot simulation (seed 7) and the funds simulation (seed 11).
+- *Models.* The LightGBM models written in this notebook's own cells set no `random_state`. LightGBM then uses its built-in default seeds, so a rerun on the same version repeats the figures. The app model (`train/app_model_v2.py`, section 4) and `train/headline.py` set `random_state` {H['settings']['seed']}; the figures the two store for the app model differ by at most {H['shipped_check']['largest_gap_to_model_meta']:.0e}. CatBoost in the full model uses seed 0, the text components (SVD) seed 0.
+- *Stored intervals.* `train/headline.py` resamples rescuers with seed {H['settings']['seed']}. Its folds keep rescuer accounts that share a cover photo or a copied description together, as the shipped model's do: AUC {HCV['auc']['value']:.4f}, the figure of the shipped model's own file ({R_APP['auc']:.4f}). On folds grouped by rescuer only the same model reads {H['cv_rescuer_folds_as_first_published']['auc']['value']:.4f}. The first published run (no fixed seed, rescuer-only folds, with the rescuer's listing count among the inputs) gave {H['published_check']['model_meta_json']['auc']:.4f}; it is recorded, not rerun.
+- *Other random draws.* Tie-breaks in the budget replays (seeds 0 and 1), the permutation test of section 11 (seed 0, {LVJ['fee']['robustness']['permutations']:,} shuffles), the bot simulation (seed 7) and the month-to-month spread of the cost model (seed 11).
 - *Not controlled.* The number of CPU threads and the library versions of the Kaggle image.
 """)
 code("""
@@ -202,9 +202,9 @@ y_long = (y_speed == 4).astype(int)
 groups = d.RescuerID.values
 print('long-stay base rate: %.3f' % y_long.mean())
 """)
-md("## 2. Features\nOnly fields a shelter types into a listing form, plus simple text signals. `rescuer_listings` is the number of listings the shelter has posted, which a shelter always knows.")
+md("## 2. Features\nOnly fields a shelter types into a listing form, plus simple text signals. `rescuer_listings` is the number of listings the rescuer has in the whole table. The first form model (section 3) and the full offline model read it; the app model no longer does (section 4), because a new or one-time rescuer has no history and the count includes listings posted later. Here it also finds the shelters with 10 or more listings (section 14).")
 code("""
-# LIVE: builds the 29 form inputs from the competition table
+# LIVE: builds the 29 form inputs of the first form model from the competition table (the app model reads 28 of them: all but rescuer_listings)
 KW = {'kw_vacc': r'vaccin|jab', 'kw_train': r'toilet|litter|potty|trained', 'kw_play': r'playful|active|cheerful',
       'kw_gentle': r'gentle|friendly|loving|manja|affection', 'kw_urgent': r'urgent|asap|pls|please', 'kw_kids': r'kid|child'}
 COLS = ['Type','Age','Breed1','Breed2','Gender','Color1','Color2','Color3','MaturitySize','FurLength','Health','Quantity','Fee','State',
@@ -221,7 +221,7 @@ def feats(d):
     return X[COLS].astype(np.float32)
 X = feats(d); X.describe().T[['mean','min','max']].head(12)
 """)
-md("## 3. Long-stay risk model from the listing form\nThis is the first model the app shipped, and the base of the one it runs now (section 4). Monotone constraints make sure the model never says that *adding* photos, a video, words, a name or a health treatment makes a pet wait longer. That keeps the app's advice sensible.")
+md("## 3. Long-stay risk model from the listing form\nThis is the first model the app shipped, with the rescuer's listing count among its inputs, and the base of the one it runs now (section 4), which leaves that count out. Monotone constraints make sure the model never says that *adding* photos, a video, words, a name or a health treatment makes a pet wait longer. That keeps the app's advice sensible.")
 code("""
 # LIVE: form-only long-stay model (LightGBM, monotone), 5 folds grouped by rescuer: AUC, Brier score and calibration by decile
 MONO = {'vacc_yes': -1, 'deworm_yes': -1, 'steril_yes': -1, 'photos': -1, 'videos': -1, 'desc_words': -1, 'has_name': -1}
@@ -253,8 +253,8 @@ bl_gap = lambda b: '%.3f (%.3f to %.3f)' % (b['app_minus_this_auc']['value'], *b
 display(pd.DataFrame([(b['model'], round(b['auc'], 3), round(b['same_shelter_auc'], 3), round(b['brier'], 4), round(b['reach20_x'], 2), bl_gap(b)) for b in BASELINES],
                      columns=['Model (stored; out of fold, same folds)', 'AUC', 'Same-shelter AUC', 'Brier score', 'Reach with a 20% budget (× random)', 'App model minus this model, AUC (95% interval)']).set_index('Model (stored; out of fold, same folds)'))
 bl = lambda words: next(b for b in BASELINES if words in b['model'])
-bl_hot, bl_num, bl_gbm, bl_app, bl_age, bl_cnt = bl('one-hot'), bl('codes as numbers'), bl('LightGBM on the 29'), bl('App model: form'), bl('Age alone'), bl('listing count alone')
-display(Markdown(f'''**Reading these stored figures.** A logistic regression on the 29 form inputs, with the categories one-hot encoded, reaches AUC {bl_hot['auc']:.3f}. That is only about {bl_hot['app_minus_this_auc']['value']:.2f} behind the app model ({bl_app['auc']:.3f}; 95% interval of the gap {bl_hot['app_minus_this_auc']['ci95'][0]:.3f} to {bl_hot['app_minus_this_auc']['ci95'][1]:.3f}). With the category codes fed in as numbers the same regression stops at {bl_num['auc']:.3f}, so the encoding matters more than the kind of model, and LightGBM on the form ({bl_gbm['auc']:.3f}) is no better than the one-hot regression overall. What the description and the cover photo add shows inside a shelter, where the app model has a same-shelter AUC of {bl_app['same_shelter_auc']:.3f} against {bl_hot['same_shelter_auc']:.3f} for the one-hot regression, and reaches {bl_app['reach20_x']:.2f}× against {bl_hot['reach20_x']:.2f}× with a 20% budget. Age alone gives AUC {bl_age['auc']:.3f}. The rescuer's listing count alone tells shelters apart (AUC {bl_cnt['auc']:.3f}) but cannot rank the animals of one shelter (same-shelter AUC {bl_cnt['same_shelter_auc']:.3f}), because they all share the count.'''))
+bl_hot, bl_num, bl_gbm, bl_app, bl_age, bl_cnt = bl('one-hot'), bl('codes as numbers'), bl('LightGBM on the'), bl('App model: form'), bl('Age alone'), bl('listing count alone')
+display(Markdown(f'''**Reading these stored figures.** No row but the last reads the rescuer's listing count. A logistic regression on the {bl_hot['model'].split(' form inputs')[0].split()[-1]} form inputs, with the categories one-hot encoded, reaches AUC {bl_hot['auc']:.3f}. That is only about {bl_hot['app_minus_this_auc']['value']:.2f} behind the app model ({bl_app['auc']:.3f}; 95% interval of the gap {bl_hot['app_minus_this_auc']['ci95'][0]:.3f} to {bl_hot['app_minus_this_auc']['ci95'][1]:.3f}). With the category codes fed in as numbers the same regression stops at {bl_num['auc']:.3f}, so the encoding matters more than the kind of model, and LightGBM on the form ({bl_gbm['auc']:.3f}) is no better than the one-hot regression overall. What the description and the cover photo add shows inside a shelter, where the app model has a same-shelter AUC of {bl_app['same_shelter_auc']:.3f} against {bl_hot['same_shelter_auc']:.3f} for the one-hot regression, and reaches {bl_app['reach20_x']:.2f}× against {bl_hot['reach20_x']:.2f}× with a 20% budget. Age alone gives AUC {bl_age['auc']:.3f}. The rescuer's listing count alone tells shelters apart (AUC {bl_cnt['auc']:.3f}) but cannot rank the animals of one shelter (same-shelter AUC {bl_cnt['same_shelter_auc']:.3f}), because they all share the count.'''))
 """)
 md("""
 ### The same model, tested carelessly
@@ -370,7 +370,7 @@ md("""
 The files written to `app_model/` are the ones the web app loads: the trees it scores in plain JavaScript, the description model (53 KB) and the photo head. A browser test in the repository checks that the JavaScript scores match Python.
 """)
 md("""
-The same script once more, stopped after the held-out scores (`OOF_OUT`), which it saves for sections 12 and 13. Each listing's score comes from a model that never saw its rescuer. The second column is the model without the rescuer's listing count.
+The same script once more, stopped after the held-out scores (`OOF_OUT`), which it saves for sections 12 and 13. Each listing's score comes from a model that never saw its rescuer. The file has two equal columns: the second used to be the model without the rescuer's listing count, which is now the only model.
 """)
 code("""
 # LIVE: reruns app_model_v2.py up to the held-out scores and saves them (oof_app.npy) for sections 12 and 13
@@ -544,18 +544,17 @@ ax.grid(axis='x', color='#e5e5e5'); ax.set_axisbelow(True); [ax.spines[s].set_vi
 fig.suptitle('Four reruns stay above the no-photo level; shuffling the photos falls back to it', x=0.01, ha='left', fontsize=11); fig.tight_layout(); plt.show()
 print('Stored figures. The dashed line is the published run with no photos; the locked rerun has its own no-photo level, %.3f.' % AUDIT['runs']['locked rescuers']['rungs']['+ description text']['auc'])
 """)
-md("""
-### Two parts of the audit that do run here
-The app model without the rescuer's listing count was fitted in section 4. And `train/photo_twins.py` checks a figure that section 8 uses: some adoption cover photos are also among the Pawpularity photos that train the appeal score, so the appeal head is retrained without them. Section 9 reuses the first half of the same script.
+EARLIER, COST_OF_COUNT = H['with_rescuer_count_not_shipped'], H['with_rescuer_count_not_shipped']['shipped_minus_this']
+md(f"""
+### What the rescuer's listing count was worth, and one part of the audit that runs here
+The app model reads nothing about the rescuer. An earlier version also read the rescuer's listing count and is **not shipped**. Stored figures (`docs/model/headline.json`, `with_rescuer_count_not_shipped`): with the count, AUC {EARLIER['cross_validated']['auc']['value']:.3f} cross-validated and {EARLIER['locked']['auc']['value']:.3f} on the rescuers set aside; without it, {HCV['auc']['value']:.3f} and {HLK['auc']['value']:.3f}. Removing the input cost {abs(COST_OF_COUNT['cross_validated']['auc']['value']):.3f} of AUC cross-validated (paired 95% interval {COST_OF_COUNT['cross_validated']['auc']['ci95'][0]:+.3f} to {COST_OF_COUNT['cross_validated']['auc']['ci95'][1]:+.3f}) and {abs(COST_OF_COUNT['locked']['auc']['value']):.3f} on the rescuers set aside ({COST_OF_COUNT['locked']['auc']['ci95'][0]:+.3f} to {COST_OF_COUNT['locked']['auc']['ci95'][1]:+.3f}). Inside a shelter every animal has the same count, so the reach with a 20% budget did not change: {HCV['reach20_x']['value']:.2f}× and {HLK['reach20_x']['value']:.2f}×.
+
+`train/photo_twins.py` checks a figure that section 8 uses: some adoption cover photos are also among the Pawpularity photos that train the appeal score, so the appeal head is retrained without them. Section 9 reuses the first half of the same script.
 """)
 hidden('`train/photo_twins.py`: finds the cover photos that also appear among the Pawpularity photos and refits the appeal score without them.')
 code(source('photo_twins.py', 'writes train/photo_twins.py of the repository to a file; the next cell runs it and traffic.py (section 9) reuses its first half'), hide=True)
 code("""
-# LIVE: the app model without the rescuer's listing count (from app_model/model_meta.json), then runs photo_twins.py and reads its twins.json
-if HAVE_EMB:
-    M = json.load(open('app_model/model_meta.json')); nr, full_app = M['no_rescuer'], M['results']['form + text + cover photo']
-    display(Markdown(f"**The app model without the rescuer's listing count:** AUC {nr['auc']:.3f} against {full_app['auc']:.3f}, so the input is worth {full_app['auc'] - nr['auc']:.3f}. "
-                     f"Inside a shelter every animal has the same count, and the reach with a 20% budget is {nr['reach20']:.2f}× without it against {full_app['reach20']:.2f}× with it."))
+# LIVE: runs photo_twins.py and reads its twins.json
 if HAVE_EMB and run('photo_twins.py', EMB, os.path.abspath('twins.json'), tail=4):
     TWn = json.load(open('twins.json')); t_all, t_clean, t_none = TWn['runs'].values()
     display(Markdown(f"**Shared photos.** {TWn['covers_with_twin']:,} cover photos also appear among the {TWn['paw_photos']:,} Pawpularity photos that train the appeal score. "
@@ -885,21 +884,21 @@ What the rules alone do, in the scenario of the script: the stored file gives {A
 """.replace('{P}', '%.2f' % (100 * BOT['human_false_pause_rate'])).replace('{A}', '%.0f' % (100 * LEAK[0])).replace('{F}', '%.1f%%' % (100 * LEAK[-1])).replace('{C}', '%.1f' % (100 * RULES_CAP)).replace('{V}', '%.1f' % (100 * RULES_VERIFIED)))
 md("""
 ## 16. Funds raised per 1,000 monthly users
-Fur Boost has no users yet, so this is a simulation over stated ranges, not a measurement. Donor conversion comes from the M+R Benchmarks study (1.6% of nonprofit website visitors donate); gift sizes are the app's three buttons; the payment fee is RM 1 per FPX transfer; a sponsor's matching pool pays RM 2 per verified action, capped at RM 300. The targeting gain is the one measured in section 14: the app model's if section 4 ran, the form-only model's otherwise.
+Fur Boost has no users yet, so nothing here is measured: it is arithmetic on stated cases, from gifts only. The share who give is 1.3% in the expected case (M+R Benchmarks 2026, animal welfare), 1.6% in the high case (the same study across all sectors) and 0.3% in the low case (our assumption); gift sizes are the app's three buttons; the payment fee is RM 1 per FPX transfer. A sponsor's matching pool (RM 2 per verified action, capped at RM 300 a month for the whole site) is hypothetical and is not in the figures. The targeting gain is the one measured in section 14: the app model's if section 4 ran, the form-only model's otherwise.
 """)
-hidden('`train/funnel.py`: simulates 20,000 months of gifts per 1,000 users over the stated ranges and writes `funnel.json`, which the cell after it reads.')
-code("# LIVE: saves the form-only targeting gain of section 14, then runs the funds simulation of train/funnel.py (seed 11) on the app model's gain if section 4 ran\n"
+hidden('`train/funnel.py`: works out what reaches shelters per 1,000 users in the low, expected and high case, on each payment rail, and writes `funnel.json`, which the cell after it reads.')
+code("# LIVE: saves the form-only targeting gain of section 14, then runs the cost model of train/funnel.py (seed 11) on the app model's gain if section 4 ran\n"
      "json.dump({'within': {'20': [h.model.sum() / h.long.sum(), h['random'].sum() / h.long.sum()]}, 'within_base_rate': h.long.sum() / big.sum()}, open('impact.json', 'w'))   # form-only model, section 14\n"
      "IMPACT = 'app_model/impact.json' if HAVE_EMB and os.path.exists('app_model/impact.json') else 'impact.json'\n" + script('funnel.py', "main(IMPACT, 'funnel.json')", 'the script of train/funnel.py follows, as it is').replace('# LIVE: ', '# ', 1), hide=True)
 code("""
 # LIVE: reads the funnel.json written by the cell above: what reaches shelters per 1,000 users on each payment rail
 FU = json.load(open('funnel.json')); three = lambda v, f='%.0f': ', '.join(f % x for x in v)
-RAILS = {'fpx': 'FPX, RM 1 per gift', 'qr': 'QR payment, 0.5% of the gift', 'covered': 'A partner brand pays the fees'}
-display(pd.DataFrame([(RAILS[k], '%.1f%%' % v['fee_share_pct'][1], 'RM ' + three(v['net_to_shelters_rm'])) for k, v in FU['rails'].items()],
-                     columns=['Payment fee', 'Lost from gifts (median month)', 'Reaches shelters per 1,000 users (5th, median, 95th percentile)']).set_index('Payment fee'))
+give = FU['conversion_pct']
+display(pd.DataFrame([(v['label'], '%.1f%%' % v['fee_share_pct'][1], 'RM ' + three(v['net_to_shelters_rm'])) for v in FU['rails'].values()],
+                     columns=['Payment fee', 'Lost from gifts (expected case)', f'Reaches shelters per 1,000 users (low, expected, high case: {give[0]}%, {give[1]}%, {give[2]}% give)']).set_index('Payment fee'))
 net, cover = FU['net_to_shelters_rm'], FU['partner_cost_to_cover_fees_rm']
-display(Markdown(f'''**Reading this.** Each list above is the 5th percentile, the median and the 95th percentile of 20,000 simulated months.
-- By FPX, the dearest rail, the median month sends about **RM {net[1]:.0f} per 1,000 users** to shelters (RM {net[0]:.0f} to RM {net[2]:.0f}). Payment fees take about {FU['fee_share_pct'][1]:.0f}% of gifts and the running cost is RM {FU['running_cost_rm']}.
+display(Markdown(f'''**Reading this.** Each list above is the low, expected and high case ({give[0]}%, {give[1]}%, {give[2]}% give). Gifts only: the hypothetical matching pool is not in any figure.
+- By FPX, the expected case sends about **RM {net[1]:.0f} per 1,000 users** to shelters (RM {net[0]:.0f} to RM {net[2]:.0f}). Payment fees take about {FU['fee_share_pct'][1]:.0f}% of gifts. Hosting and inference cost RM {FU['running_cost_rm']} up to about {FU['hosting']['ceiling_users_rounded']:,} monthly users.
 - Covering every fee would cost a partner about RM {cover['fpx'][1]:.0f} a month per 1,000 users by FPX and RM {cover['qr'][1]:.1f} by QR.
 - Because boosts go to the animals the model ranks highest, the same money reaches {FU['lift_vs_random_at_20pct']:.2f}× more true long-stayers than untargeted giving ({'app model' if IMPACT.startswith('app_model') else 'form-only model'}): {three(FU['long_stayers_reached']['fur_boost'], '%.1f')} a month against {three(FU['long_stayers_reached']['random'], '%.1f')}.'''))
 """)
@@ -907,8 +906,8 @@ md(f"""
 ## 17. Cost
 | Item | Cost |
 |---|---|
-| Hosting (GitHub Pages, static) | $0 |
-| Inference (runs on the visitor's device: the risk and description models in plain JavaScript; the photo network, {BACKBONE_MB:.0f} MB, and its runtime load only when someone uses the photo picker and are kept by the browser) | $0 |
+| Hosting (GitHub Pages, static) | RM 0 up to about {J('funnel')['hosting']['ceiling_users_rounded']:,} monthly users (its soft limit of 100 GB a month, if one user in ten uses photos); a real gift is paid at a payment provider, not on this page |
+| Inference (runs on the visitor's device: the risk and description models in plain JavaScript; the photo network, {BACKBONE_MB:.0f} MB, and its runtime load only when someone uses the photo picker and are kept by the browser) | RM 0 |
 | Retraining (this notebook on a free Kaggle CPU, plus the photo notebooks on a free Kaggle GPU) | $0 on Kaggle |
 | Payments in the demo | simulated |
 """)

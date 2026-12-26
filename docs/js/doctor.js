@@ -17,7 +17,7 @@ export const BREEDS = {
 };
 
 export const NUMERIC_FIELDS = ['Type', 'Age', 'Breed1', 'Gender', 'Color1', 'MaturitySize', 'FurLength', 'Health', 'Quantity', 'Fee', 'State',
-  'photos', 'videos', 'rescuer_listings'];
+  'photos', 'videos'];
 
 /** True when the description already has one of the words the model looks for (model_meta.json, `kw`). */
 const mentions = (listing, keyword) => new RegExp(model.meta.kw[keyword]).test(listing.desc.toLowerCase());
@@ -69,14 +69,18 @@ function evidence(found, loaded) {
 
 /**
  * Fields shown on first view, in this order; the rest sit in "More details (optional)" and keep their starting values.
- * The rescuer's listing count and the three care ticks are here because a wrong default moved the estimate the most.
+ * The three care ticks are here because a wrong default moves the estimate. The model reads nothing about who lists:
+ * the form no longer asks how many pets the rescuer has listed.
  */
-const ESSENTIAL_FIELDS = ['Type', 'name', 'Age', 'photos', 'Fee', 'rescuer_listings'];
+const ESSENTIAL_FIELDS = ['Type', 'name', 'Age', 'photos', 'Fee'];
+
+/** A field the form used to have and the model no longer reads. Old saved listings that still carry it are read without it. */
+export const RETIRED_FIELD = 'rescuer_listings';
 const CARE_FIELDS = ['vacc_yes', 'deworm_yes', 'steril_yes'];
 const MAX_LENGTH = {name: 60, desc: 5000};   // characters; longer text is cut when typed, pasted or read from storage
 
 /** The words of this screen for a part of the listing the model names differently. */
-const PART_LABELS = {'Listings by this shelter': 'How many pets you have listed on the site'};
+const PART_LABELS = {};
 
 const COPY_LINE = 34;      // characters that fit on one line of the copy box on a 360px screen
 const RENDER_DELAY = 80;   // ms without typing before the result is redrawn
@@ -86,13 +90,13 @@ const EMPTY_STATE = 'Type a listing or pick an example to see the chance of a lo
 /** One-click examples, all made up, so a first-time visitor sees the tool react without typing. */
 const EXAMPLES = [
   {label: 'Senior dog, thin listing', fields: {Type: 1, name: '', Age: 96, Breed1: 307, Gender: 1, Color1: 2, MaturitySize: 3, FurLength: 1,
-    Health: 1, vacc_yes: 0, deworm_yes: 0, steril_yes: 0, Quantity: 1, Fee: 0, State: 41326, photos: 1, videos: 0, rescuer_listings: 2,
+    Health: 1, vacc_yes: 0, deworm_yes: 0, steril_yes: 0, Quantity: 1, Fee: 0, State: 41326, photos: 1, videos: 0,
     desc: 'Old dog. Owner moved away. Need a home urgently.'}},
   {label: 'Adult cat, some gaps', fields: {Type: 2, name: 'Tompok', Age: 30, Breed1: 266, Gender: 2, Color1: 1, MaturitySize: 2, FurLength: 1,
-    Health: 1, vacc_yes: 0, deworm_yes: 1, steril_yes: 1, Quantity: 1, Fee: 0, State: 41401, photos: 2, videos: 0, rescuer_listings: 6,
+    Health: 1, vacc_yes: 0, deworm_yes: 1, steril_yes: 1, Quantity: 1, Fee: 0, State: 41401, photos: 2, videos: 0,
     desc: 'Tompok was rescued from a car park two years ago. She is shy at first but warms up after a few days. Spayed and dewormed.'}},
   {label: 'Kitten, complete listing', fields: {Type: 2, name: 'Mochi', Age: 3, Breed1: 266, Gender: 2, Color1: 5, MaturitySize: 1, FurLength: 1,
-    Health: 1, vacc_yes: 1, deworm_yes: 1, steril_yes: 0, Quantity: 1, Fee: 0, State: 41326, photos: 5, videos: 1, rescuer_listings: 12,
+    Health: 1, vacc_yes: 1, deworm_yes: 1, steril_yes: 0, Quantity: 1, Fee: 0, State: 41326, photos: 5, videos: 1,
     desc: 'Mochi is a three-month-old kitten who was found with her two sisters behind a kopitiam. She is playful, curious and very manja: ' +
       'she follows people from room to room and falls asleep on any lap she can find. She is litter trained, eats dry and wet food, ' +
       'and gets along with other cats and gentle children. Vaccinated and dewormed; the adopter agrees to spay her at six months. ' +
@@ -103,6 +107,7 @@ let model, averageRisk, levers, coverSlot, cover = null;   // cover: {risk, name
 let applied = [];                       // edits applied with "Apply", oldest first: {label, pct, fields, cover} as they were before each
 let touched = false;                    // true once something was typed, an example chosen or a saved animal reopened
 let renderTimer = 0, announceTimer = 0, announcedAt = 0;
+let barWidth = '';                      // the width of the estimate bar as last drawn, so the next estimate slides from it
 const changeListeners = [];
 
 /** Calls `fn({fresh})` whenever the listing in the form changes; `fresh` is true when an example replaced it. */
@@ -170,7 +175,7 @@ function loadExample({fields}) {
 function arrangeForm() {
   const form = $('#pf'), labelOf = name => form.elements[name].closest('label');
   const essentials = document.createElement('fieldset'), more = document.createElement('details');
-  const listings = document.createElement('div'), care = document.createElement('div');
+  const care = document.createElement('div');
   form.setAttribute('aria-label', 'Listing to check');
   for (const [name, length] of Object.entries(MAX_LENGTH)) form.elements[name].maxLength = length;
   essentials.innerHTML = '<legend>The essentials</legend>';
@@ -178,16 +183,11 @@ function arrangeForm() {
   more.innerHTML = `<summary>More details (optional)</summary>
     <p class="note">Breed, colour, size, health, state and more. Until you change one, the estimate uses the starting value shown here.</p>`;
   labelOf('Fee').firstChild.textContent = 'Adoption fee (RM) ';
-  labelOf('rescuer_listings').firstChild.textContent = 'How many pets you have listed on the site, counting this one ';
-  listings.className = 'field';
-  listings.innerHTML = '<p class="note" id="listings-hint">Count every pet you have ever listed there, adopted or not. A first listing is 1.</p>';
-  form.elements.rescuer_listings.setAttribute('aria-describedby', 'listings-hint');
-  listings.prepend(labelOf('rescuer_listings'));
   care.className = 'wide care';
   care.setAttribute('role', 'group');
   care.setAttribute('aria-label', 'Care already given');
   care.append(...CARE_FIELDS.map(labelOf));
-  essentials.append(...ESSENTIAL_FIELDS.map(name => (name === 'rescuer_listings' ? listings : labelOf(name))), care, labelOf('desc'));
+  essentials.append(...ESSENTIAL_FIELDS.map(labelOf), care, labelOf('desc'));
   const optional = $$('fieldset', form);
   $('legend', optional[1]).textContent = 'Health';
   $('legend', optional[2]).textContent = 'On the site';
@@ -318,6 +318,7 @@ function render(notice) {
   clearTimeout(renderTimer);
   $('#doc-out .result-foot').hidden = $('#doc-detail').hidden = $('.see-estimate').hidden = !touched;   // nothing to save or to jump to yet
   if (!touched) {
+    barWidth = '';
     renderEmpty();
     updateDock();
     return;
@@ -336,7 +337,7 @@ function render(notice) {
   $('#doc-body').innerHTML = `
     <div class="result-head"><span class="eyebrow">Chance of waiting 100+ days</span>${chip(risk)}</div>
     <div class="risk-row"><div class="risk">${pct}%</div><span class="risk-pet">${portrait({name: listing.name || 'this pet', Type: listing.Type, Color1: listing.Color1})}</span></div>
-    <div class="meter" role="img" aria-label="${pct}% for this listing, ${averageRisk}% for the average listing"><i style="width:${risk * 100}%"></i><span class="ref" style="left:${averageRisk}%"></span></div>
+    <div class="meter" role="img" aria-label="${pct}% for this listing, ${averageRisk}% for the average listing"><i style="width:${barWidth || `${risk * 100}%`}"></i><span class="ref" style="left:${averageRisk}%"></span></div>
     <div class="meter-key"><span style="left:${averageRisk}%">average listing ${averageRisk}%</span></div>
     ${applied.length ? `<p class="moved" id="doc-moved"><span><b>${applied[0].pct}% → ${pct}%</b> by the model</span>
       <button type="button" class="ghost small" id="undo-edit" aria-label="Undo: ${esc(applied.at(-1).label)}">Undo</button></p>` : ''}
@@ -353,6 +354,10 @@ function render(notice) {
     ${risk > 0.4 ? '<p>This pet is a good candidate for <a href="#sponsor" data-go="sponsor"><b>Sponsor a Long-Stayer</b></a>.</p>' : ''}
     ${explanation(listing)}`;
 
+  // The card is rebuilt on every keystroke: the new bar starts at the last width and, once laid out, moves to this one (style.css has the transition).
+  const bar = $('#doc-body .meter i');
+  bar.getBoundingClientRect();
+  bar.style.width = barWidth = `${risk * 100}%`;
   $('#see-estimate').textContent = `See the estimate: ${pct}%`;
   $('#risk-dock').innerHTML = `<b>${pct}%</b><span>${riskLevel(risk)} risk of a long wait<br>Show the edits to try</span>`;
   announce(notice ? `${notice} The model's estimate now reads ${pct}%.`

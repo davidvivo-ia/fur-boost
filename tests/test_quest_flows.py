@@ -167,11 +167,13 @@ def photo_checks(browser):
 
 
 def second_checks(browser):
-    page = open_page(browser)
+    # The animal most at risk among those on offer is a cat (Sandy). She is recorded as gone here, so the card proposes a dog and the cat photos of the fixtures meet the wrong species.
+    page = open_page(browser, script="localStorage.setItem('fb_home', JSON.stringify(['Sandy']))")
     tab(page, 'quest')
     page.wait_for_selector('#second h3')
     first = page.inner_text('#second [data-second="0"]')
-    cat = page.inner_text('#second [data-second="2"]').split(' · ')[0]
+    cats = page.eval_on_selector_all('#second [data-second]', "buttons => buttons.filter(b => b.textContent.endsWith('· cat')).map(b => b.dataset.second)")
+    cat = page.inner_text(f'#second [data-second="{cats[0]}"]').split(' · ')[0]
     proposed = page.inner_text('#second [data-second].on')
     # The card proposes the animal most at risk, a dog. The volunteer has chosen nothing and adds photos of a cat.
     page.set_input_files('#second-in', [TAIL, CLOSE])
@@ -192,10 +194,10 @@ def second_checks(browser):
     check('second: photos of the wrong species for an animal the volunteer chose are refused and nothing is counted (the first animal is a dog, the photos are of a cat)',
           f"These look like cat photos; {first.split(' · ')[0]} is a dog" in out and 'Not counted' in out and 'Sent to the shelter' not in out and 'they were checked for' not in out
           and page.inner_text('#second [data-second].on') == first and page.evaluate(QUEST).get('pending', 0) == 0 and page.evaluate('localStorage.fb_second') is None, out)
-    page.click('#second [data-second="2"]')   # a cat, for the cat photos of the fixtures
+    page.click(f'#second [data-second="{cats[0]}"]')   # a cat, for the cat photos of the fixtures
     chip = page.inner_text('#second [data-second].on')
     name = chip.split(' · ')[0]
-    check('second: the third animal on offer is a cat', chip.endswith('· cat'), chip)
+    check('second: two of the four animals on offer are cats, and the first of them is chosen', chip.endswith('· cat') and len(cats) == 2 and name == cat, chip)
     intro = page.inner_text('#second')
     check('second: says honestly where the photos come from', f'Ask the shelter for its other photos of {name}, or take new ones on your visit' in intro and 'made up' in intro, intro[:300])
 
@@ -215,7 +217,7 @@ def second_checks(browser):
     out = hand_in([OTHER, CLOSE])
     check('second: the same animal a second time that day is not counted, and the old "+40 paws are waiting" card goes', f'a cover for {name} was already handed in from this device today' in out
           and 'one a day counts for each animal' in out and '+40 paws' not in page.inner_text('#q-log') and page.evaluate(QUEST)['pending'] == 40, out)
-    page.click('#second [data-second="3"]')   # the other cat
+    page.click(f'#second [data-second="{cats[1]}"]')   # the other cat
     out = hand_in([TAIL, CLOSE])
     check('second: the same photos handed in for another animal are refused', page.inner_text('#second [data-second].on').endswith('· cat') and 'handed in before' in out
           and page.evaluate(QUEST)['pending'] == 40, out)
@@ -226,7 +228,7 @@ def second_checks(browser):
     # The animal is changed while the photos are being scored: the result is not shown for the other animal, nothing is counted.
     page.evaluate("localStorage.removeItem('fb_second')")
     page.set_input_files('#second-in', [TAIL, OTHER])
-    page.evaluate("document.querySelector('#second [data-second=\"1\"]').click()")   # at once, while the first photo is still being scored
+    page.evaluate("at => document.querySelector(`#second [data-second=\"${at}\"]`).click()", cats[0])   # another animal, at once, while the first photo is still being scored
     page.wait_for_timeout(5000)
     state = page.evaluate(f"({{out: document.querySelector('#second-out').textContent, pending: {QUEST}.pending, kept: localStorage.fb_second, urls: liveUrls.size}})")
     check('second: a result for an animal the volunteer left is ignored', state['out'] == '' and state['pending'] == 40 and state['kept'] is None and state['urls'] == 0, state)
@@ -242,7 +244,7 @@ def second_checks(browser):
     page.wait_for_selector('#home-kpi .stat', state='attached')
     tab(page, 'quest')
     page.wait_for_selector('#second-cap')
-    page.click('#second [data-second="2"]')   # a cat, for the cat photos
+    page.click('#second [data-second]:has-text("· cat") >> nth=0')   # a cat, for the cat photos
     before = page.inner_text('#second-cap') if page.is_visible('#second-cap') else ''
     page.set_input_files('#second-in', [TAIL, CLOSE])
     page.wait_for_selector('#second-out .second-result', timeout=120000)
@@ -375,13 +377,14 @@ def quest_checks(browser):
     page = open_page(browser, "navigator.share = data => { window.shared = data; return window.cancelShare ? Promise.reject(new DOMException('cancelled', 'AbortError')) : Promise.resolve(); };")
     tab(page, 'quest')
     page.evaluate('window.cancelShare = true')
+    top = page.evaluate("document.querySelector('#q-share-pet').value")   # the animal most at risk, which the share mission proposes
     human_click(page, '[data-mission=share]')
     cancelled = page.inner_text('#q-share-note')
     page.evaluate('window.cancelShare = false')
     human_click(page, '[data-mission=share]')
     page.wait_for_function(f"{QUEST}.pending === 10")
     shared = page.evaluate('shared')
-    check('quest: Web Share counts when the sheet completes and not when it is cancelled', 'cancelled' in cancelled and shared['url'].endswith('#sponsor') and shared['text'].startswith('Coco is still waiting for a forever home.') and 'http' not in shared['text']
+    check('quest: Web Share counts when the sheet completes and not when it is cancelled', 'cancelled' in cancelled and shared['url'].endswith('#sponsor') and shared['text'].startswith(f'{top} is still waiting for a forever home.') and top == page.inner_text('#home-meet h3').removeprefix('Meet ') and 'http' not in shared['text']
           and ': shared, waiting' in page.evaluate(FEED), f'{cancelled} | {shared}')
     page.context.close()
 

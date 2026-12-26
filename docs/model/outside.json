@@ -59,16 +59,16 @@
   "black_se": 0.7316869077549718,
   "model": {
    "black": {
-    "predicted": 0.2797578229781591,
+    "predicted": 0.28470753276440924,
     "observed": 0.28100175037027064,
-    "share_boosted": 0.20304295139356401,
-    "long_stayers_reached": 0.4269286056540489
+    "share_boosted": 0.19725326511377406,
+    "long_stayers_reached": 0.413512218495448
    },
    "other": {
-    "predicted": 0.27768384020945824,
+    "predicted": 0.2848107449648386,
     "observed": 0.2788791964049696,
-    "share_boosted": 0.19706582077716098,
-    "long_stayers_reached": 0.44218009478672987
+    "share_boosted": 0.2027491408934708,
+    "long_stayers_reached": 0.4431279620853081
    }
   }
  }

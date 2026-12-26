@@ -56,7 +56,7 @@ python train/botfilter.py
 python train/funnel.py
 ```
 
-They rebuild the bot stress test (`docs/model/botfilter.json`) and the funds simulation (`docs/model/funnel.json`, read from `docs/model/impact.json`).
+They rebuild the bot stress test (`docs/model/botfilter.json`) and the cost model (`docs/model/funnel.json`; gifts only, with a low, expected and high case; it reads `docs/model/impact.json` for the reach, see [COST.md](COST.md)).
 
 ## Photo embeddings, on Kaggle
 
@@ -79,10 +79,10 @@ The every-photo features in `views/` come from `notebook/fur-boost-photo-views.i
 python train/app_model_v2.py emb docs/model tests/fixtures/text_scores.json
 ```
 
-About 50 seconds on 4 cores. It trains the model that reads the form, the description and the cover photo, prints the app-model rows of the [model table](ANALYSIS.md#model), and writes every model file the app loads into `docs/model/`: `longstay.onnx`, `longstay_trees.json`, `home_week_trees.json`, `home_month_trees.json`, `text_model.json`, `photo_risk.json`, `model_meta.json` and `impact.json`, plus the two test fixtures. It calls `train/onnx_to_trees.py` itself, which writes the trees the app scores in JavaScript and checks them against ONNX Runtime. Without `onnxmltools` it prints the numbers and skips the model files.
+About 65 seconds on 2 threads. It trains the model that reads the 28 form inputs, the description and the cover photo, and nothing about the rescuer. Folds are grouped by linked rescuers (accounts linked by a copied cover photo or a copied description, so it needs `emb/adopt_mobilenet_v3_small.npy`), LightGBM's seed is fixed at 0 and it runs on two threads; another thread count can move a few scores slightly. It prints the app-model rows of the [model table](ANALYSIS.md#model), and writes every model file the app loads into `docs/model/`: `longstay.onnx`, `longstay_trees.json`, `home_week_trees.json`, `home_month_trees.json`, `text_model.json`, `photo_risk.json`, `model_meta.json` and `impact.json`, plus the two test fixtures. It calls `train/onnx_to_trees.py` itself, which writes the trees the app scores in JavaScript and checks them against ONNX Runtime. Without `onnxmltools` it prints the numbers and skips the model files.
 
 - `PHOTO_FEATURES=<file.npy>` scores the same model with other photo features. Write to a scratch folder then.
-- `OOF_OUT=oof.npy python train/app_model_v2.py emb docs/model tests/fixtures/text_scores.json` writes only the held-out scores that the checks below read.
+- `OOF_OUT=oof.npy python train/app_model_v2.py emb docs/model tests/fixtures/text_scores.json` writes only the held-out scores that the checks below read (two equal columns: the second used to be the model without the rescuer's listing count, which is now the only model).
 
 ## The evidence behind the headline number
 
@@ -90,7 +90,7 @@ About 50 seconds on 4 cores. It trains the model that reads the form, the descri
 python train/headline.py emb docs/model/headline.json
 ```
 
-About 5 to 7 minutes on 4 cores. It changes no shipped file. It writes the cross-validated and locked figures with their intervals, the baselines in cross-validation and on the locked fifth with the paired interval of the app model minus each (`baselines`, `locked_baselines`, `app_minus_onehot_logistic`), the calibration slopes, the reach by subgroup and the outcome-word probe, which are presented in [ANALYSIS.md](ANALYSIS.md#the-app-model-on-rescuers-it-never-saw-and-simple-baselines). This script fixes LightGBM's seed; the published scripts set none, so its cross-validated figures differ slightly from the published ones, and it reports both. `PUBLISHED_CHECK=0` skips that comparison.
+About 4 to 5 minutes on 2 threads. It changes no shipped file. It writes the cross-validated and locked figures of the shipped model with their intervals, the baselines in cross-validation and on the locked fifth with the paired interval of the app model minus each (`baselines`, `locked_baselines`, `app_minus_onehot_logistic`; none of them reads the rescuer's listing count), the calibration slopes, the reach by subgroup and the outcome-word probe, which are presented in [ANALYSIS.md](ANALYSIS.md#the-app-model-on-rescuers-it-never-saw-and-simple-baselines). `shipped_check` compares its seed-0 figures with `docs/model/model_meta.json`, so run `app_model_v2.py` first. `with_rescuer_count_not_shipped` keeps the earlier model, which also read the rescuer's listing count: its figures as first reported, a rerun on two threads and the paired gap to the shipped model. `published_check` holds the first published figures (rescuer-only folds, no seed) as recorded; they are not rerun. `more_download` (what two or three photo networks would buy) is read from the results file of `train/web_*.py` when `WEB_RESULTS=<results.json>` points at one, and is otherwise carried over from the existing output file.
 
 The locked fifth of rescuers is the one of `train/audit.py`. It was set aside before the final figures; the photo network had been chosen earlier using all rescuers, so it is a stricter check, not a perfectly untouched one.
 
@@ -109,6 +109,9 @@ With `oof.npy` from the step above:
 | `python train/traffic.py emb docs/model/traffic.json` | Page views or the picture | |
 | `python train/photo_twins.py emb docs/model/twins.json` | The cover-photo finding without the photos shared with Pawpularity | |
 | `python train/margin.py emb` | The two per-animal margins that were tried and dropped | |
+| `python train/timing.py docs/model/timing.json` | The same boosts at listing or at day 30 (needs no `oof.npy`: it fits its own score) | 1 minute |
+| `python train/onetime.py docs/model/onetime.json` | Accounts with a single listing against the rest (no `oof.npy`) | 1 to 3 minutes |
+| `python train/pilot_design.py docs/model/pilot.json` | The listings a real test would need (no `oof.npy`) | under a minute |
 
 The special-slot check takes 20 seconds:
 
@@ -144,7 +147,7 @@ The cover-swap notebook scores every photo and prints the cover, second and thir
 
 ## The first version of the model
 
-`train/baseline.py` and `train/export_app.py` are the first, form-only version. They are kept for the record and are not what the app runs: the shipped `docs/model/longstay.onnx` is written by `train/app_model_v2.py`. `export_app.py` writes `app/longstay.onnx` and `app/model_meta.json`, and this repository has no `app/` folder, so create one first. If you want its trees:
+`train/baseline.py` and `train/export_app.py` are the first, form-only version. They are kept for the record and are not what the app runs (that version still reads the rescuer's listing count, which the shipped model does not): the shipped `docs/model/longstay.onnx` is written by `train/app_model_v2.py`. `export_app.py` writes `app/longstay.onnx` and `app/model_meta.json`, and this repository has no `app/` folder, so create one first. If you want its trees:
 
 ```
 mkdir -p app
