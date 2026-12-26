@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; script-src-attr 'none'; object-src 'none'; worker-src 'self'; frame-src 'none'">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fur Boost: encuentra a los animales que más van a esperar y financia la ayuda que necesitan</title>
+<meta name="description" content="Una herramienta gratuita, que funciona en el navegador, para protectoras, padrinos y voluntarios de PetFinder.my. Ordena qué animales tienen más probabilidad de esperar mucho y convierte ese orden en ayuda económica bien dirigida.">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#faf6f1"><meta name="theme-color" media="(prefers-color-scheme: dark)" content="#16120f">
+<meta property="og:title" content="Fur Boost">
+<meta property="og:description" content="Encuentra a los animales que más van a esperar y financia la ayuda que necesitan.">
+<meta property="og:image" content="https://davidvivo-ia.github.io/fur-boost/media/card.png">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="../favicon.ico">
+<script src="js/theme.js"></script>
+<link rel="stylesheet" href="../style.css">
+<link rel="stylesheet" href="../extra-sponsor.css">
+<link rel="stylesheet" href="../extra-doctor.css">
+<link rel="stylesheet" href="../extra-photo.css">
+<link rel="stylesheet" href="../extra-quest.css">
+<link rel="modulepreload" href="js/main.js"><link rel="modulepreload" href="js/dom.js"><link rel="modulepreload" href="js/icons.js"><link rel="modulepreload" href="js/portrait.js"><link rel="modulepreload" href="js/tabs.js"><link rel="modulepreload" href="js/reset.js">
+<link rel="preload" as="fetch" crossorigin href="../model/model_meta.json"><link rel="preload" as="fetch" crossorigin href="../model/longstay_trees.json"><link rel="preload" as="fetch" crossorigin href="../model/text_model.json"><link rel="preload" as="fetch" crossorigin href="../model/home_week_trees.json"><link rel="preload" as="fetch" crossorigin href="../model/home_month_trees.json">
+<link rel="modulepreload" href="js/model.js"><link rel="modulepreload" href="js/doctor.js"><link rel="modulepreload" href="js/photo.js"><link rel="modulepreload" href="js/shelter.js"><link rel="modulepreload" href="js/sponsor.js"><link rel="modulepreload" href="js/quest.js"><link rel="modulepreload" href="js/second.js"><link rel="modulepreload" href="js/home.js"><link rel="modulepreload" href="js/impact.js"><link rel="modulepreload" href="js/charts.js"><link rel="modulepreload" href="js/about.js">
+</head>
+<body>
+<a class="skip" href="#main">Saltar al contenido</a>
+<header>
+  <div class="bar-top">
+    <h1 class="logo"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#c2410c"/><g fill="#fff"><ellipse cx="10" cy="13" rx="2.6" ry="3.3"/><ellipse cx="16" cy="10.5" rx="2.6" ry="3.3"/><ellipse cx="22" cy="13" rx="2.6" ry="3.3"/><path d="M16 15.5c-3.6 0-6.6 3.2-6.6 6 0 1.9 1.5 2.9 3.2 2.9 1.3 0 2.2-.6 3.400-.6s2.100.6 3.400.6c1.700 0 3.200-1 3.200-2.900 0-2.800-3-6-6.600-6z"/></g></svg>Fur Boost</h1>
+    <p class="tagline">Herramienta gratuita para protectoras y padrinos. Funciona en tu navegador.</p>
+    <div class="toplinks"><a href="https://youtu.be/rlUAKN8oXdU" target="_blank" rel="noopener noreferrer">Vídeo</a><a href="https://www.kaggle.com/code/davidvib/fur-boost-who-will-wait-longest-and-what-helps" target="_blank" rel="noopener noreferrer">Cuaderno</a><a href="https://github.com/davidvivo-ia/fur-boost" target="_blank" rel="noopener noreferrer">Código</a><button id="theme" type="button" class="icon-btn" aria-label="Cambiar de tema"></button></div>
+  </div>
+  <nav role="tablist" aria-label="Secciones">
+    <button role="tab" data-tab="home" class="on">Inicio</button>
+    <button role="tab" data-tab="doctor">Revisar anuncio</button>
+    <button role="tab" data-tab="sponsor">Apadrinar</button>
+    <button role="tab" data-tab="quest">Paw Quest</button>
+    <button role="tab" data-tab="impact">Impacto</button>
+    <button role="tab" data-tab="about">Cómo funciona</button>
+  </nav>
+</header>
+<main id="main">
+<p class="note" id="es-note">Versión en español para pruebas. El modelo se entrenó con anuncios de adopción de Malasia, así que la estimación es orientativa fuera de allí. Los importes van en ringgit (RM).</p>
+<noscript><p class="card">Fur Boost necesita JavaScript para sus herramientas: la estimación de riesgo, la revisión de fotos y la demo de apadrinamiento funcionan en tu navegador. Activa JavaScript y recarga la página; el texto de esta página se puede leer sin él.</p></noscript>
+<p id="load-error" class="card" role="alert" hidden>El modelo no se ha cargado. Comprueba tu conexión y recarga la página.</p>
+<section id="home" class="tab on" role="tabpanel">
+  <div class="hero">
+    <div>
+      <span class="eyebrow">Hecho para el hackatón AI Fur Good de PetFinder.my</span>
+      <h2>Mira qué animales pueden esperar más. <em>Ayúdalos primero.</em></h2>
+      <p>Cerca del <b id="k-base">28%</b> de los animales anunciados siguen esperando a los 100 días. Fur Boost estima la probabilidad de cada uno y sugiere qué probar.</p>
+      <div class="cta"><button class="act" data-go="doctor">Revisar un anuncio</button><button class="ghost" data-go="sponsor">Apadrinar a un animal</button></div>
+      <p class="hero-demo">Demo con animales inventados. No se mueve dinero real.</p>
+    </div>
+    <div class="card preview" role="group" aria-label="Vista previa de la clasificación de esta semana en una protectora de demostración">
+      <div id="home-meet" class="meet"></div>
+      <div id="home-top" class="rows"></div>
+      <p class="note">Animales inventados y dibujados. La clasificación sale del mismo modelo que usaría una protectora.</p>
+    </div>
+    <section class="guide" id="guide" aria-labelledby="guide-title">
+      <h3 id="guide-title">Pruébalo en tres pasos</h3>
+      <ol>
+        <li><button type="button" class="ghost" data-guide="listing"><span class="n" aria-hidden="true">1</span> Revisa un anuncio</button><span>Un perro mayor inventado con un anuncio escaso, ya puntuado.</span></li>
+        <li><button type="button" class="ghost" data-guide="cover"><span class="n" aria-hidden="true">2</span> Elige su portada</button><span>Encuentra la foto que debería ir primero.</span></li>
+        <li><button type="button" class="ghost" data-go="sponsor"><span class="n" aria-hidden="true">3</span> Apadrina a un animal de larga espera</button><span>Financia un impulso para el animal con más probabilidad de esperar.</span></li>
+      </ol>
+      <p class="note">Cada paso te ofrece el siguiente cuando acabas. O abre cualquier pestaña de arriba.</p>
+    </section>
+  </div>
+  <div id="home-kpi" class="stats"></div>
+  <h3>Para quién es</h3>
+  <div class="grid who">
+    <div class="card"><span class="icon" data-icon="home" aria-hidden="true"></span><b>Protectoras y rescatadores</b><p>Escribe un anuncio y mira cómo cambia al momento el riesgo de larga espera, con cambios que probar y un selector de foto de portada.</p><button class="ghost" data-go="doctor">Abrir Revisar anuncio</button></div>
+    <div class="card"><span class="icon" data-icon="heart" aria-hidden="true"></span><b>Padrinos y madrinas</b><p>Financia un impulso para un animal concreto, con nombre, que el modelo coloca entre los que más probabilidad tienen de esperar. Mira cada donación en el registro (en la demo se guarda en este dispositivo).</p><button class="ghost" data-go="sponsor">Abrir Apadrinar</button></div>
+    <div class="card"><span class="icon" data-icon="paw" aria-hidden="true"></span><b>Comunidad</b><p>Comparte, hazte voluntario o acoge. Cada acción verificada libera dinero de un fondo de una empresa que iguala las aportaciones.</p><button class="ghost" data-go="quest">Empezar un Paw Quest</button></div>
+    <div class="card"><span class="icon" data-icon="chart" aria-hidden="true"></span><b>PetFinder.my y financiadores</b><p>Mira qué consigue el mismo presupuesto con la clasificación y sin ella, y los fondos recaudados por cada 1000 usuarios.</p><button class="ghost" data-go="impact">Abrir la pestaña Impacto</button></div>
+  </div>
+  <h3 class="section">Cómo se mueve el dinero</h3>
+  <ol class="steps">
+    <li><b>Clasificar</b>El modelo puntúa a cada animal según su probabilidad de esperar 100 días o más.</li>
+    <li><b>Apadrinar</b>Quienes apadrinan financian un impulso para los animales que encabezan la lista.</li>
+    <li><b>Verificar</b>El dinero va a la cuenta de la propia protectora; las recompensas de la comunidad solo se pagan por acciones verificadas.</li>
+    <li><b>Medir</b>Guarda cada animal y anota si fue adoptado, para ver qué pasó.</li>
+  </ol>
+</section>
+
+<section id="doctor" class="tab" role="tabpanel">
+  <h2>Revisar anuncio <span class="pill">Gratis en esta demo</span></h2>
+  <p class="lede">Rellena un anuncio. El modelo lee el formulario, la descripción y la foto de portada, estima la probabilidad de que el animal vaya a <b>seguir esperando a los 100 días</b> y te enseña qué cambios probar.</p>
+  <div class="examples"><span class="eyebrow">Prueba un ejemplo</span><span id="examples"></span></div>
+  <div class="doctor">
+  <form id="pf">
+    <fieldset><legend>El animal</legend>
+    <label>Especie <select name="Type"><option value="1">Perro</option><option value="2">Gato</option></select></label>
+    <label>Nombre <input name="name" placeholder="opcional"></label>
+    <label>Edad (meses) <input name="Age" type="number" inputmode="numeric" min="0" max="240" value="24"></label>
+    <label>Raza <select name="Breed1"></select></label>
+    <label>Sexo <select name="Gender"><option value="1">Macho</option><option value="2">Hembra</option><option value="3">Grupo</option></select></label>
+    <label>Color principal <select name="Color1"><option value="1">Negro</option><option value="2">Marrón</option><option value="3">Dorado</option><option value="4">Amarillo</option><option value="5">Crema</option><option value="6">Gris</option><option value="7">Blanco</option></select></label>
+    <label>Tamaño <select name="MaturitySize"><option value="1">Pequeño</option><option value="2" selected>Mediano</option><option value="3">Grande</option><option value="4">Muy grande</option></select></label>
+    <label>Pelo <select name="FurLength"><option value="1">Corto</option><option value="2">Medio</option><option value="3">Largo</option></select></label>
+    </fieldset>
+    <fieldset><legend>Salud y cuidados</legend>
+    <label>Salud <select name="Health"><option value="1">Sano</option><option value="2">Lesión leve</option><option value="3">Lesión grave</option></select></label>
+    <label><input type="checkbox" name="vacc_yes"> Vacunado</label>
+    <label><input type="checkbox" name="deworm_yes"> Desparasitado</label>
+    <label><input type="checkbox" name="steril_yes"> Esterilizado</label>
+    </fieldset>
+    <fieldset><legend>El anuncio</legend>
+    <label>Animales en el anuncio <input name="Quantity" type="number" inputmode="numeric" min="1" max="20" value="1"></label>
+    <label>Tarifa (RM) <input name="Fee" type="number" inputmode="numeric" min="0" value="0"></label>
+    <label>Estado (Malasia) <select name="State"><option value="41326">Selangor</option><option value="41401">Kuala Lumpur</option><option value="41327">Penang</option><option value="41336">Johor</option><option value="41330">Perak</option><option value="41332">Negeri Sembilan</option><option value="41324">Melaka</option><option value="41325">Kedah</option><option value="41335">Pahang</option><option value="41361">Terengganu</option><option value="41345">Sabah</option><option value="41367">Kelantan</option><option value="41342">Sarawak</option><option value="41415">Labuan</option></select></label>
+    <label>Fotos <input name="photos" type="number" inputmode="numeric" min="0" max="30" value="1"></label>
+    <label>Vídeos <input name="videos" type="number" inputmode="numeric" min="0" max="8" value="0"></label>
+    <label class="wide">Descripción <textarea name="desc" rows="4" placeholder="Cuenta a quien quiera adoptar cómo es: carácter, costumbres, salud..."></textarea></label>
+    </fieldset>
+  </form>
+  <div id="doc-out" class="card" aria-live="polite">Cargando el modelo…</div>
+  </div>
+  <div class="card" id="photo-tool">
+    <h3 tabindex="-1">Selector de foto de portada</h3>
+    <p>Añade de 2 a 6 fotos del mismo animal, con la portada actual primero. El modelo aparta las fotos demasiado oscuras, borrosas o pequeñas para valorarlas y avisa de las que son casi iguales. Pone una estrella a la que debería ir primero y dice a qué va unido pasarla al primer puesto, con la cifra medida en anuncios reales. La foto con estrella entra también en la estimación de riesgo de arriba. Las fotos se puntúan en tu dispositivo y no se suben nunca.</p>
+    <label class="drop" for="ph-in"><input type="file" id="ph-in" accept="image/*" multiple><b><span data-icon="camera"></span> Elige fotos o suéltalas aquí</b><span>JPEG o PNG, hasta 6. Se quedan en este dispositivo.</span></label>
+    <div id="ph-out" class="grid"></div>
+    <p id="ph-status" class="sr" role="status"></p>
+    <p class="next-step"><button type="button" class="ghost" data-go="sponsor">Siguiente: apadrina a un animal de larga espera</button></p>
+  </div>
+  <div class="card" id="shelter-list">
+    <h3>La lista de mi protectora <span class="pill">Se queda en este dispositivo</span></h3>
+    <p>Guarda cada anuncio que revises. Fur Boost los ordena, para que sepas a quién impulsar primero cuando el presupuesto solo llega para unos pocos animales.</p>
+    <div id="sl-out"></div>
+    <p id="sl-status" class="sr" role="status"></p>
+  </div>
+  <button id="risk-dock" type="button" aria-label="Ir al resultado"></button>
+</section>
+
+<section id="sponsor" class="tab" role="tabpanel">
+  <h2>Apadrinar un animal de larga espera</h2>
+  <div class="lede">
+    <p>Cada semana el modelo ordena los animales de una protectora por su riesgo de una espera larga. Quienes apadrinan pagan un impulso para los que más lo necesitan.</p>
+    <details><summary>Leer más</summary><p>Un impulso empieza por revisar la foto de portada. Quien apadrina también puede pagar la tarifa de adopción, que se cobra 14 días después de la adopción, si el animal no es devuelto. Las unidades de cuidados pagan lo que el animal necesita mientras espera. Cada objetivo se calcula a partir del propio animal (edad, raza, salud), no de cómo está escrito el anuncio. Cuando un animal sale de la lista, el dinero sin gastar pasa al siguiente animal, hasta el objetivo de ese animal, o al fondo de cuidados de la protectora, según eligió quien apadrina.</p></details>
+    <p class="note">Demo con animales inventados. No se mueve dinero real.</p>
+  </div>
+  <div id="sp-list" class="grid"></div>
+  <div id="sp-stats" class="stats"></div>
+  <div id="sp-ledger" class="card"></div>
+</section>
+
+<section id="quest" class="tab" role="tabpanel">
+  <h2>Paw Quest</h2>
+  <p class="purpose">Para quien no puede adoptar: dedica unos minutos, y cada tarea que la protectora confirme le envía <b>RM 2</b> del fondo de contrapartida de un patrocinador.</p>
+  <div class="lede">
+    <p>Tareas pequeñas para animales de larga espera: compartir un anuncio, escribir una descripción más completa, ofrecer acogida, apuntarte a un día de fotos o elegir una portada. Cada una cuenta solo cuando se verifica.</p>
+    <details><summary>Leer más</summary><p>Elegir una portada es la tarea principal: repasa las fotos de un animal de larga espera y di cuál debería ir primero. La puntuación de la portada es la puntuación de foto que mejor predice la espera, y la red de tu dispositivo revisa las fotos. Una empresa patrocinadora pone un fondo de contrapartida: cada acción <b>verificada</b> libera RM 2 para la protectora. Compartir se verifica cuando un amigo abre el enlace; las demás tareas, cuando la protectora las confirma. Un límite diario y una comprobación de clics hechos por un script frenan el resto.</p></details>
+    <p class="note">Simulado en esta demo.</p>
+  </div>
+  <div id="second" class="card second"></div>
+  <div id="quests" class="grid"></div>
+  <div id="q-log"></div>
+  <div id="q-test" class="card"></div>
+</section>
+
+<section id="impact" class="tab" role="tabpanel">
+  <h2>Calculadora de impacto</h2>
+  <div class="lede">
+    <p>Una protectora solo puede impulsar a unos pocos animales. Elegirlos con el modelo llega a muchos más animales de larga espera reales que elegirlos al azar.</p>
+    <details><summary>Leer más</summary><p>La ganancia se mide con datos reales apartados, comparando animales <b>dentro de la misma protectora</b> (<span id="imp-n">200 protectoras, 5,972 animales</span>), con la clasificación leyendo cada formulario, descripción y foto de portada. <span id="imp-np"></span></p></details>
+  </div>
+  <form id="imp" class="inputs">
+    <label>Animales en la protectora <input name="n" type="number" min="5" max="2000" value="100"></label>
+    <label><span>Presupuesto de impulsos: <b id="imp-b">20%</b> de los animales</span> <input name="b" type="range" min="5" max="50" step="5" value="20"></label>
+    <label>Coste de un impulso (RM) <input name="k" type="number" min="5" max="500" value="60"></label>
+    <label><span class="tag">Supuesto</span><span>Un animal de larga espera con impulso se adopta el <b id="imp-e">25%</b> de las veces</span> <input name="e" type="range" min="5" max="60" step="5" value="25"></label>
+    <label><span class="tag">Supuesto</span>Días de protectora ahorrados por cada éxito <input name="d" type="number" min="10" max="300" value="60"></label>
+    <label><span class="tag">Supuesto</span>Coste por día en la protectora (RM) <input name="c" type="number" min="1" max="100" value="8"></label>
+  </form>
+  <p id="imp-status" class="sr" role="status"></p>
+  <div id="imp-out" class="card"></div>
+  <div class="card split">
+    <div id="imp-chart"></div>
+    <div><h3>Alcance con cada presupuesto</h3>
+    <p>La curva que hay detrás de la calculadora, medida con los mismos datos apartados, dentro de la misma protectora. Es la curva de validación cruzada del modelo en uso.</p>
+    <p class="note">Impulsar primero a los animales de más edad es la regla sencilla que una protectora podría usar sin un modelo. Supera a la elección al azar, y la clasificación la supera a ella con cualquier presupuesto.</p></div>
+  </div>
+  <h3 class="section">Adónde van a parar RM 1,000 en impulsos</h3>
+  <div class="card"><div id="alloc" class="compare"></div>
+  <p class="note" id="alloc-note"></p></div>
+  <h3 class="section">Fondos recaudados por cada 1,000 usuarios al mes</h3>
+  <form id="fun" class="inputs">
+    <label><span>Visitantes que apadrinan: <b id="fun-c">1.3%</b></span> <input name="c" type="range" min="0.3" max="4" step="0.1" value="1.3"></label>
+    <label>Donativo medio (RM) <input name="g" type="number" min="5" max="200" value="20"></label>
+    <label><span>Fondo hipotético de una empresa patrocinadora: usuarios con una acción verificada de Paw Quest, <b id="fun-v">10%</b></span> <input name="v" type="range" min="0" max="30" step="1" value="10"></label>
+    <label>Fondo hipotético de una empresa patrocinadora: aportación por acción verificada (RM) <input name="m" type="number" min="0" max="20" value="2"></label>
+    <label>Comisión de pago <select name="r"><option value="fpx">Banca en línea FPX, RM 1 por donativo</option><option value="qr">Pago con QR, 0.5% del donativo</option><option value="covered">Una marca colaboradora paga las comisiones</option></select></label>
+  </form>
+  <p id="fun-status" class="sr" role="status"></p>
+  <div id="fun-out" class="card"></div>
+  <p class="note"><span class="tag m">Medido</span> a quién se llega. <span class="tag">Supuesto</span> lo bien que funciona un impulso, los días ahorrados y el coste diario. Cambia los supuestos para que se parezcan a tu protectora. Guarda cada animal y anota si lo adoptaron para sustituir los supuestos por tus propios números.</p>
+</section>
+
+<section id="about" class="tab" role="tabpanel">
+  <h2>Cómo funciona</h2>
+  <div id="how-contents" class="contents" role="navigation" aria-label="Cómo funciona, contenidos"><ul><li><a href="#how-data">Lo básico</a></li><li><a href="#how-calibration">¿Un 40% es un 40%?</a></li><li><a href="#how-headline">La cifra principal, comprobada</a></li><li><a href="#how-ladder">Qué aporta cada fuente</a></li><li><a href="#how-within">¿Depende de unas pocas protectoras?</a></li><li><a href="#how-subgroups">Dónde es más débil</a></li><li><a href="#how-checks">¿Sale favorecida la puntuación?</a></li><li><a href="#how-audit">Ataques a nuestra cifra</a></li><li><a href="#how-traffic">¿Las visitas o la imagen?</a></li><li><a href="#how-cover">Otra portada</a></li><li><a href="#how-levers">Qué puede pagar un impulso</a></li><li><a href="#how-timing">Cuándo ayudar, y a quién</a></li><li><a href="#how-outside">Otros estudios</a></li><li><a href="#how-tried">Probado y descartado</a></li></ul></div>
+  <div class="grid three">
+    <div class="card"><h3 id="how-data"><span data-icon="database"></span>Datos</h3><p>Registros de adopción de PetFinder.my (14,993 anuncios), usados según las condiciones no comerciales de la competición. Esta web no incluye datos, solo los modelos entrenados.</p></div>
+    <div class="card"><h3 id="how-model"><span data-icon="model"></span>Modelo</h3><p>LightGBM con <span id="form-inputs">28</span> datos que una protectora puede escribir y nada sobre quién publica, más dos puntuaciones que se calculan en tu dispositivo: una con las palabras de la descripción y otra con la foto de portada. AUC <b id="auc"></b> con foto de portada y <b id="auc-np"></b> sin ella.</p></div>
+    <div class="card"><h3 id="how-validation"><span data-icon="check"></span>Validación</h3><p>Validación cruzada con 5 particiones agrupadas por rescatador, con las cuentas que comparten una foto de portada o una descripción copiada en una misma partición. Así ninguna protectora está a la vez en entrenamiento y en prueba, y las dos puntuaciones se construyen dentro de cada partición. Las palabras que se añaden cuando ya se conoce el resultado, como "adopted", no se leen nunca.</p></div>
+    <div class="card"><h3 id="how-browser"><span data-icon="laptop"></span>Funciona en tu navegador</h3><p>El modelo de riesgo (400 árboles, 238 KB) y el modelo de la descripción (2,000 palabras y pares de palabras, 53 KB) se calculan con JavaScript sencillo, así que la página se puede usar tras unos 0.3 MB de descargas comprimidas (0.8 MB sin comprimir). El modelo de fotos, un pequeño transformer de visión, funciona con ONNX Runtime Web. El modelo y su entorno de ejecución ocupan unos 26 MB, que solo se descargan cuando añades fotos y se guardan en la caché del navegador.</p></div>
+    <div class="card"><h3 id="how-private"><span data-icon="lock"></span>Privado y gratis de mantener</h3><p>Nada de lo que escribes o subes se envía a ningún sitio. Los anuncios guardados, los donativos de la demo y la actividad de Paw Quest se quedan en este navegador hasta que pulses Reiniciar la demo; Copiar y Compartir pasan el texto a tu portapapeles o a la app que elijas. Sin cuenta, sin cookies, sin rastreo. Sin servidor de aplicación: solo archivos estáticos. El alojamiento cuesta RM 0 hasta unos <span id="host-users">33,000</span> usuarios al mes; los pagos se harían en un proveedor de pagos, no en esta página.</p></div>
+    <div class="card"><h3 id="how-suggestions"><span data-icon="search"></span>Sugerencias</h3><p>Los anuncios con más fotos esperan menos, pero al comparar animales de la <i>misma</i> protectora la diferencia casi desaparece (−9.2 pp en bruto, +0.1 pp dentro de la protectora). Por eso Revisar anuncio presenta sus consejos como hipótesis, no como promesas.</p></div>
+  </div>
+  <h3 class="section" id="how-calibration">¿Un 40% es de verdad un 40%?</h3>
+  <div class="card split">
+    <div id="cal-chart"></div>
+    <div><p>Sí. Si se ordenan los anuncios apartados en diez grupos según el riesgo previsto, en cada grupo la proporción que de verdad esperó 100 días o más queda cerca de la previsión: <span id="cal"></span>.</p>
+    <p class="note">Eso importa por dos motivos. Una protectora puede leer el número como una probabilidad real, y el objetivo de cada apadrinamiento se calcula a partir de él (riesgo × días extra de cuidados).</p></div>
+  </div>
+  <p class="back"><a href="#how-contents">Volver a los contenidos</a></p>
+  <h3 class="section" id="how-headline">La cifra principal, comprobada</h3>
+  <div class="card"><details class="fold" open><summary>La cifra principal: tabla y notas</summary>
+  <div class="scroll" tabindex="0" role="region" aria-label="El modelo de la app probado de dos maneras y frente a modelos más simples, tabla"><table id="headline" class="cards"></table></div>
+  <p class="note" id="headline-note"></p>
+  <div class="scroll" tabindex="0" role="region" aria-label="Lo que se ganaría con más descarga, tabla"><table id="more-download" class="cards"></table></div>
+  <p class="note" id="more-download-note"></p></details>
+  <details class="fold" open><summary>A quién llega la clasificación: tabla y notas</summary>
+  <div class="scroll" tabindex="0" role="region" aria-label="Proporción de animales de larga espera reales alcanzados con un presupuesto del 20%, por grupo, tabla"><table id="fair" class="cards"></table></div>
+  <p class="note" id="fair-note"></p></details></div>
+  <p class="back"><a href="#how-contents">Volver a los contenidos</a></p>
+  <h3 class="section" id="how-ladder">Qué aporta cada fuente de información</h3>
+  <div class="card"><details class="fold" open><summary>Qué aporta cada fuente: tabla y notas</summary>
+  <div class="scroll" tabindex="0" role="region" aria-label="Qué aporta cada fuente de información, tabla"><table id="ladder" class="cards"></table></div>
+  <p class="note" id="ladder-note"></p></details></div>
+  <p class="back"><a href="#how-contents">Volver a los contenidos</a></p>
+  <h3 class="section" id="how-within">¿Dependen de unas pocas protectoras las cifras dentro de la misma protectora?</h3>
+  <div class="card"><details class="fold" open><summary>Cifras dentro de la misma protectora: tabla y notas</summary>
+  <div class="scroll" tabindex="0" role="region" aria-label="Dependen de unas pocas protectoras las cifras dentro de la misma protectora, tabla"><table id="within" class="cards"></table></div>
+  <p class="note" id="within-note"></p>
+  <p class="back"><a href="#how-contents">Volver a los contenidos</a></p></details></div>
+  <h3 class="section" id="how-subgroups">Dónde es más débil el modelo</h3>
+  <div class="card"><details class="fold" open><summary>Dónde es más débil: tabla y notas</summary>
+  <div class="scroll" tabindex="0" role="region" aria-label="Dónde es más débil el modelo, tabla"><table id="subgroups" class="cards"></table></div>
+  <p class="note" id="subgroups-note"></p></details></div>
+  <p class="back"><a href="#how-contents">Volver a los contenidos</a></p>
+  <h3 class="section" id="how-checks">¿Podría salir favorecida la puntuación?</h3>
+  <div class="card"><details class="fold" open><summary>¿Sale favorecida la puntuación?: tabla y notas</summary>
+  <div class="scroll" tabindex="0" role="region" aria-label="Podría salir favorecida la puntuación, tabla"><table id="checks"></table></div>
+  <p class="note" id="checks-note"></p></details></div>
+  <p class="back"><a href="#how-contents">Volver a los contenidos</a></p>
+  <h3 class="section" id="how-audit">Atacamos nuestra propia cifra</h3>
+  <div class="card"><details class="fold" open><summary>Ataques a nuestra cifra: tabla y notas</summary>
+  <div class="scroll" tabindex="0" role="region" aria-label="Atacamos nuestra propia cifra, tabla"><table id="audit" class="cards"></table></div>
+  <p class="note" id="audit-note"></p>
+  <p class="back"><a href="#how-contents">Volver a los contenidos</a></p></details></div>
+  <h3 class="section" id="how-traffic">¿Son las visitas a la página o la imagen?</h3>
+  <div class="card"><details class="fold" open><summary>Las visitas o la imagen: tabla y notas</summary>
+  <div class="scroll" tabindex="0" role="region" aria-label="Son las visitas a la página o la imagen, tabla"><table id="traffic" class="cards"></table></div>
+  <p class="note" id="traffic-note"></p>
+  <div class="scroll" tabindex="0" role="region" aria-label="Por qué la tabla de visitas o imagen no puede zanjarlo, tabla"><table id="traffic-limits" class="cards"></table></div>
+  <p class="back"><a href="#how-contents">Volver a los contenidos</a></p></details></div>
+  <h3 class="section" id="how-cover">El mismo animal, otra portada</h3>
+  <div class="card"><details class="fold" open><summary>Otra portada: tabla y notas</summary>
+  <div class="scroll" tabindex="0" role="region" aria-label="El mismo animal, otra portada, tabla"><table id="cover" class="cards"></table></div>
+  <p class="note" id="cover-note"></p>
+  <div class="scroll" tabindex="0" role="region" aria-label="Puesto especial o medición más limpia, tabla"><table id="cover-check" class="cards"></table></div>
+  <p class="note" id="cover-check-note"></p>
+  <p class="back"><a href="#how-contents">Volver a los contenidos</a></p></details></div>
+  <h3 class="section" id="how-levers">Qué va unido a una espera más corta, de lo que puede pagar un impulso</h3>
+  <div class="card"><details class="fold" open><summary>Qué puede pagar un impulso: tabla y notas</summary>
+  <div class="scroll" tabindex="0" role="region" aria-label="Qué va unido a una espera más corta, de lo que puede pagar un impulso, tabla"><table id="levers" class="cards"></table></div>
+  <p class="note" id="levers-note"></p>
+  <div class="scroll" tabindex="0" role="region" aria-label="Comprobaciones del resultado de la tarifa, tabla"><table id="fee-check"></table></div>
+  <p class="note" id="fee-check-note"></p>
+  <p class="back"><a href="#how-contents">Volver a los contenidos</a></p></details></div>
+  <h3 class="section" id="how-timing">Cuándo ayudar, y a quién no llega la lista</h3>
+  <div class="card"><details class="fold" open><summary>Cuándo ayudar, y a quién no llega la lista: tablas y notas</summary>
+  <div class="scroll" tabindex="0" role="region" aria-label="El mismo número de impulsos al publicar y el día 30, tabla"><table id="timing" class="cards"></table></div>
+  <p class="note" id="timing-note"></p>
+  <div class="scroll" tabindex="0" role="region" aria-label="Cuentas con un solo anuncio frente a cuentas con más, tabla"><table id="onetime" class="cards"></table></div>
+  <p class="note" id="onetime-note"></p>
+  <div class="scroll" tabindex="0" role="region" aria-label="Anuncios que necesitaría una prueba, tabla"><table id="pilot" class="cards"></table></div>
+  <p class="note" id="pilot-note"></p>
+  <p class="back"><a href="#how-contents">Volver a los contenidos</a></p></details></div>
+  <h3 class="section" id="how-outside">Lo que encontraron otros estudios, comprobado aquí</h3>
+  <div class="card"><details class="fold" open><summary>Otros estudios: tabla y notas</summary>
+  <div class="scroll" tabindex="0" role="region" aria-label="Lo que encontraron otros estudios, comprobado aquí, tabla"><table id="outside" class="cards"></table></div>
+  <p class="note" id="outside-note"></p>
+  <p class="back"><a href="#how-contents">Volver a los contenidos</a></p></details></div>
+  <h3 class="section" id="how-tried">Lo que probamos y no conservamos</h3>
+  <div class="card"><details class="fold" open><summary>Probado y descartado: tabla y notas</summary>
+  <div class="scroll" tabindex="0" role="region" aria-label="Lo que probamos y no conservamos, tabla"><table id="tried" class="cards"></table></div>
+  <p class="note" id="tried-note"></p></details></div>
+  <p class="back"><a href="#how-contents">Volver a los contenidos</a></p>
+  <p class="note">¿Quieres el detalle? Lee el <a href="https://www.kaggle.com/code/davidvib/fur-boost-who-will-wait-longest-and-what-helps" target="_blank" rel="noopener noreferrer">notebook principal del análisis</a>, el <a href="https://www.kaggle.com/code/davidvib/fur-boost-photo-embeddings" target="_blank" rel="noopener noreferrer">notebook de la foto de portada</a>, el <a href="https://www.kaggle.com/code/davidvib/fur-boost-every-photo-six-image-networks" target="_blank" rel="noopener noreferrer">notebook de todas las fotos</a> o el <a href="https://github.com/davidvivo-ia/fur-boost" target="_blank" rel="noopener noreferrer">código fuente</a> (en inglés).</p>
+</section>
+</main>
+<div id="toast" aria-hidden="true"></div>
+<div id="modal"></div>
+<footer>Código abierto (MIT) · <a href="https://github.com/davidvivo-ia/fur-boost" target="_blank" rel="noopener noreferrer">GitHub</a> · Hecho para el hackatón AI Fur Good de PetFinder.my. Sin relación con PetFinder.my. Los pagos de esta demo son simulados.</footer>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
