@@ -36,6 +36,11 @@ const STEPS = [
     body: 'With a 20% budget inside the same shelter, the ranking reaches about 1.88× the long-stayers random choice reaches (cross-validated; 1.55× on rescuers the model never saw). Hosting is RM 0 on GitHub Pages up to ~33,000 monthly users.',
   },
   {
+    tab: 'impact',
+    title: 'When to help',
+    body: 'Same 20% budget on animals still waiting at day 30 reaches about 52.8% of long-stayers versus 41.4% at listing (+11 points). Mechanical in part; price is a 30-day delay. Shown in Impact.',
+  },
+  {
     tab: 'about',
     title: 'How it works & limits',
     body: 'Linked-rescuer folds, a locked fifth of rescuers, and honest gaps (weaker on unseen rescuers; puppies under-reached). Open the notebook and ANALYSIS.md for every figure.',

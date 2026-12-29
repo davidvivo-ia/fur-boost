@@ -68,3 +68,6 @@ Historical one-platform data; no dates; bot and fundraising rates simulated; edi
 
 ## Reproducibility
 Public notebooks and repo scripts rebuild the models. Unit + browser + accessibility tests on every push. No competition data redistributed.
+
+## When to help (day 30)
+On a 20% budget, ranking animals still waiting at day 30 reaches **52.8%** of long-stayers versus **41.4%** at listing (+11.3 points, 10.1–12.8). Partly mechanical (early adopters have left); the price is a 30-day delay. Shown in the Impact tab. Source: `docs/model/timing.json`. Observational.
