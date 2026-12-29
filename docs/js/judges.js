@@ -1,4 +1,5 @@
 /**
+import {t} from './i18n.js';
  * Tour for judges · ~2 minutes.
  * Injects its own button and panel so the tour does not depend on a large HTML patch.
  * Walks: problem → Profile Doctor sample → cover picker → Sponsor → Impact → About.
@@ -87,7 +88,7 @@ function paint() {
   panel.querySelector('[data-j-n]').textContent = `${step + 1} / ${STEPS.length}`;
   panel.querySelector('[data-j-prev]').disabled = step === 0;
   const next = panel.querySelector('[data-j-next]');
-  next.textContent = step === STEPS.length - 1 ? 'End tour' : 'Next';
+  next.textContent = step === STEPS.length - 1 ? t('tourEnd') : t('tourNext');
 }
 
 async function go(i) {

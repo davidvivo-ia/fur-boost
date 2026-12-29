@@ -98,7 +98,7 @@ function initGuide(showTab, doctor) {
  * @param {Promise<object | undefined>} doctor see initGuide
  */
 async function startShell(doctor) {
-  const [dom, tabs, reset, judges] = await Promise.all(['dom', 'tabs', 'reset', 'judges'].map(name => import(`./${name}.js`)));
+  const [dom, tabs, reset, judges, i18n] = await Promise.all(['dom', 'tabs', 'reset', 'judges', 'i18n'].map(name => import(`./${name}.js`)));
   dom.hydrateIcons();
   initTheme(dom);
   tabs.initTabs();
@@ -106,6 +106,7 @@ async function startShell(doctor) {
   labelStackedTables(dom);
   initGuide(tabs.showTab, doctor);
   judges.initJudgesTour(tabs.showTab, doctor);
+  i18n.initLangToggle();
   return {dom, tabs};
 }
 
