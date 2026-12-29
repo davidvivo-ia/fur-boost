@@ -1,8 +1,8 @@
 /**
  * Tour for judges · ~2 minutes.
- * Walks the demo in the order a Kaggle reviewer needs: problem, live score,
- * cover photo, ranking for sponsors, measured reach, zero hosting cost.
- * Uses existing tabs and Profile Doctor hooks; Esc or End tour closes it.
+ * Injects its own button and panel so the tour does not depend on a large HTML patch.
+ * Walks: problem → Profile Doctor sample → cover picker → Sponsor → Impact → About.
+ * Esc / Close ends the tour. Arrow keys move between steps.
  */
 import {$, $$} from './dom.js';
 
@@ -42,6 +42,43 @@ const STEPS = [
 ];
 
 let panel, step = 0, showTab, doctorPromise;
+
+function ensureUi() {
+  if ($('#judges-tour')) return;
+  // Button in the hero CTA (next to existing actions)
+  const cta = $('.hero .cta');
+  if (cta && !cta.querySelector('[data-judges-tour]')) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'ghost';
+    btn.dataset.judgesTour = '';
+    btn.textContent = 'Tour for judges · 2 min';
+    cta.append(btn);
+  }
+  // Floating coach panel
+  panel = document.createElement('aside');
+  panel.id = 'judges-tour';
+  panel.className = 'judges-tour';
+  panel.hidden = true;
+  panel.setAttribute('role', 'dialog');
+  panel.setAttribute('aria-labelledby', 'judges-tour-title');
+  panel.innerHTML = `
+    <div class="j-head"><strong id="judges-tour-title" data-j-title></strong><span class="j-n" data-j-n></span></div>
+    <p class="j-body" data-j-body></p>
+    <div class="j-actions">
+      <button type="button" class="ghost" data-j-close>Close</button>
+      <button type="button" class="ghost" data-j-prev>Back</button>
+      <button type="button" class="act" data-j-next>Next</button>
+    </div>`;
+  document.body.append(panel);
+  // Stylesheet if not already linked
+  if (![...document.styleSheets].some(s => (s.href || '').includes('extra-judges'))) {
+    const link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = 'extra-judges.css';
+    document.head.append(link);
+  }
+}
 
 function paint() {
   const s = STEPS[step];
@@ -86,8 +123,8 @@ function onKey(e) {
 export function initJudgesTour(showTabFn, doctor) {
   showTab = showTabFn;
   doctorPromise = doctor;
+  ensureUi();
   panel = $('#judges-tour');
-  if (!panel) return;
 
   document.addEventListener('click', e => {
     if (e.target.closest('[data-judges-tour]')) {
