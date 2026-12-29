@@ -6,36 +6,36 @@
 
 ## Siguiente paso
 
-1. Writeup: tabla vs AutMatch criterio a criterio (fairness sin rescuer count, within-shelter reach, tour jueces, coste 0).
-2. Verificar que about.js rellena `#about-body` (About en index restaurado simplificado).
-3. Evaluar v3 (species-split + char n-grams) solo si hay datos Kaggle y CV numbers; no ship sin ellos.
-4. Probar tour en browser (serve docs + click Tour for judges).
+1. En `docs/js/about.js` añadir `import {ensureAboutSkeleton} from './about-skeleton.js';` y llamar `ensureAboutSkeleton();` al inicio de `initAbout`. (El archivo `about-skeleton.js` ya está en la rama.)
+2. Restaurar `about.js` completo desde `main` si el último push lo dejó truncado (placeholder).
+3. Probar tour + About en local (`python -m http.server 8765 -d docs`).
+4. Writeup ya tiene tabla vs AutMatch; pulir si hace falta.
 
 ## Mi criterio
 
 - (Pendiente de feedback del usuario.)
-- Prioridad implícita hasta ahora: maximizar modelo y ganar el concurso; GitHub write ok en rama.
+- Prioridad: maximizar valor para el concurso (producto + demo 2 min + honestidad). GitHub write ok en rama.
 
-## Marcador (1–10) — 2026-12-29 post-tour
+## Marcador (1–10) — 2026-12-29
 
 | Eje | Nota | Evidencia / qué falta para 10 |
 |-----|------|-------------------------------|
-| Utilidad | 8 | Producto completo (Doctor, Sponsor, Quest, Impact). Falta prueba con refugio real. |
-| Facilidad de uso | 8 | Guía 3 pasos + **Tour for judges · 2 min** (botón hero, panel, Esc/flechas). Falta flujo “skip to wow” y prueba real de jueces. |
-| Fiabilidad | 8 | Tests CI, linked-group CV, lock. Calibración débil en locked fifth. |
-| Rendimiento | 9 | Browser-only, RM 0 hosting hasta ~33k users. |
+| Utilidad | 8 | Producto completo. Falta prueba con refugio real. |
+| Facilidad de uso | 8 | Tour jueces listo. Falta About tablas visibles (skeleton pendiente de cablear). |
+| Fiabilidad | 8 | Tests CI, linked-group CV. Calibración débil en locked fifth. |
+| Rendimiento | 9 | Browser-only, RM 0 hasta ~33k users. |
 | Seguridad/privacidad | 9 | Todo en dispositivo, CSP estricta. |
-| Diseño | 7 | Sobrio y coherente; AutMatch gana en polish móvil/i18n. |
-| Código | 8 | Modular, tests amplios. About HTML simplificado (about.js debe rellenar). |
+| Diseño | 7 | Sobrio. AutMatch gana polish móvil/i18n. |
+| Código | 7 | Modular. About skeleton creado; falta cablearlo y restaurar about.js completo. |
 | Originalidad | 8 | Fairness sin rescuer count + linked groups + photo on-device + tour jueces. |
 
 ## Pendientes (valor × esfuerzo)
 
-1. Writeup: tabla vs AutMatch criterio a criterio — alto, bajo esfuerzo — *siguiente*
-2. Verificar About tab (about.js vs #about-body) y tests smoke
-3. Entrenar v3 y comparar cv_metrics — medio (necesita datos Kaggle)
-4. i18n MS/EN mínimo en hero — medio
-5. Modo “rank at day 30” (timing.json) — idea fuerte, diseño primero
+1. Cablear about-skeleton.js en about.js — alto, bajo esfuerzo — *siguiente*
+2. Restaurar about.js completo si truncado
+3. Probar tour + About en browser
+4. i18n MS/EN mínimo en hero
+5. Diseño modo “rank at day 30”
 
 ## Descartadas
 
@@ -47,4 +47,6 @@
 | Fecha | Enfoque | Predicción | Resultado |
 |-------|---------|------------|-----------|
 | 2026-12-29 | Arranque autónomo + memoria + rama | Baseline y plan claros | Hecho: rama, MEJORAS, libro esqueleto |
-| 2026-12-29 | Tour judges + restore index body | Facilidad +1, demo 2 min | Hecho: judges.js, extra-judges.css, botón CTA, panel; index restaurado (About simplificado) |
+| 2026-12-29 | Tour judges + restore index body | Facilidad +1 | Hecho: judges.js, botón, panel; index restaurado (About mínimo) |
+| 2026-12-29 | WRITEUP tabla vs AutMatch | Diferenciación clara | Hecho |
+| 2026-12-29 | About skeleton injector | About tablas visibles | Hecho: about-skeleton.js creado; falta import+call en about.js |
